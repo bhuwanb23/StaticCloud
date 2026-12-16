@@ -32,14 +32,14 @@ A repeatable Azure App Service deployment process.
 Verified startup and routing.
 A documented foundation ready for Phase 2.
 Phase 1 boundaries
-Included	Excluded
-Application architecture	Production ZIP deployment
-Backend and frontend setup	Dynamic website hosting engine
-Shared API contracts	Release versioning
-Configuration and logging	Project lifecycle management
-Error handling	Full Entra ID authentication
-Testing foundation	Resource-management engine
-Azure deployment baseline	Production monitoring dashboard
+Included Excluded
+Application architecture Production ZIP deployment
+Backend and frontend setup Dynamic website hosting engine
+Shared API contracts Release versioning
+Configuration and logging Project lifecycle management
+Error handling Full Entra ID authentication
+Testing foundation Resource-management engine
+Azure deployment baseline Production monitoring dashboard
 
 We will prepare interfaces for future modules without implementing their business logic prematurely.
 
@@ -56,70 +56,69 @@ For our scale, this is sufficient. We don't need Nx or Turborepo initially.
 
 The repository will contain three main workspaces:
 
-Workspace	Responsibility
-apps/web	React management dashboard
-apps/api	Fastify backend and future hosting engine
-packages/shared	Shared types, schemas, and contracts
+Workspace Responsibility
+apps/web React management dashboard
+apps/api Fastify backend and future hosting engine
+packages/shared Shared types, schemas, and contracts
 Proposed repository structure
 staticcloud/
 │
 ├── apps/
-│   ├── web/
-│   │   ├── src/
-│   │   │   ├── app/
-│   │   │   ├── components/
-│   │   │   ├── features/
-│   │   │   ├── hooks/
-│   │   │   ├── services/
-│   │   │   ├── styles/
-│   │   │   └── main.tsx
-│   │   ├── public/
-│   │   ├── index.html
-│   │   └── package.json
-│   │
-│   └── api/
-│       ├── src/
-│       │   ├── app/
-│       │   ├── config/
-│       │   ├── plugins/
-│       │   ├── routes/
-│       │   ├── modules/
-│       │   │   ├── hosting/
-│       │   │   ├── deployments/
-│       │   │   ├── projects/
-│       │   │   ├── storage/
-│       │   │   ├── auth/
-│       │   │   └── monitoring/
-│       │   ├── errors/
-│       │   ├── middleware/
-│       │   ├── utils/
-│       │   └── server.ts
-│       └── package.json
+│ ├── web/
+│ │ ├── src/
+│ │ │ ├── app/
+│ │ │ ├── components/
+│ │ │ ├── features/
+│ │ │ ├── hooks/
+│ │ │ ├── services/
+│ │ │ ├── styles/
+│ │ │ └── main.tsx
+│ │ ├── public/
+│ │ ├── index.html
+│ │ └── package.json
+│ │
+│ └── api/
+│ ├── src/
+│ │ ├── app/
+│ │ ├── config/
+│ │ ├── plugins/
+│ │ ├── routes/
+│ │ ├── modules/
+│ │ │ ├── hosting/
+│ │ │ ├── deployments/
+│ │ │ ├── projects/
+│ │ │ ├── storage/
+│ │ │ ├── auth/
+│ │ │ └── monitoring/
+│ │ ├── errors/
+│ │ ├── middleware/
+│ │ ├── utils/
+│ │ └── server.ts
+│ └── package.json
 │
 ├── packages/
-│   └── shared/
-│       ├── src/
-│       │   ├── types/
-│       │   ├── schemas/
-│       │   ├── contracts/
-│       │   └── constants/
-│       └── package.json
+│ └── shared/
+│ ├── src/
+│ │ ├── types/
+│ │ ├── schemas/
+│ │ ├── contracts/
+│ │ └── constants/
+│ └── package.json
 │
 ├── tests/
-│   ├── integration/
-│   └── e2e/
+│ ├── integration/
+│ └── e2e/
 │
 ├── docs/
-│   ├── architecture/
-│   ├── decisions/
-│   └── operations/
+│ ├── architecture/
+│ ├── decisions/
+│ └── operations/
 │
 ├── scripts/
 ├── .github/
 ├── package.json
 ├── package-lock.json
 └── README.md
-
 
 The module directories are architectural placeholders. We should avoid creating unnecessary empty services.
 
@@ -180,11 +179,11 @@ Development workflow
 
 Recommended branches:
 
-Branch	Purpose
-main	Stable application
-develop	Integration branch, if team size warrants it
-feature/*	Individual features
-fix/*	Bug fixes
+Branch Purpose
+main Stable application
+develop Integration branch, if team size warrants it
+feature/* Individual features
+fix/* Bug fixes
 
 For a small project, main plus short-lived feature branches is sufficient.
 
@@ -206,14 +205,14 @@ Objective
 Create a reliable Fastify application that will eventually host both the management APIs and static websites.
 
 Selected technologies
-Component	Technology
-Runtime	Node.js LTS supported by App Service
-Language	TypeScript
-Framework	Fastify
-Async I/O	Native Node.js APIs
-Validation	TypeBox or Zod
-Logging	Pino
-Testing	Vitest
+Component Technology
+Runtime Node.js LTS supported by App Service
+Language TypeScript
+Framework Fastify
+Async I/O Native Node.js APIs
+Validation TypeBox or Zod
+Logging Pino
+Testing Vitest
 1.2.1 Application lifecycle
 
 Separate application construction from network startup.
@@ -263,10 +262,10 @@ for management APIs.
 
 Examples:
 
-Endpoint	Purpose
-/api/v1/health/live	Liveness
-/api/v1/health/ready	Readiness
-/api/v1/system/info	Safe public application information
+Endpoint Purpose
+/api/v1/health/live Liveness
+/api/v1/health/ready Readiness
+/api/v1/system/info Safe public application information
 
 Future endpoints will include:
 
@@ -281,10 +280,10 @@ These should not be publicly implemented before their authentication and authori
 
 Reserve three distinct URL spaces.
 
-URL space	Responsibility
-/api/v1/*	Backend management APIs
-/sites/*	Future hosted websites
-/admin/*	React management interface
+URL space Responsibility
+/api/v1/* Backend management APIs
+/sites/* Future hosted websites
+/admin/* React management interface
 
 This prevents the React SPA fallback from intercepting API or hosted-website requests.
 
@@ -327,15 +326,15 @@ Objective
 Establish the React application that will become the StaticCloud management dashboard.
 
 Selected stack
-Component	Technology
-Framework	React
-Language	TypeScript
-Build tool	Vite
-Styling	Tailwind CSS
-Routing	React Router
-Server-state management	TanStack Query
-Form validation	Zod
-Testing	Vitest + React Testing Library
+Component Technology
+Framework React
+Language TypeScript
+Build tool Vite
+Styling Tailwind CSS
+Routing React Router
+Server-state management TanStack Query
+Form validation Zod
+Testing Vitest + React Testing Library
 
 We should install only what is required during this phase.
 
@@ -375,11 +374,11 @@ Use React Router for management pages.
 
 Example:
 
-Route	Purpose
-/admin/	Dashboard entry
-/admin/projects	Future project explorer
-/admin/deployments	Future deployment activity
-/admin/settings	Future settings
+Route Purpose
+/admin/ Dashboard entry
+/admin/projects Future project explorer
+/admin/deployments Future deployment activity
+/admin/settings Future settings
 
 During Phase 1, unimplemented pages may display clearly labeled placeholders.
 
@@ -472,13 +471,13 @@ We need shared compile-time contracts and runtime validation.
 
 Define initial contracts for:
 
-Category	Purpose
-API response	Standard success and error structures
-Error codes	Consistent machine-readable failures
-Health status	Liveness and readiness responses
-Project identifiers	Future project identity
-Deployment states	Future deployment lifecycle
-Pagination	Standard list response structure
+Category Purpose
+API response Standard success and error structures
+Error codes Consistent machine-readable failures
+Health status Liveness and readiness responses
+Project identifiers Future project identity
+Deployment states Future deployment lifecycle
+Pagination Standard list response structure
 
 Only fully implement contracts required by Phase 1.
 
@@ -564,14 +563,14 @@ Explicit runtime overrides for testing
 Define a documented precedence order.
 
 Recommended configuration categories
-Category	Examples
-Runtime	Environment, port, host
-Application	Public base URL, API prefix
-Storage	Future persistent data root
-Logging	Log level, output format
-Security	Trusted origins, authentication mode
-Deployment	Future upload limits
-Monitoring	Metrics enablement
+Category Examples
+Runtime Environment, port, host
+Application Public base URL, API prefix
+Storage Future persistent data root
+Logging Log level, output format
+Security Trusted origins, authentication mode
+Deployment Future upload limits
+Monitoring Metrics enablement
 1.5.2 Environment separation
 
 Support:
@@ -584,12 +583,12 @@ Each environment should have different operational defaults.
 
 For example:
 
-Setting	Development	Production
-Logging	Debug	Info
-Error details	Detailed locally	Sanitized
-CORS	Explicit local origin	Restricted approved origins
-Storage root	Local test directory	Validated persistent path
-Authentication	Controlled development mode	Approved identity integration
+Setting Development Production
+Logging Debug Info
+Error details Detailed locally Sanitized
+CORS Explicit local origin Restricted approved origins
+Storage root Local test directory Validated persistent path
+Authentication Controlled development mode Approved identity integration
 Important rule
 
 Development authentication bypasses must never be available in production.
@@ -661,15 +660,15 @@ If it failed, why?
 
 Each log event should include relevant fields.
 
-Field	Purpose
-Timestamp	Event time
-Level	Severity
-Message	Human-readable description
-Request ID	Correlate request activity
-Module	Identify application component
-Operation	Identify action
-Duration	Measure operation time
-Error code	Classify failures
+Field Purpose
+Timestamp Event time
+Level Severity
+Message Human-readable description
+Request ID Correlate request activity
+Module Identify application component
+Operation Identify action
+Duration Measure operation time
+Error code Classify failures
 
 Future deployment logs may include:
 
@@ -680,12 +679,12 @@ Release ID
 Avoid logging personal information unnecessarily.
 
 1.6.3 Logging levels
-Level	Usage
-Debug	Detailed development diagnostics
-Info	Normal operational events
-Warn	Recoverable problems
-Error	Failed operations
-Fatal	Unrecoverable application failures
+Level Usage
+Debug Detailed development diagnostics
+Info Normal operational events
+Warn Recoverable problems
+Error Failed operations
+Fatal Unrecoverable application failures
 1.6.4 Request correlation
 
 Assign or validate a request identifier.
@@ -745,15 +744,15 @@ We need errors that are understandable to users and useful to developers.
 
 Define:
 
-Category	Example
-Validation	Invalid request data
-Authentication	User not signed in
-Authorization	Insufficient permissions
-Not found	Requested resource missing
-Conflict	Duplicate project slug
-Rate limit	Too many requests
-Storage	Filesystem unavailable
-Internal	Unexpected application failure
+Category Example
+Validation Invalid request data
+Authentication User not signed in
+Authorization Insufficient permissions
+Not found Requested resource missing
+Conflict Duplicate project slug
+Rate limit Too many requests
+Storage Filesystem unavailable
+Internal Unexpected application failure
 1.7.2 Standard error contract
 
 Every API error should contain:
@@ -776,17 +775,17 @@ An unexpected filesystem failure should return a safe generic message to the cli
 
 Use consistent HTTP status codes.
 
-HTTP status	Meaning
-400	Invalid request
-401	Authentication required
-403	Access denied
-404	Resource not found
-409	Resource conflict
-413	Upload too large
-422	Semantically invalid input
-429	Rate limit exceeded
-500	Unexpected server error
-503	Required service temporarily unavailable
+HTTP status Meaning
+400 Invalid request
+401 Authentication required
+403 Access denied
+404 Resource not found
+409 Resource conflict
+413 Upload too large
+422 Semantically invalid input
+429 Rate limit exceeded
+500 Unexpected server error
+503 Required service temporarily unavailable
 1.7.4 Frontend error handling
 
 The React application should distinguish:
@@ -867,11 +866,11 @@ Avoid overlapping formatting rules between ESLint and Prettier.
 
 Establish separate test groups.
 
-Test type	Scope
-Unit	Individual functions and services
-Component	React UI behavior
-Integration	Backend routes and module interaction
-Contract	Shared API schema compatibility
+Test type Scope
+Unit Individual functions and services
+Component React UI behavior
+Integration Backend routes and module interaction
+Contract Shared API schema compatibility
 
 Playwright end-to-end tests will be introduced when sufficient UI functionality exists.
 
@@ -1041,9 +1040,9 @@ Run the complete frontend and backend together during development.
 
 Use two development processes:
 
-Process	Responsibility
-Vite development server	React hot module replacement
-Fastify development server	Backend APIs
+Process Responsibility
+Vite development server React hot module replacement
+Fastify development server Backend APIs
 
 Both processes are managed from the monorepo.
 
@@ -1202,13 +1201,13 @@ It must not require Vite's development server.
 
 Verify:
 
-URL	Expected behavior
-/admin/	React dashboard
-/admin/projects	React route or placeholder
-/api/v1/health/live	Liveness response
-/api/v1/health/ready	Readiness response
-/api/v1/unknown	API 404
-/sites/unknown/	Reserved hosting route behavior
+URL Expected behavior
+/admin/ React dashboard
+/admin/projects React route or placeholder
+/api/v1/health/live Liveness response
+/api/v1/health/ready Readiness response
+/api/v1/unknown API 404
+/sites/unknown/ Reserved hosting route behavior
 
 The /sites/* namespace should remain reserved until Phase 3.
 
@@ -1257,18 +1256,18 @@ This is not simply a final build check.
 We must validate functionality, configuration, reliability, and operational behavior.
 
 1.12.1 Validation categories
-Category	Validation
-Repository	Workspaces and dependencies
-Backend	Startup, routing, lifecycle
-Frontend	Rendering, navigation, errors
-Contracts	Shared schema compatibility
-Configuration	Environment validation
-Logging	Correlation and redaction
-Errors	Standardized responses
-Tooling	Lint, tests, builds
-Health	Liveness and readiness
-Integration	Frontend/backend communication
-Azure	Deployment and runtime behavior
+Category Validation
+Repository Workspaces and dependencies
+Backend Startup, routing, lifecycle
+Frontend Rendering, navigation, errors
+Contracts Shared schema compatibility
+Configuration Environment validation
+Logging Correlation and redaction
+Errors Standardized responses
+Tooling Lint, tests, builds
+Health Liveness and readiness
+Integration Frontend/backend communication
+Azure Deployment and runtime behavior
 1.12.2 Test scenarios
 Scenario A: Clean environment
 
@@ -1327,27 +1326,26 @@ Expected:
 
 Previous version can be restored.
 Application returns to healthy state.
-Persistent data remains untouched.
-2. Cross-cutting architecture decisions
+Persistent data remains untouched. 2. Cross-cutting architecture decisions
 
 Before closing Phase 1, we should formalize several decisions.
 
-Decision	Recommendation
-Repository	npm workspaces monorepo
-Backend	Fastify modular monolith
-Frontend	React + Vite
-API versioning	/api/v1
-Management route	/admin/*
-Website route	/sites/*
-Runtime validation	Shared schema-first contracts
-Logging	Pino JSON logs
-Errors	Standardized error codes
-Configuration	Validated environment variables
-Testing	Vitest initially
-Deployment	One compiled Node.js application
-Storage	Separate persistent data root
-Authentication	Integrate in Phase 6; protect early deployments
-Scaling	Single instance initially, subject to Phase 0 findings
+Decision Recommendation
+Repository npm workspaces monorepo
+Backend Fastify modular monolith
+Frontend React + Vite
+API versioning /api/v1
+Management route /admin/*
+Website route /sites/*
+Runtime validation Shared schema-first contracts
+Logging Pino JSON logs
+Errors Standardized error codes
+Configuration Validated environment variables
+Testing Vitest initially
+Deployment One compiled Node.js application
+Storage Separate persistent data root
+Authentication Integrate in Phase 6; protect early deployments
+Scaling Single instance initially, subject to Phase 0 findings
 
 One particularly important design rule:
 
@@ -1359,53 +1357,53 @@ Even though they eventually run under one App Service, updating one should not u
 
 We should execute the subphases in this order.
 
-Order	Subphase	Key dependency
-1	1.1 Repository Architecture	Approved architecture
-2	1.2 Backend Initialization	Repository structure
-3	1.3 Frontend Initialization	Repository structure
-4	1.4 Shared Type System	Frontend/backend foundations
-5	1.5 Configuration Management	Backend initialization
-6	1.6 Logging Foundation	Configuration
-7	1.7 Error Handling	Shared contracts and logging
-8	1.8 Development Tooling	All workspaces
-9	1.9 Health & Readiness	Backend lifecycle
-10	1.10 Local Integration	Frontend/backend readiness
-11	1.11 Azure Deployment Baseline	Local production build
-12	1.12 Foundation Validation	All previous subphases
+Order Subphase Key dependency
+1 1.1 Repository Architecture Approved architecture
+2 1.2 Backend Initialization Repository structure
+3 1.3 Frontend Initialization Repository structure
+4 1.4 Shared Type System Frontend/backend foundations
+5 1.5 Configuration Management Backend initialization
+6 1.6 Logging Foundation Configuration
+7 1.7 Error Handling Shared contracts and logging
+8 1.8 Development Tooling All workspaces
+9 1.9 Health & Readiness Backend lifecycle
+10 1.10 Local Integration Frontend/backend readiness
+11 1.11 Azure Deployment Baseline Local production build
+12 1.12 Foundation Validation All previous subphases
 
 Subphases 1.2 and 1.3 can be developed in parallel once the repository structure is established.
 
 4. Risks and mitigation
-Risk	Impact	Mitigation
-Node.js version mismatch	Startup failure	Pin supported runtime
-Incorrect workspace packaging	Missing production dependencies	Test assembled artifact
-React fallback intercepts APIs	Routing failures	Explicit route precedence
-Secrets included in frontend	Credential exposure	Server-only secret configuration
-Invalid environment variables	Runtime failure	Startup validation
-Logs expose tokens	Security incident	Structured redaction
-Existing Web App overwritten	Service disruption	Deployment inventory and rollback
-Data stored under deployment root	Data loss	Separate persistent storage
-Azure build differs from local build	Deployment failure	Reproducible build process
-Unprotected future APIs	Unauthorized operations	Authentication guardrails from first implementation
-Excessive dependencies	Larger builds and memory usage	Minimal dependency strategy
-Incorrect health semantics	False readiness	Separate liveness and readiness
+   Risk Impact Mitigation
+   Node.js version mismatch Startup failure Pin supported runtime
+   Incorrect workspace packaging Missing production dependencies Test assembled artifact
+   React fallback intercepts APIs Routing failures Explicit route precedence
+   Secrets included in frontend Credential exposure Server-only secret configuration
+   Invalid environment variables Runtime failure Startup validation
+   Logs expose tokens Security incident Structured redaction
+   Existing Web App overwritten Service disruption Deployment inventory and rollback
+   Data stored under deployment root Data loss Separate persistent storage
+   Azure build differs from local build Deployment failure Reproducible build process
+   Unprotected future APIs Unauthorized operations Authentication guardrails from first implementation
+   Excessive dependencies Larger builds and memory usage Minimal dependency strategy
+   Incorrect health semantics False readiness Separate liveness and readiness
 5. Phase 1 deliverables
 
 By the end of Phase 1, we should have:
 
-ID	Deliverable
-D1.1	Monorepo architecture
-D1.2	Fastify backend foundation
-D1.3	React frontend foundation
-D1.4	Shared contract package
-D1.5	Configuration management
-D1.6	Structured logging
-D1.7	Standard error handling
-D1.8	Development quality tooling
-D1.9	Health and readiness endpoints
-D1.10	Integrated local application
-D1.11	Azure deployment baseline
-D1.12	Foundation validation report
+ID Deliverable
+D1.1 Monorepo architecture
+D1.2 Fastify backend foundation
+D1.3 React frontend foundation
+D1.4 Shared contract package
+D1.5 Configuration management
+D1.6 Structured logging
+D1.7 Standard error handling
+D1.8 Development quality tooling
+D1.9 Health and readiness endpoints
+D1.10 Integrated local application
+D1.11 Azure deployment baseline
+D1.12 Foundation validation report
 
 The final deliverable is a running StaticCloud application foundation, not merely a repository containing source files.
 
@@ -1413,23 +1411,23 @@ The final deliverable is a running StaticCloud application foundation, not merel
 
 Use the following acceptance checklist.
 
-ID	Requirement	Pass condition
-AC-01	Monorepo	All workspaces resolve correctly
-AC-02	Backend	Fastify starts successfully
-AC-03	Frontend	React application renders
-AC-04	Shared contracts	Frontend and backend use common schemas
-AC-05	Configuration	Invalid settings fail safely
-AC-06	Logging	Structured logs include request IDs
-AC-07	Errors	Standard responses are enforced
-AC-08	Tooling	Lint, typecheck, tests, and builds pass
-AC-09	Health	Liveness and readiness behave correctly
-AC-10	Integration	Frontend communicates with backend
-AC-11	Local production	Compiled application runs successfully
-AC-12	Azure deployment	Application starts on the existing Web App
-AC-13	Azure routing	Management and API routes work
-AC-14	Restart recovery	Application becomes healthy after restart
-AC-15	Rollback	Recovery procedure is validated
-AC-16	Documentation	Setup, deployment, and troubleshooting are documented
+ID Requirement Pass condition
+AC-01 Monorepo All workspaces resolve correctly
+AC-02 Backend Fastify starts successfully
+AC-03 Frontend React application renders
+AC-04 Shared contracts Frontend and backend use common schemas
+AC-05 Configuration Invalid settings fail safely
+AC-06 Logging Structured logs include request IDs
+AC-07 Errors Standard responses are enforced
+AC-08 Tooling Lint, typecheck, tests, and builds pass
+AC-09 Health Liveness and readiness behave correctly
+AC-10 Integration Frontend communicates with backend
+AC-11 Local production Compiled application runs successfully
+AC-12 Azure deployment Application starts on the existing Web App
+AC-13 Azure routing Management and API routes work
+AC-14 Restart recovery Application becomes healthy after restart
+AC-15 Rollback Recovery procedure is validated
+AC-16 Documentation Setup, deployment, and troubleshooting are documented
 
 Phase 1 passes only when all mandatory acceptance criteria are verified.
 
@@ -1439,20 +1437,20 @@ A successful local build does not count as successful Azure deployment.
 
 Assuming one developer, an existing repository, and Azure deployment access:
 
-Subphase	Estimated effort
-1.1 Repository Architecture	2–4 hours
-1.2 Backend Initialization	3–5 hours
-1.3 Frontend Initialization	3–5 hours
-1.4 Shared Type System	3–5 hours
-1.5 Configuration Management	3–5 hours
-1.6 Logging Foundation	2–4 hours
-1.7 Error Handling	3–5 hours
-1.8 Development Tooling	3–5 hours
-1.9 Health & Readiness	2–4 hours
-1.10 Local Integration	3–5 hours
-1.11 Azure Deployment Baseline	4–8 hours
-1.12 Foundation Validation	4–6 hours
-Total	35–59 hours
+Subphase Estimated effort
+1.1 Repository Architecture 2–4 hours
+1.2 Backend Initialization 3–5 hours
+1.3 Frontend Initialization 3–5 hours
+1.4 Shared Type System 3–5 hours
+1.5 Configuration Management 3–5 hours
+1.6 Logging Foundation 2–4 hours
+1.7 Error Handling 3–5 hours
+1.8 Development Tooling 3–5 hours
+1.9 Health & Readiness 2–4 hours
+1.10 Local Integration 3–5 hours
+1.11 Azure Deployment Baseline 4–8 hours
+1.12 Foundation Validation 4–6 hours
+Total 35–59 hours
 
 These are provisional engineering estimates. Existing CI requirements, Azure access restrictions, or deployment problems could increase the effort.
 

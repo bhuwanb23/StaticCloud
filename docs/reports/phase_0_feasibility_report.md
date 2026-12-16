@@ -12,29 +12,29 @@ The local development environment has Node.js 24.13.0 and npm 11.6.2. Azure CLI 
 
 ## Evidence gathered
 
-| Area | Finding | Evidence and limits |
-|---|---|---|
-| Project contents | Planning documents and a small Phase 0 experiment; no production application or package manifest is present. | Workspace inventory on 2026-12-16. |
-| Local Node.js | v24.13.0 | Local shell. This does not identify or validate the Azure runtime. |
-| Local npm | v11.6.2 | Local shell. |
-| Azure CLI | Not installed or available on PATH. | `az` commands could not run; no Azure resource inventory was obtained. |
-| User-provided App Service URL | `https://asa3shd019.azurewebsites.net` | One read-only request to the root URL returned HTTP 403 through the available fetch tool. This does not identify whether the app requires authentication, applies an access restriction, or rejects that fetch service. No retry or additional endpoint probing was performed. |
-| Azure environment | Unknown | App Service, plan, OS, region, runtime, deployment method, instance count, and permissions have not been supplied or inspected. |
-| Persistence and capacity | Unknown | No Azure filesystem or resource measurements have been performed. |
-| User-provided environment description | User recalls Node.js or Python runtime and Oryx. | Working hypothesis only; Oryx is build automation, not an OS. The actual OS, selected runtime, and build/deployment settings remain unverified. |
+| Area                                  | Finding                                                                                                      | Evidence and limits                                                                                                                                                                                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Project contents                      | Planning documents and a small Phase 0 experiment; no production application or package manifest is present. | Workspace inventory on 2026-12-16.                                                                                                                                                                                                                                             |
+| Local Node.js                         | v24.13.0                                                                                                     | Local shell. This does not identify or validate the Azure runtime.                                                                                                                                                                                                             |
+| Local npm                             | v11.6.2                                                                                                      | Local shell.                                                                                                                                                                                                                                                                   |
+| Azure CLI                             | Not installed or available on PATH.                                                                          | `az` commands could not run; no Azure resource inventory was obtained.                                                                                                                                                                                                         |
+| User-provided App Service URL         | `https://asa3shd019.azurewebsites.net`                                                                       | One read-only request to the root URL returned HTTP 403 through the available fetch tool. This does not identify whether the app requires authentication, applies an access restriction, or rejects that fetch service. No retry or additional endpoint probing was performed. |
+| Azure environment                     | Unknown                                                                                                      | App Service, plan, OS, region, runtime, deployment method, instance count, and permissions have not been supplied or inspected.                                                                                                                                                |
+| Persistence and capacity              | Unknown                                                                                                      | No Azure filesystem or resource measurements have been performed.                                                                                                                                                                                                              |
+| User-provided environment description | User recalls Node.js or Python runtime and Oryx.                                                             | Working hypothesis only; Oryx is build automation, not an OS. The actual OS, selected runtime, and build/deployment settings remain unverified.                                                                                                                                |
 
 ## Public Microsoft documentation findings
 
 These are platform-level facts, not observations from the StaticCloud target app. Recheck them against the actual OS, plan, app settings, and deployment method before relying on them.
 
-| Topic | Documentation finding | Impact on StaticCloud |
-|---|---|---|
-| Oryx and runtime | Oryx is build automation used for supported deployment workflows; it is not an operating system or the app's runtime. App Service separately selects the app's built-in runtime. | Treat Linux/Windows and Node.js/Python runtime as separate configuration questions. Do not infer the selected runtime from the presence of Oryx. |
-| Persistent versus temporary storage | App Service documents the home/content directory as persistent across app restarts. On Linux, `/home` is the documented location; on Windows, use the app's home path/environment rather than assuming Linux paths. Temporary local paths are not a persistence target. | Keep hosted releases and metadata outside temporary storage. Confirm the runtime identity can create, rename, read, and delete files in the chosen directory. |
-| Scaling | The home/content directory is shared across app instances in the documented App Service model (with settings/hosting-mode caveats, especially for custom containers). | Shared visibility does not provide safe concurrent metadata updates. A multi-instance design still needs cross-instance coordination; an in-process lock is insufficient. |
-| Deployment layout | `WEBSITE_RUN_FROM_PACKAGE=1` mounts the app package as read-only `wwwroot`. Other deployment methods may update the deployed application directory. | Store user websites separately from application code, and test the actual deployment pipeline for data survival. |
-| Storage limits | Published App Service quotas vary by plan and are generally plan-level/aggregated across apps. Microsoft currently lists examples such as 1 GB for Free/Shared, 10 GB Basic, 50 GB Standard, and 250 GB Premium (tier and product-specific details apply). | Do not assume the whole quota belongs to StaticCloud. Determine the actual SKU, other apps' usage, and remaining capacity in Azure. |
-| Authentication | App Service Authentication can require sign-in globally and supports excluded paths; it authenticates requests but does not replace application-level authorization. | Public website paths and private management paths can be configured differently, but route rules and project RBAC still need design/testing. Shared-origin browser risks remain. |
+| Topic                               | Documentation finding                                                                                                                                                                                                                                                   | Impact on StaticCloud                                                                                                                                                            |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Oryx and runtime                    | Oryx is build automation used for supported deployment workflows; it is not an operating system or the app's runtime. App Service separately selects the app's built-in runtime.                                                                                        | Treat Linux/Windows and Node.js/Python runtime as separate configuration questions. Do not infer the selected runtime from the presence of Oryx.                                 |
+| Persistent versus temporary storage | App Service documents the home/content directory as persistent across app restarts. On Linux, `/home` is the documented location; on Windows, use the app's home path/environment rather than assuming Linux paths. Temporary local paths are not a persistence target. | Keep hosted releases and metadata outside temporary storage. Confirm the runtime identity can create, rename, read, and delete files in the chosen directory.                    |
+| Scaling                             | The home/content directory is shared across app instances in the documented App Service model (with settings/hosting-mode caveats, especially for custom containers).                                                                                                   | Shared visibility does not provide safe concurrent metadata updates. A multi-instance design still needs cross-instance coordination; an in-process lock is insufficient.        |
+| Deployment layout                   | `WEBSITE_RUN_FROM_PACKAGE=1` mounts the app package as read-only `wwwroot`. Other deployment methods may update the deployed application directory.                                                                                                                     | Store user websites separately from application code, and test the actual deployment pipeline for data survival.                                                                 |
+| Storage limits                      | Published App Service quotas vary by plan and are generally plan-level/aggregated across apps. Microsoft currently lists examples such as 1 GB for Free/Shared, 10 GB Basic, 50 GB Standard, and 250 GB Premium (tier and product-specific details apply).              | Do not assume the whole quota belongs to StaticCloud. Determine the actual SKU, other apps' usage, and remaining capacity in Azure.                                              |
+| Authentication                      | App Service Authentication can require sign-in globally and supports excluded paths; it authenticates requests but does not replace application-level authorization.                                                                                                    | Public website paths and private management paths can be configured differently, but route rules and project RBAC still need design/testing. Shared-origin browser risks remain. |
 
 ### Microsoft sources
 
@@ -72,17 +72,17 @@ Until Azure facts are provided, use this only as a provisional design basis:
 - Treat hosted JavaScript as trusted internal content until a separate-origin design is available and approved. A path is not a browser security boundary.
 - Use bounded upload/extraction and request policies. Do not select production limits or capacity targets until the actual plan and workload baseline are known.
 
-| ADR | Provisional direction | Status / condition |
-|---|---|---|
-| Backend | Node.js + TypeScript + Fastify | Proposed; verify the target runtime can use the chosen Node version. |
-| Persistent data | App Service home/content storage | Conditional; restart and normal redeployment tests are mandatory. |
-| Metadata | Atomic JSON files | Conditional on single-writer operation and tested filesystem semantics. |
-| Hosting | Shared dynamic static-file server | Local Node prototype passed; Azure and Fastify validation remain. |
-| Publishing | Immutable releases with atomic activation | Proposed; depends on filesystem operation semantics and sufficient space. |
-| Authentication | Entra ID, with Easy Auth or app-managed integration | Deferred until public/private route requirements and existing identity settings are known. |
-| Website isolation | Trusted authors on shared origin initially | Requires explicit owner acceptance; not approved for mutually untrusted authors. |
-| Topology | Prefer one active writer initially | Actual instance/autoscale configuration unknown; shared files alone do not solve write coordination. |
-| Backup | Export data and retain copies outside the App Service | Proposed; an on-App-Service copy is not disaster recovery. |
+| ADR               | Provisional direction                                 | Status / condition                                                                                   |
+| ----------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Backend           | Node.js + TypeScript + Fastify                        | Proposed; verify the target runtime can use the chosen Node version.                                 |
+| Persistent data   | App Service home/content storage                      | Conditional; restart and normal redeployment tests are mandatory.                                    |
+| Metadata          | Atomic JSON files                                     | Conditional on single-writer operation and tested filesystem semantics.                              |
+| Hosting           | Shared dynamic static-file server                     | Local Node prototype passed; Azure and Fastify validation remain.                                    |
+| Publishing        | Immutable releases with atomic activation             | Proposed; depends on filesystem operation semantics and sufficient space.                            |
+| Authentication    | Entra ID, with Easy Auth or app-managed integration   | Deferred until public/private route requirements and existing identity settings are known.           |
+| Website isolation | Trusted authors on shared origin initially            | Requires explicit owner acceptance; not approved for mutually untrusted authors.                     |
+| Topology          | Prefer one active writer initially                    | Actual instance/autoscale configuration unknown; shared files alone do not solve write coordination. |
+| Backup            | Export data and retain copies outside the App Service | Proposed; an on-App-Service copy is not disaster recovery.                                           |
 
 ## Draft requirements baseline
 
@@ -95,16 +95,16 @@ The Phase 0 requirement baseline follows `docs/plans/phase_0.md` and `docs/maste
 
 ## Subphase status
 
-| Subphase | Status | Current result |
-|---|---|---|
-| 0.1 Azure Environment Assessment | Partially researched; target inventory blocked | Public docs reviewed. All target App Service properties remain unverified. |
-| 0.2 Filesystem Investigation | Public-doc baseline collected; target checks not started | General storage model is documented; actual path, permissions, usage, performance, and semantics remain unverified. |
-| 0.3 Persistence Proof of Concept | Not started | Must be run against a test workload with an approved restart/redeployment plan. |
-| 0.4 Resource Capacity Assessment | Public quota baseline collected; target assessment not started | Actual plan tier, shared-plan usage, metrics, and workload capacity remain unknown. |
-| 0.5 Hosting Feasibility | Local prototype passed; Azure validation blocked | Three local tests passed. No Azure route, Fastify, SPA, or performance test has been run. |
-| 0.6 Security Feasibility | Public-doc baseline collected; decision pending | App Service route exclusions are available; origin strategy, trusted-author policy, and target identity setup remain undecided. |
-| 0.7 Requirements Finalization | Not started | Must follow the infrastructure and security findings. |
-| 0.8 Architecture Decision Record | Not started | Decisions remain proposed until evidence is available. |
+| Subphase                         | Status                                                         | Current result                                                                                                                  |
+| -------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1 Azure Environment Assessment | Partially researched; target inventory blocked                 | Public docs reviewed. All target App Service properties remain unverified.                                                      |
+| 0.2 Filesystem Investigation     | Public-doc baseline collected; target checks not started       | General storage model is documented; actual path, permissions, usage, performance, and semantics remain unverified.             |
+| 0.3 Persistence Proof of Concept | Not started                                                    | Must be run against a test workload with an approved restart/redeployment plan.                                                 |
+| 0.4 Resource Capacity Assessment | Public quota baseline collected; target assessment not started | Actual plan tier, shared-plan usage, metrics, and workload capacity remain unknown.                                             |
+| 0.5 Hosting Feasibility          | Local prototype passed; Azure validation blocked               | Three local tests passed. No Azure route, Fastify, SPA, or performance test has been run.                                       |
+| 0.6 Security Feasibility         | Public-doc baseline collected; decision pending                | App Service route exclusions are available; origin strategy, trusted-author policy, and target identity setup remain undecided. |
+| 0.7 Requirements Finalization    | Not started                                                    | Must follow the infrastructure and security findings.                                                                           |
+| 0.8 Architecture Decision Record | Not started                                                    | Decisions remain proposed until evidence is available.                                                                          |
 
 ## 0.1 Azure environment inventory needed
 

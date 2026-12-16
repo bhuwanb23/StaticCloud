@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { buildApp } from "./app.js";
 
 describe("StaticCloud API", () => {
@@ -63,5 +66,42 @@ describe("StaticCloud API", () => {
     expect(siteResponse.statusCode).toBe(404);
     expect(siteResponse.headers["content-type"]).toContain("application/json");
     await app.close();
+  });
+
+  it("serves the admin shell for direct navigation when a web build is configured", async () => {
+    const webDistDir = await mkdtemp(
+      path.join(tmpdir(), "staticcloud-web-dist-"),
+    );
+    await writeFile(
+      path.join(webDistDir, "index.html"),
+      "<html>admin shell</html>",
+    );
+    const app = await buildApp({
+      env: {
+        NODE_ENV: "test",
+        WEB_DIST_DIR: webDistDir,
+      },
+    });
+
+    const adminResponse = await app.inject({
+      method: "GET",
+      url: "/admin/projects",
+    });
+    const apiResponse = await app.inject({
+      method: "GET",
+      url: "/api/v1/missing",
+    });
+    const siteResponse = await app.inject({
+      method: "GET",
+      url: "/sites/example/",
+    });
+
+    expect(adminResponse.statusCode).toBe(200);
+    expect(adminResponse.body).toContain("admin shell");
+    expect(apiResponse.headers["content-type"]).toContain("application/json");
+    expect(siteResponse.headers["content-type"]).toContain("application/json");
+
+    await app.close();
+    await rm(webDistDir, { recursive: true, force: true });
   });
 });

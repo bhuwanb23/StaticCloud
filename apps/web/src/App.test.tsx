@@ -25,8 +25,12 @@ describe("StaticCloud admin shell", () => {
 
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "Build your hosting platform" })).toBeInTheDocument();
-    expect(await screen.findByText("staticcloud-api is ok.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Build your hosting platform" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("staticcloud-api is ok."),
+    ).toBeInTheDocument();
   });
 
   it("renders a placeholder page for a management route", () => {
@@ -34,7 +38,9 @@ describe("StaticCloud admin shell", () => {
 
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Projects" }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/workspace is reserved/i)).toBeInTheDocument();
   });
 });

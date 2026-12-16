@@ -1,7 +1,11 @@
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import path from "node:path";
-import { API_PREFIX, healthResponseSchema, systemInfoResponseSchema } from "@staticcloud/shared";
+import {
+  API_PREFIX,
+  healthResponseSchema,
+  systemInfoResponseSchema,
+} from "@staticcloud/shared";
 import { loadConfig, type AppConfig } from "./config.js";
 import { registerErrorHandling } from "./errors.js";
 

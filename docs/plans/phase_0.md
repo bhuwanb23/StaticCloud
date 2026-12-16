@@ -17,15 +17,15 @@ This phase will turn our assumptions into documented technical evidence.
 
 It covers all eight subphases:
 
-Subphase	Investigation
-0.1	Azure Environment Assessment
-0.2	Filesystem Investigation
-0.3	Persistence Proof of Concept
-0.4	Resource Capacity Assessment
-0.5	Hosting Feasibility
-0.6	Security Feasibility
-0.7	Requirements Finalization
-0.8	Architecture Decision Record
+Subphase Investigation
+0.1 Azure Environment Assessment
+0.2 Filesystem Investigation
+0.3 Persistence Proof of Concept
+0.4 Resource Capacity Assessment
+0.5 Hosting Feasibility
+0.6 Security Feasibility
+0.7 Requirements Finalization
+0.8 Architecture Decision Record
 
 Expected outcome: A validated architecture, documented infrastructure limits, a feasibility report, and clear decisions for Phase 1.
 
@@ -38,13 +38,13 @@ A single Azure App Service running Node.js can host and manage multiple independ
 
 We need to validate this hypothesis across six dimensions.
 
-Dimension	Question
-Technical	Can Node.js dynamically serve multiple websites?
-Storage	Can uploaded websites persist safely?
-Operational	Can websites be added without restarting the application?
-Performance	Can the existing App Service handle the expected workload?
-Security	Can multiple users manage websites without unacceptable security risks?
-Reliability	Can the platform survive restarts, deployments, and recoverable failures?
+Dimension Question
+Technical Can Node.js dynamically serve multiple websites?
+Storage Can uploaded websites persist safely?
+Operational Can websites be added without restarting the application?
+Performance Can the existing App Service handle the expected workload?
+Security Can multiple users manage websites without unacceptable security risks?
+Reliability Can the platform survive restarts, deployments, and recoverable failures?
 
 All six matter.
 
@@ -110,19 +110,19 @@ This determines the technical boundaries for every subsequent phase.
 
 We need to collect the following information.
 
-Property	Information required	Why it matters
-Subscription	Subscription identifier	Establishes resource ownership
-Resource group	Resource group name	Identifies deployment scope
-App Service name	Existing Web App name	Identifies our hosting target
-Region	Azure deployment region	Affects latency and available features
-Operating system	Windows or Linux	Determines filesystem and runtime behavior
-App Service Plan	Associated hosting plan	Determines shared compute resources
-Pricing tier	F1, B1, S1, P1v3, etc.	Determines resource limits and features
-Instance count	Number of running instances	Affects metadata and filesystem coordination
-Runtime	Node.js version	Determines application compatibility
-Deployment type	Code deployment or container	Determines startup and filesystem behavior
-Application URL	Default Azure hostname	Establishes initial routing
-Existing workloads	Other applications sharing the plan	Affects available capacity
+Property Information required Why it matters
+Subscription Subscription identifier Establishes resource ownership
+Resource group Resource group name Identifies deployment scope
+App Service name Existing Web App name Identifies our hosting target
+Region Azure deployment region Affects latency and available features
+Operating system Windows or Linux Determines filesystem and runtime behavior
+App Service Plan Associated hosting plan Determines shared compute resources
+Pricing tier F1, B1, S1, P1v3, etc. Determines resource limits and features
+Instance count Number of running instances Affects metadata and filesystem coordination
+Runtime Node.js version Determines application compatibility
+Deployment type Code deployment or container Determines startup and filesystem behavior
+Application URL Default Azure hostname Establishes initial routing
+Existing workloads Other applications sharing the plan Affects available capacity
 Investigation method
 
 Use the Azure Portal as the primary source.
@@ -158,11 +158,11 @@ Resources allocated to the plan
 Resources already consumed by other applications
 Resources realistically available to StaticCloud
 App Service tier investigation
-Tier category	Main consideration
-Free/Shared	CPU and other quotas can restrict sustained usage
-Basic	Dedicated compute, but limited platform capabilities
-Standard	More operational and scaling capabilities
-Premium	Greater capacity and advanced hosting capabilities
+Tier category Main consideration
+Free/Shared CPU and other quotas can restrict sustained usage
+Basic Dedicated compute, but limited platform capabilities
+Standard More operational and scaling capabilities
+Premium Greater capacity and advanced hosting capabilities
 
 Microsoft documents different quota behavior for shared and dedicated App Service tiers. Exceeding certain quotas can interrupt requests or prevent filesystem writes.
 
@@ -285,10 +285,10 @@ This is the foundation of StaticCloud's no-Blob-Storage architecture.
 
 We must distinguish three categories.
 
-Storage category	Purpose	Persistence expectation
-Application deployment storage	Stores deployed application code	Managed by deployment lifecycle
-Persistent application storage	Stores application-generated data	Intended to survive supported restarts
-Temporary storage	Scratch files, temporary processing	Not reliable across restarts or instance changes
+Storage category Purpose Persistence expectation
+Application deployment storage Stores deployed application code Managed by deployment lifecycle
+Persistent application storage Stores application-generated data Intended to survive supported restarts
+Temporary storage Scratch files, temporary processing Not reliable across restarts or instance changes
 
 For our architecture, permanent website releases belong in persistent application storage.
 
@@ -412,15 +412,15 @@ Therefore, it may behave differently from a local SSD.
 
 We should measure:
 
-Operation	Measurement
-Small file read	Latency
-Large file read	Throughput
-File creation	Operations per second
-Directory listing	Latency
-Rename	Latency and behavior
-Concurrent reads	Aggregate throughput
-Concurrent writes	Contention
-Metadata updates	Consistency and latency
+Operation Measurement
+Small file read Latency
+Large file read Throughput
+File creation Operations per second
+Directory listing Latency
+Rename Latency and behavior
+Concurrent reads Aggregate throughput
+Concurrent writes Contention
+Metadata updates Consistency and latency
 Testing methodology
 
 Use representative file sizes:
@@ -569,14 +569,14 @@ Every test file should have a recorded SHA-256 checksum.
 This allows us to verify content integrity, not just file existence.
 
 Example test record
-Property	Example
-Project	persistence-test
-Release	test-release-001
-File count	5
-Total size	1 MB
-Creation time	Recorded timestamp
-SHA-256	Recorded for each file
-Storage path	Confirmed persistent directory
+Property Example
+Project persistence-test
+Release test-release-001
+File count 5
+Total size 1 MB
+Creation time Recorded timestamp
+SHA-256 Recorded for each file
+Storage path Confirmed persistent directory
 0.3.3 Experiment A: Basic persistence
 Procedure
 Start the application.
@@ -716,14 +716,14 @@ Allow administrators to perform cleanup.
 
 Produce a Persistence Validation Report.
 
-Test	Required result
-File creation	Pass
-Read/write integrity	Pass
-Restart persistence	Pass
-Redeployment persistence	Pass
-Dynamic website addition	Pass
-Interrupted deployment safety	Pass
-Storage-limit handling	Pass
+Test Required result
+File creation Pass
+Read/write integrity Pass
+Restart persistence Pass
+Redeployment persistence Pass
+Dynamic website addition Pass
+Interrupted deployment safety Pass
+Storage-limit handling Pass
 Completion criteria
 
 All critical persistence tests pass.
@@ -773,15 +773,15 @@ Measure the App Service before introducing StaticCloud.
 
 Collect:
 
-Metric	Why
-CPU utilization	Identify existing compute pressure
-Memory utilization	Determine available headroom
-Request rate	Understand current workload
-Response latency	Establish existing performance
-Network throughput	Identify bandwidth demand
-Storage usage	Determine available capacity
-HTTP errors	Identify pre-existing reliability problems
-Instance count	Establish resource distribution
+Metric Why
+CPU utilization Identify existing compute pressure
+Memory utilization Determine available headroom
+Request rate Understand current workload
+Response latency Establish existing performance
+Network throughput Identify bandwidth demand
+Storage usage Determine available capacity
+HTTP errors Identify pre-existing reliability problems
+Instance count Establish resource distribution
 Measurement window
 
 Ideally, collect:
@@ -846,13 +846,13 @@ A website visit often generates multiple requests.
 
 For example:
 
-Asset	Requests
-HTML	1
-CSS	2
-JavaScript	3
-Images	8
-Fonts	2
-Total	16
+Asset Requests
+HTML 1
+CSS 2
+JavaScript 3
+Images 8
+Fonts 2
+Total 16
 
 If 100 users load the page simultaneously, the browser traffic may generate approximately 1,600 asset requests.
 
@@ -907,12 +907,12 @@ Therefore, ZIP extraction and expensive validation must not monopolize the main 
 Use a representative static website and gradually increase load.
 
 Test levels
-Level	Workload	Purpose
-L1	10 virtual users	Baseline
-L2	50 virtual users	Light concurrency
-L3	100 virtual users	Moderate concurrency
-L4	250 virtual users	Higher concurrency
-L5	500 virtual users	Stress investigation
+Level Workload Purpose
+L1 10 virtual users Baseline
+L2 50 virtual users Light concurrency
+L3 100 virtual users Moderate concurrency
+L4 250 virtual users Higher concurrency
+L5 500 virtual users Stress investigation
 
 These are experimental levels, not expected capacity guarantees.
 
@@ -944,14 +944,14 @@ High-load experiments should run locally or in an approved isolated environment 
 
 Proposed starting policies:
 
-Policy	Initial recommendation
-Concurrent ZIP extractions	1
-Maximum ZIP upload	100 MB
-Maximum extracted size	250 MB
-Maximum files per archive	5,000
-Storage warning threshold	70%
-Deployment restriction threshold	85%
-Maximum retained releases	5
+Policy Initial recommendation
+Concurrent ZIP extractions 1
+Maximum ZIP upload 100 MB
+Maximum extracted size 250 MB
+Maximum files per archive 5,000
+Storage warning threshold 70%
+Deployment restriction threshold 85%
+Maximum retained releases 5
 
 These limits must be adjusted based on actual capacity.
 
@@ -985,10 +985,10 @@ Our proposed architecture uses one shared hosting engine.
 
 For example:
 
-Request	Project
-/sites/sophie/	Sophie
-/sites/sales/	Sales
-/sites/resume/	Resume
+Request Project
+/sites/sophie/ Sophie
+/sites/sales/ Sales
+/sites/resume/ Resume
 
 The application must resolve projects dynamically.
 
@@ -1023,13 +1023,13 @@ For the initial single-instance design, deployment operations can update the met
 
 Test several project types.
 
-Project type	Required behavior
-Plain HTML	Serve index.html and assets
-Multi-page HTML	Serve multiple HTML documents
-React SPA	Support client-side routing
-Vue SPA	Support client-side routing
-Static documentation	Serve nested pages and assets
-Static dashboard	Serve frontend assets and allow browser-side API calls
+Project type Required behavior
+Plain HTML Serve index.html and assets
+Multi-page HTML Serve multiple HTML documents
+React SPA Support client-side routing
+Vue SPA Support client-side routing
+Static documentation Serve nested pages and assets
+Static dashboard Serve frontend assets and allow browser-side API calls
 Important limitation
 
 StaticCloud will not execute uploaded server-side applications.
@@ -1137,12 +1137,12 @@ This directly validates the main product requirement.
 
 Different file types require different caching policies.
 
-Asset	Recommended behavior
-HTML	Revalidate frequently
-Hashed JavaScript	Long-lived immutable cache
-Hashed CSS	Long-lived immutable cache
-Non-hashed assets	Short cache or revalidation
-Project metadata	Short-lived application cache
+Asset Recommended behavior
+HTML Revalidate frequently
+Hashed JavaScript Long-lived immutable cache
+Hashed CSS Long-lived immutable cache
+Non-hashed assets Short cache or revalidation
+Project metadata Short-lived application cache
 
 A key rule:
 
@@ -1247,11 +1247,11 @@ Therefore, JavaScript running in one hosted website may be able to make same-ori
 This becomes especially dangerous if the management dashboard uses cookies or other same-origin authentication mechanisms.
 
 Architecture options
-Option	Advantage	Limitation
-Shared origin with trusted uploads	Simple and infrastructure-friendly	No strong browser isolation
-Separate management and content origins	Protects dashboard origin	Hosted websites may still share an origin
-Per-project subdomains	Stronger website origin separation	Requires DNS, TLS, and routing support
-Sandboxed content delivery	Can restrict script capabilities	May break legitimate websites
+Option Advantage Limitation
+Shared origin with trusted uploads Simple and infrastructure-friendly No strong browser isolation
+Separate management and content origins Protects dashboard origin Hosted websites may still share an origin
+Per-project subdomains Stronger website origin separation Requires DNS, TLS, and routing support
+Sandboxed content delivery Can restrict script capabilities May break legitimate websites
 My recommendation
 
 For the initial product, distinguish two deployment modes.
@@ -1319,11 +1319,11 @@ What can this user do?
 
 Proposed roles:
 
-Role	Scope
-Admin	Entire platform
-Project Owner	Assigned projects
-Developer	Authorized deployment operations
-Viewer	Read-only permitted information
+Role Scope
+Admin Entire platform
+Project Owner Assigned projects
+Developer Authorized deployment operations
+Viewer Read-only permitted information
 Authorization evaluation method
 
 Every protected request should evaluate:
@@ -1393,13 +1393,13 @@ This invariant should later become an automated security test.
 
 Use the STRIDE methodology.
 
-Threat category	StaticCloud example
-Spoofing	Attacker impersonates a project owner
-Tampering	Unauthorized release modification
-Repudiation	Deployment performed without audit evidence
-Information disclosure	Cross-project file exposure
-Denial of service	ZIP bomb or excessive requests
-Elevation of privilege	Developer gains administrator permissions
+Threat category StaticCloud example
+Spoofing Attacker impersonates a project owner
+Tampering Unauthorized release modification
+Repudiation Deployment performed without audit evidence
+Information disclosure Cross-project file exposure
+Denial of service ZIP bomb or excessive requests
+Elevation of privilege Developer gains administrator permissions
 
 For each threat, document:
 
@@ -1438,12 +1438,12 @@ We need to distinguish what StaticCloud must do from what we might add later.
 
 Our initial stakeholders are:
 
-Stakeholder	Primary need
-Platform Administrator	Control and monitor the hosting platform
-Developer	Deploy and update websites
-Project Owner	Manage websites and collaborators
-Website Visitor	Access published websites reliably
-Infrastructure Owner	Maintain security and resource stability
+Stakeholder Primary need
+Platform Administrator Control and monitor the hosting platform
+Developer Deploy and update websites
+Project Owner Manage websites and collaborators
+Website Visitor Access published websites reliably
+Infrastructure Owner Maintain security and resource stability
 
 Each stakeholder should have a defined set of workflows.
 
@@ -1496,12 +1496,12 @@ Performance
 
 Proposed initial targets:
 
-Requirement	Target
-Static asset p95 latency	Below 200 ms in a controlled benchmark
-Hosting server errors	Below 1% under agreed load
-Website publishing	No platform restart
-Rollback	Under 10 seconds under normal conditions
-Deployment processing	Must not block the Node.js event loop
+Requirement Target
+Static asset p95 latency Below 200 ms in a controlled benchmark
+Hosting server errors Below 1% under agreed load
+Website publishing No platform restart
+Rollback Under 10 seconds under normal conditions
+Deployment processing Must not block the Node.js event loop
 
 These are engineering targets requiring validation against the actual App Service plan.
 
@@ -1599,12 +1599,12 @@ An acceptance criterion
 
 Example:
 
-Requirement	Implementation phase	Validation
-FR-007 ZIP upload	Phase 4	Upload integration test
-FR-015 Dynamic hosting	Phase 3	Multi-project routing test
-FR-020 No restart	Phase 3–4	Runtime continuity test
-FR-022 RBAC	Phase 6	Authorization test
-FR-028 Export	Phase 11	Backup/restore test
+Requirement Implementation phase Validation
+FR-007 ZIP upload Phase 4 Upload integration test
+FR-015 Dynamic hosting Phase 3 Multi-project routing test
+FR-020 No restart Phase 3–4 Runtime continuity test
+FR-022 RBAC Phase 6 Authorization test
+FR-028 Export Phase 11 Backup/restore test
 
 This ensures no major requirement is forgotten.
 
@@ -1644,17 +1644,17 @@ Known risks.
 
 Evaluate each major decision against:
 
-Criterion	Importance
-Compatibility with existing Azure Web App	Critical
-No additional infrastructure	Critical
-Data persistence	Critical
-Security	Critical
-Operational simplicity	High
-Performance	High
-Reliability	High
-Maintainability	High
-Development complexity	Medium
-Future scalability	Medium
+Criterion Importance
+Compatibility with existing Azure Web App Critical
+No additional infrastructure Critical
+Data persistence Critical
+Security Critical
+Operational simplicity High
+Performance High
+Reliability High
+Maintainability High
+Development complexity Medium
+Future scalability Medium
 
 A solution that is faster but requires unavailable infrastructure is not suitable.
 
@@ -1848,12 +1848,12 @@ Produce an Architecture Decision Register.
 
 Each ADR should have one of these statuses:
 
-Status	Meaning
-Proposed	Awaiting evidence
-Accepted	Approved
-Rejected	Evaluated and declined
-Superseded	Replaced by a newer decision
-Deferred	Not required for the current release
+Status Meaning
+Proposed Awaiting evidence
+Accepted Approved
+Rejected Evaluated and declined
+Superseded Replaced by a newer decision
+Deferred Not required for the current release
 Completion criteria
 
 Every critical architectural decision is accepted or explicitly blocked.
@@ -1867,15 +1867,15 @@ The eight subphases are connected.
 We should not treat them as independent research exercises.
 
 Dependency order
-Step	Subphase	Depends on
-1	0.1 Azure Environment Assessment	Existing Azure access
-2	0.2 Filesystem Investigation	0.1
-3	0.3 Persistence Proof of Concept	0.2
-4	0.4 Resource Capacity Assessment	0.1–0.3
-5	0.5 Hosting Feasibility	0.2–0.3
-6	0.6 Security Feasibility	0.1 and 0.5
-7	0.7 Requirements Finalization	0.1–0.6
-8	0.8 Architecture Decision Record	All previous subphases
+Step Subphase Depends on
+1 0.1 Azure Environment Assessment Existing Azure access
+2 0.2 Filesystem Investigation 0.1
+3 0.3 Persistence Proof of Concept 0.2
+4 0.4 Resource Capacity Assessment 0.1–0.3
+5 0.5 Hosting Feasibility 0.2–0.3
+6 0.6 Security Feasibility 0.1 and 0.5
+7 0.7 Requirements Finalization 0.1–0.6
+8 0.8 Architecture Decision Record All previous subphases
 
 Resource assessment and hosting feasibility can overlap once storage basics are confirmed.
 
@@ -1883,19 +1883,19 @@ Part 3. Risk Register
 
 These are the most important risks we need to track during Phase 0.
 
-ID	Risk	Impact	Mitigation
-R01	Persistent storage unavailable	Critical	Validate storage before development
-R02	Files lost during redeployment	Critical	Separate data and deployment directories
-R03	Insufficient storage quota	High	Calculate capacity and enforce quotas
-R04	Shared-origin JavaScript exposure	Critical	Define trusted-content policy or isolate origins
-R05	Metadata corruption	High	Atomic writes and recovery
-R06	Multiple-instance write conflicts	High	Single-writer architecture initially
-R07	ZIP extraction overload	High	Bounded processing and extraction limits
-R08	Existing workloads affected	High	Baseline metrics and controlled testing
-R09	Authentication conflicts with public sites	High	Validate route-level access architecture
-R10	Unsupported static build paths	Medium	Require subpath-compatible artifacts
-R11	Filesystem performance bottleneck	Medium	Benchmark representative workloads
-R12	No independent disaster recovery	High	External backup exports
+ID Risk Impact Mitigation
+R01 Persistent storage unavailable Critical Validate storage before development
+R02 Files lost during redeployment Critical Separate data and deployment directories
+R03 Insufficient storage quota High Calculate capacity and enforce quotas
+R04 Shared-origin JavaScript exposure Critical Define trusted-content policy or isolate origins
+R05 Metadata corruption High Atomic writes and recovery
+R06 Multiple-instance write conflicts High Single-writer architecture initially
+R07 ZIP extraction overload High Bounded processing and extraction limits
+R08 Existing workloads affected High Baseline metrics and controlled testing
+R09 Authentication conflicts with public sites High Validate route-level access architecture
+R10 Unsupported static build paths Medium Require subpath-compatible artifacts
+R11 Filesystem performance bottleneck Medium Benchmark representative workloads
+R12 No independent disaster recovery High External backup exports
 
 Risk severity should be revised after collecting evidence.
 
@@ -1903,15 +1903,15 @@ Part 4. Phase 0 Final Deliverables
 
 By the end of Phase 0, we should have eight primary outputs.
 
-ID	Deliverable	Produced by
-D0.1	Azure Environment Inventory	0.1
-D0.2	Filesystem Capability Report	0.2
-D0.3	Persistence Validation Report	0.3
-D0.4	Resource Capacity Assessment	0.4
-D0.5	Hosting Feasibility Report	0.5
-D0.6	Security Feasibility Assessment	0.6
-D0.7	Product Requirements Specification	0.7
-D0.8	Architecture Decision Register	0.8
+ID Deliverable Produced by
+D0.1 Azure Environment Inventory 0.1
+D0.2 Filesystem Capability Report 0.2
+D0.3 Persistence Validation Report 0.3
+D0.4 Resource Capacity Assessment 0.4
+D0.5 Hosting Feasibility Report 0.5
+D0.6 Security Feasibility Assessment 0.6
+D0.7 Product Requirements Specification 0.7
+D0.8 Architecture Decision Register 0.8
 
 These combine into the final StaticCloud Infrastructure Feasibility Report.
 
@@ -1934,19 +1934,19 @@ Part 5. Phase 0 Completion Gate
 We should use a strict Go/No-Go decision.
 
 Mandatory acceptance criteria
-ID	Acceptance criterion	Required
-AC-01	Node.js runtime compatibility confirmed	Yes
-AC-02	Writable persistent storage confirmed	Yes
-AC-03	Files survive application restart	Yes
-AC-04	Files survive platform redeployment	Yes
-AC-05	Dynamic website routing demonstrated	Yes
-AC-06	New website added without platform restart	Yes
-AC-07	Storage capacity sufficient for initial scope	Yes
-AC-08	Single-instance or safe coordination model established	Yes
-AC-09	Authentication strategy approved	Yes
-AC-10	Website-origin security decision approved	Yes
-AC-11	Critical requirements documented	Yes
-AC-12	Architecture decisions recorded	Yes
+ID Acceptance criterion Required
+AC-01 Node.js runtime compatibility confirmed Yes
+AC-02 Writable persistent storage confirmed Yes
+AC-03 Files survive application restart Yes
+AC-04 Files survive platform redeployment Yes
+AC-05 Dynamic website routing demonstrated Yes
+AC-06 New website added without platform restart Yes
+AC-07 Storage capacity sufficient for initial scope Yes
+AC-08 Single-instance or safe coordination model established Yes
+AC-09 Authentication strategy approved Yes
+AC-10 Website-origin security decision approved Yes
+AC-11 Critical requirements documented Yes
+AC-12 Architecture decisions recorded Yes
 Decision outcomes
 
 GO
@@ -1978,16 +1978,16 @@ Part 6. Estimated Phase 0 Effort
 
 For one developer with access to the Azure environment, I would provisionally allocate:
 
-Subphase	Estimated effort
-0.1 Azure Environment Assessment	2–4 hours
-0.2 Filesystem Investigation	3–5 hours
-0.3 Persistence Proof of Concept	4–8 hours
-0.4 Resource Capacity Assessment	4–8 hours
-0.5 Hosting Feasibility	4–8 hours
-0.6 Security Feasibility	4–6 hours
-0.7 Requirements Finalization	3–5 hours
-0.8 Architecture Decision Record	2–4 hours
-Total	26–48 hours
+Subphase Estimated effort
+0.1 Azure Environment Assessment 2–4 hours
+0.2 Filesystem Investigation 3–5 hours
+0.3 Persistence Proof of Concept 4–8 hours
+0.4 Resource Capacity Assessment 4–8 hours
+0.5 Hosting Feasibility 4–8 hours
+0.6 Security Feasibility 4–6 hours
+0.7 Requirements Finalization 3–5 hours
+0.8 Architecture Decision Record 2–4 hours
+Total 26–48 hours
 
 These are planning estimates, not measured effort. They assume Azure access is already available and do not include waiting for infrastructure approvals or long-duration monitoring.
 
@@ -1995,19 +1995,19 @@ Part 7. Final Recommended Architecture, Pending Validation
 
 Based on our current constraints, this is the architecture we intend to validate.
 
-Layer	Proposed technology	Decision status
-Frontend	React + TypeScript + Vite	Proposed
-Backend	Node.js + Fastify	Proposed
-Hosting	Dynamic static-file routing	Proposed
-Storage	App Service persistent filesystem	Requires proof
-Metadata	Atomic JSON files	Requires filesystem validation
-Deployment	ZIP upload + immutable releases	Proposed
-Authentication	Microsoft Entra ID	Requires integration decision
-Authorization	Backend-enforced RBAC	Proposed
-Resource management	Streaming, quotas, bounded jobs	Proposed
-Monitoring	Application metrics + Azure Monitor	Proposed
-Scaling	Single instance initially	Requires environment validation
-Backup	Export and external retention	Proposed
+Layer Proposed technology Decision status
+Frontend React + TypeScript + Vite Proposed
+Backend Node.js + Fastify Proposed
+Hosting Dynamic static-file routing Proposed
+Storage App Service persistent filesystem Requires proof
+Metadata Atomic JSON files Requires filesystem validation
+Deployment ZIP upload + immutable releases Proposed
+Authentication Microsoft Entra ID Requires integration decision
+Authorization Backend-enforced RBAC Proposed
+Resource management Streaming, quotas, bounded jobs Proposed
+Monitoring Application metrics + Azure Monitor Proposed
+Scaling Single instance initially Requires environment validation
+Backup Export and external retention Proposed
 
 The design should not be considered approved until the Phase 0 evidence supports it.
 

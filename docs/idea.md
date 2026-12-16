@@ -14,7 +14,7 @@ This blueprint establishes the product vision, architecture, features, technical
 StaticCloud is a working project name.
 
 1. Product vision
-1.1 The problem
+   1.1 The problem
 
 Imagine your organization has one Azure App Service but multiple teams creating websites.
 
@@ -33,14 +33,14 @@ Currently, publishing another website might involve modifying the existing appli
 
 This creates several problems:
 
-Problem	Impact
-Manual deployment	Developers depend on someone with Azure access
-Shared deployment	Updating one project can affect others
-Hardcoded routing	New websites require configuration changes
-No centralized management	Difficult to track deployed projects
-Limited visibility	Teams cannot easily see deployment status
-Shared resources	No clear controls for uploads, storage, or traffic
-No rollback	A broken deployment can require manual recovery
+Problem Impact
+Manual deployment Developers depend on someone with Azure access
+Shared deployment Updating one project can affect others
+Hardcoded routing New websites require configuration changes
+No centralized management Difficult to track deployed projects
+Limited visibility Teams cannot easily see deployment status
+Shared resources No clear controls for uploads, storage, or traffic
+No rollback A broken deployment can require manual recovery
 1.2 Our solution
 
 Create a centralized hosting platform.
@@ -72,16 +72,17 @@ How can a team turn one existing Azure Web App into a managed hosting environmen
 
 I'd organize the complete product into nine major modules.
 
-Module	Responsibility
-1. Hosting Engine	Serve multiple static websites
-2. Deployment Engine	Upload, validate, publish, and roll back websites
-3. Project Management	Create and manage website projects
-4. User Management	Authentication, ownership, and permissions
-5. Resource Management	Control storage, uploads, and request load
-6. Monitoring	Website health, traffic, and platform performance
-7. Security	Protect management APIs and isolate website content
-8. Reliability	Recovery, backups, and deployment consistency
-9. Administration	Platform-wide settings, quotas, and audit logs
+Module Responsibility
+
+1. Hosting Engine Serve multiple static websites
+2. Deployment Engine Upload, validate, publish, and roll back websites
+3. Project Management Create and manage website projects
+4. User Management Authentication, ownership, and permissions
+5. Resource Management Control storage, uploads, and request load
+6. Monitoring Website health, traffic, and platform performance
+7. Security Protect management APIs and isolate website content
+8. Reliability Recovery, backups, and deployment consistency
+9. Administration Platform-wide settings, quotas, and audit logs
 
 Let's define each.
 
@@ -95,11 +96,11 @@ Serve multiple independent websites from one Node.js application.
 
 Example:
 
-Website	URL
-Sophie AI	/sites/sophie/
-Sales Demo	/sites/sales-demo/
-Resume UI	/sites/resume-ui/
-Analytics	/sites/analytics/
+Website URL
+Sophie AI /sites/sophie/
+Sales Demo /sites/sales-demo/
+Resume UI /sites/resume-ui/
+Analytics /sites/analytics/
 
 The hosting engine resolves the website dynamically.
 
@@ -190,15 +191,15 @@ Deployment states
 
 Each deployment should have a tracked status:
 
-State	Meaning
-Queued	Waiting for deployment capacity
-Uploading	Receiving files
-Validating	Checking the package
-Extracting	Preparing website files
-Ready	Release prepared successfully
-Published	Release is active
-Failed	Deployment could not complete
-Rolled back	An earlier release was restored
+State Meaning
+Queued Waiting for deployment capacity
+Uploading Receiving files
+Validating Checking the package
+Extracting Preparing website files
+Ready Release prepared successfully
+Published Release is active
+Failed Deployment could not complete
+Rolled back An earlier release was restored
 Version management
 
 Every successful deployment creates a release.
@@ -206,11 +207,10 @@ Every successful deployment creates a release.
 For example:
 
 sophie/
-  releases/
-    release-001/
-    release-002/
-    release-003/
-
+releases/
+release-001/
+release-002/
+release-003/
 
 The platform maintains an active-release reference.
 
@@ -250,19 +250,19 @@ Project information
 
 A project should contain:
 
-Field	Example
-Project ID	proj_001
-Name	Sophie AI
-Slug	sophie
-Owner	Team member
-Framework	React
-Entry point	index.html
-Active release	release-003
-Visibility	Public or restricted
-Status	Active
-Storage usage	18 MB
-Created at	Timestamp
-Updated at	Timestamp
+Field Example
+Project ID proj_001
+Name Sophie AI
+Slug sophie
+Owner Team member
+Framework React
+Entry point index.html
+Active release release-003
+Visibility Public or restricted
+Status Active
+Storage usage 18 MB
+Created at Timestamp
+Updated at Timestamp
 Features
 
 Users can:
@@ -296,11 +296,11 @@ Since the platform is hosted on Azure and intended for organizational users, Ent
 Avoid building a custom password authentication system.
 
 Role-based access control
-Role	Capabilities
-Platform Admin	Manage platform settings, users, and all projects
-Project Owner	Manage one or more projects and their collaborators
-Developer	Deploy and update authorized projects
-Viewer	View permitted project information and deployment history
+Role Capabilities
+Platform Admin Manage platform settings, users, and all projects
+Project Owner Manage one or more projects and their collaborators
+Developer Deploy and update authorized projects
+Viewer View permitted project information and deployment history
 
 Permissions must be enforced by the backend.
 
@@ -354,28 +354,28 @@ Shared monitoring infrastructure
 The websites are static files, not independent server-side applications.
 
 7.2 Resource controls
-Resource	Control
-CPU	Bounded deployment workers
-Memory	Streaming and bounded buffers
-Disk	Per-project quotas
-Uploads	Maximum compressed and extracted sizes
-Requests	Rate limits and concurrency controls
-Bandwidth	Traffic measurement and caching
-Deployment jobs	Queue with concurrency limits
-Logs	Retention and size limits
+Resource Control
+CPU Bounded deployment workers
+Memory Streaming and bounded buffers
+Disk Per-project quotas
+Uploads Maximum compressed and extracted sizes
+Requests Rate limits and concurrency controls
+Bandwidth Traffic measurement and caching
+Deployment jobs Queue with concurrency limits
+Logs Retention and size limits
 Initial configuration
 
 These are proposed defaults, not measured infrastructure limits.
 
-Setting	Initial value
-Maximum projects	20
-Maximum ZIP size	100 MB
-Maximum extracted size	250 MB
-Maximum files per ZIP	5,000
-Concurrent deployments	1
-Retained releases	5 per project
-Maximum project storage	1 GB
-Upload timeout	5 minutes
+Setting Initial value
+Maximum projects 20
+Maximum ZIP size 100 MB
+Maximum extracted size 250 MB
+Maximum files per ZIP 5,000
+Concurrent deployments 1
+Retained releases 5 per project
+Maximum project storage 1 GB
+Upload timeout 5 minutes
 
 We will adjust these after validating the App Service plan.
 
@@ -525,25 +525,24 @@ However, this is our biggest infrastructure dependency.
 
 Proposed storage structure
 staticcloud/
-  metadata/
-    projects/
-    deployments/
-    users/
+metadata/
+projects/
+deployments/
+users/
 
-  websites/
-    sophie/
-      releases/
-        release-001/
-        release-002/
+websites/
+sophie/
+releases/
+release-001/
+release-002/
 
     sales/
       releases/
         release-001/
 
-  staging/
-  backups/
-  logs/
-
+staging/
+backups/
+logs/
 
 The actual root path will depend on the App Service operating system and configuration.
 
@@ -614,26 +613,25 @@ Platform settings
 Example:
 
 platform:
-  name: StaticCloud
-  max_projects: 20
+name: StaticCloud
+max_projects: 20
 
 uploads:
-  max_zip_mb: 100
-  max_extracted_mb: 250
+max_zip_mb: 100
+max_extracted_mb: 250
 
 deployments:
-  max_concurrent: 1
-  retained_releases: 5
+max_concurrent: 1
+retained_releases: 5
 
 hosting:
-  compression: true
-  caching: true
-  spa_fallback_default: false
+compression: true
+caching: true
+spa_fallback_default: false
 
 security:
-  authentication: entra_id
-  audit_logging: true
-
+authentication: entra_id
+audit_logging: true
 
 Configuration changes must be validated and applied safely.
 
@@ -642,13 +640,13 @@ Configuration changes must be validated and applied safely.
 I want the platform to feel like a real developer product, not an internal admin utility.
 
 Main navigation
-Page	Purpose
-Overview	Platform summary
-Projects	All hosted websites
-Deployments	Deployment activity
-Analytics	Traffic and performance
-Team	Users and permissions
-Settings	Platform configuration
+Page Purpose
+Overview Platform summary
+Projects All hosted websites
+Deployments Deployment activity
+Analytics Traffic and performance
+Team Users and permissions
+Settings Platform configuration
 Project detail page
 
 Each project should have:
@@ -674,31 +672,30 @@ Easy rollback
 One-click URL copying
 Responsive dashboard
 Accessible controls
-Consistent status indicators
-13. Final technical architecture
+Consistent status indicators 13. Final technical architecture
 
 Our selected stack:
 
-Layer	Technology
-Frontend	React + TypeScript + Vite
-UI styling	Tailwind CSS
-Backend	Node.js + TypeScript
-HTTP framework	Fastify
-Static delivery	Fastify-compatible static serving
-ZIP processing	Streaming ZIP library
-Deployment queue	In-process bounded queue
-Authentication	Microsoft Entra ID
-Metadata	Atomic JSON files initially
-Storage	App Service persistent filesystem
-Monitoring	Node.js metrics + Azure App Service metrics
-Testing	Vitest, Playwright, k6
-Deployment	Azure App Service native Node.js runtime
+Layer Technology
+Frontend React + TypeScript + Vite
+UI styling Tailwind CSS
+Backend Node.js + TypeScript
+HTTP framework Fastify
+Static delivery Fastify-compatible static serving
+ZIP processing Streaming ZIP library
+Deployment queue In-process bounded queue
+Authentication Microsoft Entra ID
+Metadata Atomic JSON files initially
+Storage App Service persistent filesystem
+Monitoring Node.js metrics + Azure App Service metrics
+Testing Vitest, Playwright, k6
+Deployment Azure App Service native Node.js runtime
 Application structure
 staticcloud/
-  apps/
-    dashboard/
-      src/
-      public/
+apps/
+dashboard/
+src/
+public/
 
     server/
       src/
@@ -712,20 +709,19 @@ staticcloud/
         security/
         admin/
 
-  packages/
-    shared/
-      types/
-      schemas/
+packages/
+shared/
+types/
+schemas/
 
-  tests/
-    unit/
-    integration/
-    e2e/
-    performance/
+tests/
+unit/
+integration/
+e2e/
+performance/
 
-  scripts/
-  docs/
-
+scripts/
+docs/
 
 The React dashboard will be compiled during the platform build.
 
@@ -748,18 +744,18 @@ Website deployments must not require platform redeployment.
 
 I recommend 10 development stages.
 
-Stage	Goal	Primary deliverable
-0. Discovery	Validate Azure constraints	Infrastructure feasibility report
-1. Foundation	Establish application architecture	Running React + Fastify platform
-2. Storage	Build persistence layer	Reliable project and release storage
-3. Hosting	Implement dynamic static delivery	Multiple websites accessible
-4. Deployment	Implement ZIP publishing	Self-service deployment engine
-5. Project Management	Manage website lifecycle	Project dashboard and APIs
-6. Authentication	Secure team access	Entra ID and RBAC
-7. Resource Management	Improve efficiency	Quotas, queues, caching
-8. Monitoring & Reliability	Make operation dependable	Metrics, recovery, audit logs
-9. Production Validation	Prove readiness	Security, performance, and recovery test results
-Stage 0: Infrastructure discovery
+Stage Goal Primary deliverable 0. Discovery Validate Azure constraints Infrastructure feasibility report
+
+1. Foundation Establish application architecture Running React + Fastify platform
+2. Storage Build persistence layer Reliable project and release storage
+3. Hosting Implement dynamic static delivery Multiple websites accessible
+4. Deployment Implement ZIP publishing Self-service deployment engine
+5. Project Management Manage website lifecycle Project dashboard and APIs
+6. Authentication Secure team access Entra ID and RBAC
+7. Resource Management Improve efficiency Quotas, queues, caching
+8. Monitoring & Reliability Make operation dependable Metrics, recovery, audit logs
+9. Production Validation Prove readiness Security, performance, and recovery test results
+   Stage 0: Infrastructure discovery
 
 Before development, validate:
 
@@ -843,15 +839,15 @@ Acceptance gate: All critical workflows pass, no unresolved critical security fi
 We should define measurable goals rather than claim arbitrary concurrency.
 
 Initial engineering targets
-Metric	Proposed target
-Hosted projects	10 minimum
-Successful ZIP deployments	100% for valid test packages
-Platform restart required for new website	0
-Manual route changes	0
-Deployment rollback	Under 10 seconds after request, under normal conditions
-HTTP server error rate	Below 1% during agreed load
-p95 latency	Below 200 ms for small static assets in a controlled test
-Deployment interference	No significant increase in hosting errors
+Metric Proposed target
+Hosted projects 10 minimum
+Successful ZIP deployments 100% for valid test packages
+Platform restart required for new website 0
+Manual route changes 0
+Deployment rollback Under 10 seconds after request, under normal conditions
+HTTP server error rate Below 1% during agreed load
+p95 latency Below 200 ms for small static assets in a controlled test
+Deployment interference No significant increase in hosting errors
 
 These are provisional targets that require benchmarking.
 
@@ -883,17 +879,17 @@ We will identify the actual capacity ceiling rather than assume Node.js can hand
 
 I want us to be realistic about what we're building.
 
-Constraint	Our approach
-One Azure Web App	Shared Node.js hosting engine
-No Blob Storage	App Service persistent filesystem
-No Docker	Native Node.js runtime
-No Rust	TypeScript + Fastify
-No separate database	File-based metadata initially
-Multiple websites	Dynamic URL routing
-Multiple teams	Authentication and RBAC
-Limited CPU/RAM	Streaming, caching, bounded background work
-No independent infrastructure	Shared failure domain
-Browser isolation	Trusted-content policy initially; separate origins for stronger isolation
+Constraint Our approach
+One Azure Web App Shared Node.js hosting engine
+No Blob Storage App Service persistent filesystem
+No Docker Native Node.js runtime
+No Rust TypeScript + Fastify
+No separate database File-based metadata initially
+Multiple websites Dynamic URL routing
+Multiple teams Authentication and RBAC
+Limited CPU/RAM Streaming, caching, bounded background work
+No independent infrastructure Shared failure domain
+Browser isolation Trusted-content policy initially; separate origins for stronger isolation
 
 There are three especially important limitations.
 

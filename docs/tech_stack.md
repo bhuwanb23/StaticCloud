@@ -3,17 +3,17 @@ Got it, Bhuwan. Then we'll drop Rust and Docker completely and design the platfo
 This doesn't compromise our core idea. Node.js is more than capable of efficiently serving multiple static websites.
 
 1. Updated technology stack
-Component	Technology
-Management UI	React + TypeScript
-Backend	Node.js + Fastify
-Static file serving	@fastify/static
-File uploads	@fastify/multipart
-ZIP processing	yauzl or unzipper
-Storage	Azure App Service persistent filesystem
-Metadata	JSON initially
-Authentication	Microsoft Entra ID
-Monitoring	Azure App Service Metrics
-Load testing	k6
+   Component Technology
+   Management UI React + TypeScript
+   Backend Node.js + Fastify
+   Static file serving @fastify/static
+   File uploads @fastify/multipart
+   ZIP processing yauzl or unzipper
+   Storage Azure App Service persistent filesystem
+   Metadata JSON initially
+   Authentication Microsoft Entra ID
+   Monitoring Azure App Service Metrics
+   Load testing k6
 
 Why Fastify instead of Express?
 
@@ -49,32 +49,30 @@ Serve all websites through dynamic routes.
 Support HTML, CSS, JavaScript, images, and fonts.
 Implement browser caching.
 Enable gzip/Brotli compression where beneficial.
-Handle concurrent requests efficiently.
-3. Persistent storage structure
+Handle concurrent requests efficiently. 3. Persistent storage structure
 
 Assuming your App Service has a writable persistent /home directory:
 
 /home/static-cloud/
 │
 ├── metadata/
-│   └── projects.json
+│ └── projects.json
 │
 ├── websites/
-│   ├── sophie/
-│   │   └── releases/
-│   │       ├── v1/
-│   │       └── v2/
-│   │
-│   ├── sales/
-│   │   └── releases/
-│   │       └── v1/
-│   │
-│   └── resume/
-│       └── releases/
-│           └── v1/
+│ ├── sophie/
+│ │ └── releases/
+│ │ ├── v1/
+│ │ └── v2/
+│ │
+│ ├── sales/
+│ │ └── releases/
+│ │ └── v1/
+│ │
+│ └── resume/
+│ └── releases/
+│ └── v1/
 │
 └── uploads/
-
 
 For Windows App Service, we'd use an appropriate directory under %HOME% instead.
 
@@ -82,14 +80,14 @@ For Windows App Service, we'd use an appropriate directory under %HOME% instead.
 
 I recommend these initial design decisions:
 
-Area	Approach
-CPU	Limit concurrent ZIP extraction jobs
-RAM	Stream uploads and file responses
-Storage	Enforce per-project quotas
-Network	HTTP compression and caching
-Concurrency	Nonblocking Node.js I/O
-Deployment	Atomic release switching
-Reliability	Keep previous versions for rollback
+Area Approach
+CPU Limit concurrent ZIP extraction jobs
+RAM Stream uploads and file responses
+Storage Enforce per-project quotas
+Network HTTP compression and caching
+Concurrency Nonblocking Node.js I/O
+Deployment Atomic release switching
+Reliability Keep previous versions for rollback
 
 We won't allocate separate CPU or memory to individual static websites because they're not independent server processes.
 
@@ -105,30 +103,29 @@ For example:
 
 src/
 ├── server/
-│   ├── app.ts
-│   ├── routes/
-│   └── middleware/
+│ ├── app.ts
+│ ├── routes/
+│ └── middleware/
 │
 ├── hosting/
-│   ├── static-server.ts
-│   ├── routing.ts
-│   └── caching.ts
+│ ├── static-server.ts
+│ ├── routing.ts
+│ └── caching.ts
 │
 ├── deployments/
-│   ├── upload.ts
-│   ├── extract.ts
-│   └── release-manager.ts
+│ ├── upload.ts
+│ ├── extract.ts
+│ └── release-manager.ts
 │
 ├── storage/
-│   ├── filesystem.ts
-│   └── metadata.ts
+│ ├── filesystem.ts
+│ └── metadata.ts
 │
 ├── auth/
-│   └── permissions.ts
+│ └── permissions.ts
 │
 └── dashboard/
-    └── React application
-
+└── React application
 
 This allows us to improve the hosting engine without rewriting the management interface.
 

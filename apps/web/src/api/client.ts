@@ -24,7 +24,9 @@ export async function getReadiness(): Promise<HealthResponse> {
   if (!response.ok) {
     const parsedError = apiErrorSchema.safeParse(payload);
     throw new ApiClientError(
-      parsedError.success ? parsedError.data.error.message : "API request failed",
+      parsedError.success
+        ? parsedError.data.error.message
+        : "API request failed",
       response.status,
       parsedError.success ? parsedError.data.error.code : undefined,
     );
