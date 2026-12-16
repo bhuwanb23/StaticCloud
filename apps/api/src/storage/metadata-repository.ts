@@ -1,0 +1,283 @@
+import type { z } from "zod";
+import {
+  deploymentMetadataSchema,
+  METADATA_SCHEMA_VERSION,
+  ownershipMetadataSchema,
+  projectMetadataSchema,
+  releaseMetadataSchema,
+  validateMetadataRelationships,
+  type DeploymentMetadata,
+  type OwnershipMetadata,
+  type PaginationMeta,
+  type ProjectMetadata,
+  type ReleaseMetadata,
+} from "@staticcloud/shared";
+import { validationError } from "../errors.js";
+import { StorageFilesystem } from "./filesystem.js";
+import { KeyedLock } from "./locks.js";
+import {
+  integrityError,
+  invalidPathError,
+  storageConflict,
+  storageNotFound,
+} from "./errors.js";
+
+export type RevisionedRecord = { revision: number };
+
+export type RepositoryConfig<T extends RevisionedRecord> = {
+  kind: string;
+  /** e.g. ["metadata", "projects"] */
+  directory: readonly string[];
+  schema: z.ZodType<T>;
+  idOf: (record: T) => string;
+  validateId: (id: string) => boolean;
+  createdAtOf: (record: T) => string;
+};
+
+export type ListQuery<T> = {
+  filter?: (record: T) => boolean;
+  page?: number;
+  pageSize?: number;
+  sortDirection?: "asc" | "desc";
+};
+
+export type ListResult<T> = { items: T[]; pagination: PaginationMeta };
+
+/**
+ * File-per-record JSON repository.
+ *
+ * - Reads validate schema and record identity; corruption is an integrity
+ *   error, never an empty default.
+ * - Creates use exclusive writes under a per-record in-process lock.
+ * - Updates re-read under lock, check the expected revision, increment,
+ *   validate, and persist via atomic temp+rename.
+ * Single-writer only (see docs/architecture/storage.md).
+ */
+export class JsonMetadataRepository<T extends RevisionedRecord> {
+  private readonly lock = new KeyedLock();
+
+  constructor(
+    private readonly fs: StorageFilesystem,
+    private readonly config: RepositoryConfig<T>,
+  ) {}
+
+  private pathFor(id: string): string {
+    if (!this.config.validateId(id) || id.includes("/") || id.includes("\\")) {
+      throw invalidPathError(`Invalid ${this.config.kind} identifier`);
+    }
+    return this.fs.resolveFromRoot(...this.config.directory, `${id}.json`);
+  }
+
+  private directoryPath(): string {
+    return this.fs.resolveFromRoot(...this.config.directory);
+  }
+
+  private parseRecord(raw: string, expectedId: string): T {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw) as unknown;
+    } catch {
+      throw integrityError(`${this.config.kind} record ${expectedId} is not valid JSON`);
+    }
+    const result = this.config.schema.safeParse(parsed);
+    if (!result.success) {
+      throw integrityError(
+        `${this.config.kind} record ${expectedId} failed schema validation`,
+      );
+    }
+    if (this.config.idOf(result.data) !== expectedId) {
+      throw integrityError(
+        `${this.config.kind} record identity mismatch for ${expectedId}`,
+      );
+    }
+    return result.data;
+  }
+
+  async get(id: string): Promise<T> {
+    const file = this.pathFor(id);
+    let raw: string;
+    try {
+      raw = await this.fs.readText(file);
+    } catch (error) {
+      if ((error as { category?: string }).category === "not-found") {
+        throw storageNotFound(`${this.config.kind} record not found`);
+      }
+      throw error;
+    }
+    return this.parseRecord(raw, id);
+  }
+
+  async exists(id: string): Promise<boolean> {
+    return this.fs.exists(this.pathFor(id));
+  }
+
+  async create(record: T): Promise<T> {
+    const validated = this.validate(record);
+    const id = this.config.idOf(validated);
+    return this.lock.runExclusive(id, async () => {
+      const file = this.pathFor(id);
+      if (await this.fs.exists(file)) {
+        throw storageConflict(`${this.config.kind} record already exists`);
+      }
+      await this.fs.writeTextExclusive(file, `${JSON.stringify(validated, null, 2)}\n`);
+      return validated;
+    });
+  }
+
+  async update(
+    id: string,
+    expectedRevision: number,
+    mutate: (current: T) => T,
+  ): Promise<T> {
+    return this.lock.runExclusive(id, async () => {
+      const current = await this.get(id);
+      if (current.revision !== expectedRevision) {
+        throw storageConflict(
+          `${this.config.kind} record was modified concurrently (expected revision ${expectedRevision}, found ${current.revision})`,
+        );
+      }
+      const draft = mutate(structuredClone(current));
+      const validated = this.validate(draft);
+      if (this.config.idOf(validated) !== id) {
+        throw integrityError(
+          `${this.config.kind} update attempted to change record identity`,
+        );
+      }
+      const next = { ...validated, revision: expectedRevision + 1 } as T;
+      const revalidated = this.validate(next);
+      await this.fs.writeTextAtomic(
+        this.pathFor(id),
+        `${JSON.stringify(revalidated, null, 2)}\n`,
+      );
+      return revalidated;
+    });
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.lock.runExclusive(id, async () => {
+      const file = this.pathFor(id);
+      if (!(await this.fs.exists(file))) {
+        throw storageNotFound(`${this.config.kind} record not found`);
+      }
+      await this.fs.remove(file);
+    });
+  }
+
+  async list(query: ListQuery<T> = {}): Promise<ListResult<T>> {
+    const page = Math.max(1, query.page ?? 1);
+    const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+    const dir = this.directoryPath();
+
+    if (!(await this.fs.exists(dir))) {
+      return {
+        items: [],
+        pagination: { page, pageSize, total: 0, totalPages: 0 },
+      };
+    }
+
+    const names = await this.fs.listNames(dir);
+    const records: T[] = [];
+    for (const name of names) {
+      if (!name.endsWith(".json")) {
+        throw integrityError(`Unexpected file in ${this.config.kind} metadata directory`);
+      }
+      const id = name.slice(0, -".json".length);
+      records.push(await this.get(id));
+    }
+
+    const filtered = query.filter ? records.filter(query.filter) : records;
+    const direction = query.sortDirection ?? "asc";
+    filtered.sort((a, b) => {
+      const byTime = this.config.createdAtOf(a).localeCompare(this.config.createdAtOf(b));
+      const primary =
+        byTime !== 0 ? byTime : this.config.idOf(a).localeCompare(this.config.idOf(b));
+      return direction === "desc" ? -primary : primary;
+    });
+
+    const total = filtered.length;
+    const start = (page - 1) * pageSize;
+    return {
+      items: filtered.slice(start, start + pageSize),
+      pagination: {
+        page,
+        pageSize,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / pageSize),
+      },
+    };
+  }
+
+  private validate(record: T): T {
+    const result = this.config.schema.safeParse(record);
+    if (!result.success) {
+      throw validationError(
+        result.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      );
+    }
+    return result.data;
+  }
+}
+
+export type MetadataRepositories = {
+  projects: JsonMetadataRepository<ProjectMetadata>;
+  releases: JsonMetadataRepository<ReleaseMetadata>;
+  deployments: JsonMetadataRepository<DeploymentMetadata>;
+  ownership: JsonMetadataRepository<OwnershipMetadata>;
+};
+
+const isProjectId = (id: string) => /^proj_[A-Za-z0-9_-]+$/.test(id);
+const isReleaseId = (id: string) => /^rel_[A-Za-z0-9_-]+$/.test(id);
+const isDeploymentId = (id: string) => /^dep_[A-Za-z0-9_-]+$/.test(id);
+
+export function createMetadataRepositories(fs: StorageFilesystem): MetadataRepositories {
+  return {
+    projects: new JsonMetadataRepository<ProjectMetadata>(fs, {
+      kind: "project",
+      directory: ["metadata", "projects"],
+      schema: projectMetadataSchema,
+      idOf: (r) => r.id,
+      validateId: isProjectId,
+      createdAtOf: (r) => r.createdAt,
+    }),
+    releases: new JsonMetadataRepository<ReleaseMetadata>(fs, {
+      kind: "release",
+      directory: ["metadata", "releases"],
+      schema: releaseMetadataSchema,
+      idOf: (r) => r.id,
+      validateId: isReleaseId,
+      createdAtOf: (r) => r.createdAt,
+    }),
+    deployments: new JsonMetadataRepository<DeploymentMetadata>(fs, {
+      kind: "deployment",
+      directory: ["metadata", "deployments"],
+      schema: deploymentMetadataSchema,
+      idOf: (r) => r.id,
+      validateId: isDeploymentId,
+      createdAtOf: (r) => r.startedAt,
+    }),
+    ownership: new JsonMetadataRepository<OwnershipMetadata>(fs, {
+      kind: "ownership",
+      directory: ["metadata", "ownership"],
+      schema: ownershipMetadataSchema,
+      idOf: (r) => r.projectId,
+      validateId: isProjectId,
+      createdAtOf: (r) => r.updatedAt,
+    }),
+  };
+}
+
+/** Assert a release/development belongs to the given project (S5). */
+export function assertReleaseBelongsToProject(
+  project: ProjectMetadata,
+  release: ReleaseMetadata,
+): void {
+  const issues = validateMetadataRelationships({ project, release });
+  if (issues.length > 0) {
+    throw integrityError(issues.join("; "));
+  }
+}
+
+export { METADATA_SCHEMA_VERSION };

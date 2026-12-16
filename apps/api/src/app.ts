@@ -10,6 +10,8 @@ import {
 import { loadConfig, type AppConfig } from "./config.js";
 import { registerErrorHandling, serviceUnavailableError } from "./errors.js";
 import { loggerOptions } from "./logger.js";
+import { StorageFilesystem } from "./storage/filesystem.js";
+import { createStorageServices, type StorageServices } from "./storage/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -20,6 +22,7 @@ declare module "fastify" {
   interface FastifyInstance {
     lifecycle: LifecycleState;
     appConfig: AppConfig;
+    storage: StorageServices;
   }
 }
 
@@ -42,6 +45,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   };
   app.decorate("lifecycle", lifecycle);
   app.decorate("appConfig", config);
+
+  const storage = createStorageServices(new StorageFilesystem(config.dataRoot));
+  app.decorate("storage", storage);
+  try {
+    await storage.filesystem.ensureLayout();
+  } catch (error) {
+    // Storage is required for readiness; liveness stays up so the failure is diagnosable.
+    lifecycle.ready = false;
+    app.log.error(
+      { err: error, module: "storage", operation: "init" },
+      "Storage initialization failed",
+    );
+  }
 
   app.addHook("onClose", async () => {
     lifecycle.ready = false;
@@ -97,7 +113,10 @@ function registerRoutes(
         service: "staticcloud-api",
         version: config.version,
         timestamp: new Date().toISOString(),
-        components: [{ name: "http", status: "ok" }],
+        components: [
+          { name: "http", status: "ok" },
+          { name: "storage", status: "ok" },
+        ],
       }),
       request.id,
     );

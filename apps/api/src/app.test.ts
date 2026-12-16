@@ -118,6 +118,24 @@ describe("StaticCloud API", () => {
     await app.close();
   });
 
+  it("is not ready when the storage root cannot be initialized", async () => {
+    const blocker = await mkdtemp(path.join(tmpdir(), "staticcloud-blocker-"));
+    const filePath = path.join(blocker, "not-a-directory");
+    await writeFile(filePath, "x");
+    const app = await buildApp({
+      env: { NODE_ENV: "test", DATA_ROOT: filePath },
+    });
+
+    const ready = await app.inject({ method: "GET", url: "/api/v1/health/ready" });
+    const live = await app.inject({ method: "GET", url: "/api/v1/health/live" });
+
+    expect(ready.statusCode).toBe(503);
+    expect(live.statusCode).toBe(200);
+    expect(app.storage.filesystem).toBeDefined();
+    await app.close();
+    await rm(blocker, { recursive: true, force: true });
+  });
+
   it("returns to ready only from lifecycle state, not config", async () => {
     const app = await buildApp({ env: { NODE_ENV: "test" }, initiallyReady: false });
     app.lifecycle.ready = true;

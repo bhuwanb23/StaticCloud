@@ -127,28 +127,5 @@ export const paginatedResponseSchema = <T extends z.ZodTypeAny>(item: T) =>
     requestId: z.string().min(1),
   });
 
-/** Project/deployment identifiers — reserved contracts, enforced by their phases. */
-export const projectSlugSchema = z
-  .string()
-  .regex(
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-    "Slug must be lowercase alphanumeric words separated by hyphens",
-  )
-  .min(1)
-  .max(63);
-export type ProjectSlug = z.infer<typeof projectSlugSchema>;
-
-export const projectIdSchema = z.string().regex(/^proj_[A-Za-z0-9_-]+$/);
-export type ProjectId = z.infer<typeof projectIdSchema>;
-
-export const deploymentStateSchema = z.enum([
-  "queued",
-  "uploading",
-  "validating",
-  "extracting",
-  "ready",
-  "published",
-  "failed",
-  "rolled_back",
-]);
-export type DeploymentState = z.infer<typeof deploymentStateSchema>;
+/** Metadata contracts (identifiers, project/release/deployment/ownership records). */
+export * from "./metadata.js";
