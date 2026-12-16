@@ -51,22 +51,25 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     requestIdHeader: "x-request-id",
     // Malformed URLs are rejected by the router before any handler runs;
     // answer them with the standard envelope instead of Fastify's shape.
-    onBadUrl: (request, reply) => {
-      // find-my-way invokes this with raw Node req/res, not Fastify objects.
-      const rawRequest = request as unknown as { id?: string };
-      const rawReply = reply as unknown as {
-        writeHead: (status: number, headers: Record<string, string>) => void;
-        end: (body: string) => void;
-      };
-      rawReply.writeHead(400, {
-        "content-type": "application/json; charset=utf-8",
-        "cache-control": "no-store",
-      });
-      rawReply.end(
-        JSON.stringify(
-          errorEnvelope("VALIDATION_ERROR", "Bad Request", rawRequest.id ?? "bad-url"),
-        ),
-      );
+    // find-my-way invokes this as onBadUrl(path, rawReq, rawRes) before
+    // Fastify request/reply objects exist; answer on the raw response.
+    routerOptions: {
+      onBadUrl: (_path, request, reply) => {
+        const rawRequest = request as unknown as { id?: string };
+        const rawReply = reply as unknown as {
+          writeHead: (status: number, headers: Record<string, string>) => void;
+          end: (body: string) => void;
+        };
+        rawReply.writeHead(400, {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+        });
+        rawReply.end(
+          JSON.stringify(
+            errorEnvelope("VALIDATION_ERROR", "Bad Request", rawRequest.id ?? "bad-url"),
+          ),
+        );
+      },
     },
   });
 
