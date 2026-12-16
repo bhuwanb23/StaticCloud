@@ -13,10 +13,14 @@ describe("StaticCloud admin shell", () => {
       vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
-            status: "ok",
-            service: "staticcloud-api",
-            version: "0.1.0",
-            timestamp: new Date().toISOString(),
+            ok: true,
+            requestId: "req-test",
+            data: {
+              status: "ok",
+              service: "staticcloud-api",
+              version: "0.1.0",
+              timestamp: new Date().toISOString(),
+            },
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         ),
@@ -28,9 +32,7 @@ describe("StaticCloud admin shell", () => {
     expect(
       screen.getByRole("heading", { name: "Build your hosting platform" }),
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText("staticcloud-api is ok."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("staticcloud-api is ok.")).toBeInTheDocument();
   });
 
   it("renders a placeholder page for a management route", () => {
@@ -38,9 +40,7 @@ describe("StaticCloud admin shell", () => {
 
     render(<App />);
 
-    expect(
-      screen.getByRole("heading", { name: "Projects" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
     expect(screen.getByText(/workspace is reserved/i)).toBeInTheDocument();
   });
 });

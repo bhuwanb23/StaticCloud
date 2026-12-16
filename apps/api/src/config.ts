@@ -1,6 +1,27 @@
+import path from "node:path";
 import { z } from "zod";
+import { environmentSchema, type Environment } from "@staticcloud/shared";
 
-const environmentSchema = z.enum(["development", "test", "production"]);
+/**
+ * Configuration precedence (lowest → highest):
+ *   1. defaults below (environment profile depends on NODE_ENV)
+ *   2. process environment (local `.env` tooling or Azure App Settings)
+ *   3. explicit overrides passed to loadConfig/buildApp (tests)
+ * Secrets must never be added here as client-visible values; Vite env vars are public.
+ */
+const logLevelSchema = z.enum([
+  "fatal",
+  "error",
+  "warn",
+  "info",
+  "debug",
+  "trace",
+  "silent",
+]);
+export type LogLevel = z.infer<typeof logLevelSchema>;
+
+const authModeSchema = z.enum(["none", "development-bypass", "entra-id"]);
+export type AuthMode = z.infer<typeof authModeSchema>;
 
 const configSchema = z.object({
   NODE_ENV: environmentSchema.default("development"),
@@ -8,26 +29,110 @@ const configSchema = z.object({
   HOST: z.string().min(1).default("0.0.0.0"),
   APP_VERSION: z.string().min(1).default("0.1.0"),
   WEB_DIST_DIR: z.string().min(1).optional(),
+  DATA_ROOT: z.string().min(1).optional(),
+  LOG_LEVEL: logLevelSchema.optional(),
+  PUBLIC_BASE_URL: z.url().optional(),
+  CORS_ORIGINS: z.string().optional(),
+  AUTH_MODE: authModeSchema.default("none"),
 });
 
 export type AppConfig = {
-  environment: z.infer<typeof environmentSchema>;
+  environment: Environment;
   port: number;
   host: string;
   version: string;
   webDistDir?: string;
+  dataRoot: string;
+  logLevel: LogLevel;
+  publicBaseUrl?: string;
+  corsOrigins: string[];
+  authMode: AuthMode;
 };
+
+function defaultLogLevel(environment: Environment): LogLevel {
+  if (environment === "test") return "silent";
+  if (environment === "production") return "info";
+  return "debug";
+}
+
+function defaultDataRoot(environment: Environment): string {
+  // Local development/test only. Production must set DATA_ROOT explicitly to the
+  // validated App Service persistent home directory (see Phase 0 gate).
+  return environment === "production" ? "./data" : path.resolve(process.cwd(), ".data");
+}
+
+function parseCorsOrigins(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
 
 export function loadConfig(
   env: Record<string, string | undefined> = process.env,
 ): AppConfig {
-  const parsed = configSchema.parse(env);
+  const parsed = configSchema.safeParse(env);
+  if (!parsed.success) {
+    const summary = parsed.error.issues
+      .map((issue) => `${issue.path.join(".") || "config"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid StaticCloud configuration: ${summary}`);
+  }
+  const raw = parsed.data;
+
+  if (raw.NODE_ENV === "production" && raw.AUTH_MODE === "development-bypass") {
+    throw new Error(
+      "Invalid StaticCloud configuration: development authentication bypass is not allowed in production",
+    );
+  }
+  if (raw.NODE_ENV === "production" && !raw.PUBLIC_BASE_URL) {
+    throw new Error(
+      "Invalid StaticCloud configuration: PUBLIC_BASE_URL is required in production",
+    );
+  }
+  const corsOrigins = parseCorsOrigins(raw.CORS_ORIGINS);
+  if (raw.NODE_ENV === "production" && corsOrigins.includes("*")) {
+    throw new Error(
+      "Invalid StaticCloud configuration: wildcard CORS origins are not allowed in production",
+    );
+  }
+  if (raw.WEB_DIST_DIR && raw.DATA_ROOT) {
+    const webDir = path.resolve(raw.WEB_DIST_DIR);
+    const dataDir = path.resolve(raw.DATA_ROOT);
+    if (dataDir === webDir || dataDir.startsWith(`${webDir}${path.sep}`)) {
+      throw new Error(
+        "Invalid StaticCloud configuration: DATA_ROOT must be separate from WEB_DIST_DIR",
+      );
+    }
+  }
 
   return {
-    environment: parsed.NODE_ENV,
-    port: parsed.PORT,
-    host: parsed.HOST,
-    version: parsed.APP_VERSION,
-    ...(parsed.WEB_DIST_DIR ? { webDistDir: parsed.WEB_DIST_DIR } : {}),
+    environment: raw.NODE_ENV,
+    port: raw.PORT,
+    host: raw.HOST,
+    version: raw.APP_VERSION,
+    ...(raw.WEB_DIST_DIR ? { webDistDir: raw.WEB_DIST_DIR } : {}),
+    dataRoot: raw.DATA_ROOT ?? defaultDataRoot(raw.NODE_ENV),
+    logLevel: raw.LOG_LEVEL ?? defaultLogLevel(raw.NODE_ENV),
+    ...(raw.PUBLIC_BASE_URL ? { publicBaseUrl: raw.PUBLIC_BASE_URL } : {}),
+    corsOrigins,
+    authMode: raw.AUTH_MODE,
+  };
+}
+
+/** Safe startup summary: contains no secrets or credentials. */
+export function configSummary(config: AppConfig): Record<string, unknown> {
+  return {
+    environment: config.environment,
+    version: config.version,
+    host: config.host,
+    port: config.port,
+    logLevel: config.logLevel,
+    authMode: config.authMode,
+    dataRootConfigured: Boolean(config.dataRoot),
+    webDistConfigured: Boolean(config.webDistDir),
+    publicBaseUrlConfigured: Boolean(config.publicBaseUrl),
+    corsOriginsCount: config.corsOrigins.length,
   };
 }

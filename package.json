@@ -13,13 +13,35 @@
     "dev": "concurrently -k \"npm run dev --workspace @staticcloud/api\" \"npm run dev --workspace @staticcloud/web\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "npm run test --workspace @staticcloud/api && npm run test --workspace @staticcloud/web",
-    "typecheck": "npm run build --workspace @staticcloud/shared && npm run typecheck --workspace @staticcloud/api && npm run typecheck --workspace @staticcloud/web"
+    "lint": "eslint --config lint.config.mjs .",
+    "prepare": "husky",
+    "test": "npm run test --workspace @staticcloud/shared && npm run test --workspace @staticcloud/api && npm run test --workspace @staticcloud/web",
+    "typecheck": "npm run build --workspace @staticcloud/shared && npm run typecheck --workspace @staticcloud/api && npm run typecheck --workspace @staticcloud/web",
+    "smoke:production": "node scripts/production-smoke.mjs",
+    "package:production": "node scripts/package-production.mjs"
+  },
+  "prettier": {
+    "semi": true,
+    "singleQuote": false,
+    "trailingComma": "all",
+    "printWidth": 90
+  },
+  "lint-staged": {
+    "*.{js,mjs,ts,tsx,json,md,yml,yaml,css,html}": [
+      "prettier --write",
+      "eslint --config lint.config.mjs --fix"
+    ]
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "concurrently": "^9.0.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0",
     "prettier": "^3.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "typescript-eslint": "^8.76.0"
   }
 }

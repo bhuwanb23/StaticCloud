@@ -49,10 +49,7 @@ function App(): JSX.Element {
 
 type ErrorBoundaryState = { hasError: boolean };
 
-class ErrorBoundary extends Component<
-  { children: ReactNode },
-  ErrorBoundaryState
-> {
+class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false };
 
   static getDerivedStateFromError(): ErrorBoundaryState {
@@ -68,12 +65,8 @@ class ErrorBoundary extends Component<
       return (
         <main className="grid min-h-screen place-items-center bg-slate-950 px-6 text-center text-slate-100">
           <div>
-            <p className="text-sm font-medium text-rose-300">
-              Something went wrong
-            </p>
-            <h1 className="mt-2 text-3xl font-semibold">
-              The dashboard needs to reload
-            </h1>
+            <p className="text-sm font-medium text-rose-300">Something went wrong</p>
+            <h1 className="mt-2 text-3xl font-semibold">The dashboard needs to reload</h1>
             <button
               className="mt-5 rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950"
               onClick={() => window.location.reload()}
@@ -120,13 +113,7 @@ function AdminShell(): JSX.Element {
   );
 }
 
-function NavigationLink({
-  to,
-  children,
-}: {
-  to: string;
-  children: string;
-}): JSX.Element {
+function NavigationLink({ to, children }: { to: string; children: string }): JSX.Element {
   const location = useLocation();
   const isActive = location.pathname === to;
 
@@ -178,8 +165,8 @@ function OverviewPage(): JSX.Element {
         Build your hosting platform
       </h1>
       <p className="mt-3 max-w-2xl text-slate-400">
-        The management foundation is ready. Project hosting and deployments will
-        be added in later phases.
+        The management foundation is ready. Project hosting and deployments will be added
+        in later phases.
       </p>
       <div className="mt-8 rounded-xl border border-slate-800 bg-slate-900 p-5">
         <h2 className="font-medium">API readiness</h2>
@@ -204,9 +191,7 @@ function OverviewPage(): JSX.Element {
 function PlaceholderPage({ title }: { title: string }): JSX.Element {
   return (
     <section>
-      <p className="mb-2 text-sm font-medium text-sky-300">
-        Phase 1 foundation
-      </p>
+      <p className="mb-2 text-sm font-medium text-sky-300">Phase 1 foundation</p>
       <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
       <p className="mt-3 text-slate-400">
         This workspace is reserved for the {title.toLowerCase()} module.

@@ -4,44 +4,58 @@ import path from "node:path";
 import {
   API_PREFIX,
   healthResponseSchema,
+  successEnvelope,
   systemInfoResponseSchema,
 } from "@staticcloud/shared";
 import { loadConfig, type AppConfig } from "./config.js";
-import { registerErrorHandling } from "./errors.js";
+import { registerErrorHandling, serviceUnavailableError } from "./errors.js";
+import { loggerOptions } from "./logger.js";
+
+export type LifecycleState = {
+  ready: boolean;
+  shuttingDown: boolean;
+};
+
+declare module "fastify" {
+  interface FastifyInstance {
+    lifecycle: LifecycleState;
+    appConfig: AppConfig;
+  }
+}
 
 export type BuildAppOptions = {
   env?: Record<string, string | undefined>;
   logger?: boolean;
+  initiallyReady?: boolean;
 };
 
-export async function buildApp(
-  options: BuildAppOptions = {},
-): Promise<FastifyInstance> {
+export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const config = loadConfig(options.env);
   const app = Fastify({
-    logger:
-      options.logger ??
-      (config.environment === "test"
-        ? false
-        : {
-            level: config.environment === "production" ? "info" : "debug",
-          }),
+    logger: options.logger ?? loggerOptions(config),
     requestIdHeader: "x-request-id",
   });
 
-  await registerPlugins(app, config);
-  registerRoutes(app, config);
-  registerErrorHandling(app, {
-    webDistDir: config.webDistDir,
+  const lifecycle: LifecycleState = {
+    ready: options.initiallyReady ?? true,
+    shuttingDown: false,
+  };
+  app.decorate("lifecycle", lifecycle);
+  app.decorate("appConfig", config);
+
+  app.addHook("onClose", async () => {
+    lifecycle.ready = false;
+    lifecycle.shuttingDown = true;
   });
+
+  await registerPlugins(app, config);
+  registerRoutes(app, config, lifecycle);
+  registerErrorHandling(app, { webDistDir: config.webDistDir });
 
   return app;
 }
 
-async function registerPlugins(
-  app: FastifyInstance,
-  config: AppConfig,
-): Promise<void> {
+async function registerPlugins(app: FastifyInstance, config: AppConfig): Promise<void> {
   if (!config.webDistDir) {
     return;
   }
@@ -53,30 +67,50 @@ async function registerPlugins(
   });
 }
 
-function registerRoutes(app: FastifyInstance, config: AppConfig): void {
-  app.get(`${API_PREFIX}/health/live`, async () => {
-    return healthResponseSchema.parse({
-      status: "ok",
-      service: "staticcloud-api",
-      version: config.version,
-      timestamp: new Date().toISOString(),
-    });
+function registerRoutes(
+  app: FastifyInstance,
+  config: AppConfig,
+  lifecycle: LifecycleState,
+): void {
+  // Liveness: process is alive. Cheap, no dependency checks.
+  app.get(`${API_PREFIX}/health/live`, async (request) => {
+    return successEnvelope(
+      healthResponseSchema.parse({
+        status: "ok",
+        service: "staticcloud-api",
+        version: config.version,
+        timestamp: new Date().toISOString(),
+        components: [{ name: "http", status: "ok" }],
+      }),
+      request.id,
+    );
   });
 
-  app.get(`${API_PREFIX}/health/ready`, async () => {
-    return healthResponseSchema.parse({
-      status: "ok",
-      service: "staticcloud-api",
-      version: config.version,
-      timestamp: new Date().toISOString(),
-    });
+  // Readiness: initialized and not shutting down.
+  app.get(`${API_PREFIX}/health/ready`, async (request) => {
+    if (!lifecycle.ready || lifecycle.shuttingDown) {
+      throw serviceUnavailableError("Service is not ready");
+    }
+    return successEnvelope(
+      healthResponseSchema.parse({
+        status: "ok",
+        service: "staticcloud-api",
+        version: config.version,
+        timestamp: new Date().toISOString(),
+        components: [{ name: "http", status: "ok" }],
+      }),
+      request.id,
+    );
   });
 
-  app.get(`${API_PREFIX}/system/info`, async () => {
-    return systemInfoResponseSchema.parse({
-      name: "StaticCloud",
-      version: config.version,
-      environment: config.environment,
-    });
+  app.get(`${API_PREFIX}/system/info`, async (request) => {
+    return successEnvelope(
+      systemInfoResponseSchema.parse({
+        name: "StaticCloud",
+        version: config.version,
+        environment: config.environment,
+      }),
+      request.id,
+    );
   });
 }

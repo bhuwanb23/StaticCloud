@@ -21,10 +21,10 @@ describe("StaticCloud API", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
-      status: "ok",
-      service: "staticcloud-api",
-      version: "0.1.0",
+      ok: true,
+      data: { status: "ok", service: "staticcloud-api", version: "0.1.0" },
     });
+    expect(response.json().requestId).toBeTruthy();
     await app.close();
   });
 
@@ -40,11 +40,14 @@ describe("StaticCloud API", () => {
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({
+      ok: false,
       error: {
         code: "NOT_FOUND",
         message: "Route not found",
       },
     });
+    expect(response.json().error.requestId).toBeTruthy();
+    expect(JSON.stringify(response.json())).not.toContain("at ");
     await app.close();
   });
 
@@ -69,13 +72,8 @@ describe("StaticCloud API", () => {
   });
 
   it("serves the admin shell for direct navigation when a web build is configured", async () => {
-    const webDistDir = await mkdtemp(
-      path.join(tmpdir(), "staticcloud-web-dist-"),
-    );
-    await writeFile(
-      path.join(webDistDir, "index.html"),
-      "<html>admin shell</html>",
-    );
+    const webDistDir = await mkdtemp(path.join(tmpdir(), "staticcloud-web-dist-"));
+    await writeFile(path.join(webDistDir, "index.html"), "<html>admin shell</html>");
     const app = await buildApp({
       env: {
         NODE_ENV: "test",
@@ -103,5 +101,30 @@ describe("StaticCloud API", () => {
 
     await app.close();
     await rm(webDistDir, { recursive: true, force: true });
+  });
+
+  it("reports readiness unavailable while liveness stays ok", async () => {
+    const app = await buildApp({ env: { NODE_ENV: "test" }, initiallyReady: false });
+
+    const ready = await app.inject({ method: "GET", url: "/api/v1/health/ready" });
+    const live = await app.inject({ method: "GET", url: "/api/v1/health/live" });
+
+    expect(ready.statusCode).toBe(503);
+    expect(ready.json()).toMatchObject({
+      ok: false,
+      error: { code: "SERVICE_UNAVAILABLE" },
+    });
+    expect(live.statusCode).toBe(200);
+    await app.close();
+  });
+
+  it("returns to ready only from lifecycle state, not config", async () => {
+    const app = await buildApp({ env: { NODE_ENV: "test" }, initiallyReady: false });
+    app.lifecycle.ready = true;
+    const ready = await app.inject({ method: "GET", url: "/api/v1/health/ready" });
+    expect(ready.statusCode).toBe(200);
+    await app.close();
+    expect(app.lifecycle.ready).toBe(false);
+    expect(app.lifecycle.shuttingDown).toBe(true);
   });
 });
