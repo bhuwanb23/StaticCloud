@@ -48,6 +48,31 @@ const configSchema = z.object({
   STORAGE_WARNING_PERCENT: z.coerce.number().int().min(1).max(99).default(70),
   STORAGE_RESTRICTION_PERCENT: z.coerce.number().int().min(1).max(100).default(85),
   PLATFORM_QUOTA_BYTES: z.coerce.number().int().positive().optional(),
+  // Deployment limits (Phase 4.2/4.6 blueprint defaults; configurable).
+  MAX_ZIP_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(100 * 1024 ** 2),
+  MAX_EXTRACTED_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(250 * 1024 ** 2),
+  MAX_EXTRACTED_FILES: z.coerce.number().int().min(1).default(5000),
+  MAX_SINGLE_FILE_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(100 * 1024 ** 2),
+  MAX_CONCURRENT_UPLOADS: z.coerce.number().int().min(1).max(16).default(2),
+  UPLOAD_TIMEOUT_MS: z.coerce.number().int().min(1000).default(300_000),
+  QUEUE_MAX_JOBS: z.coerce.number().int().min(1).default(20),
+  DEPLOY_JOB_TIMEOUT_MS: z.coerce.number().int().min(1000).default(600_000),
+  // Temporary deployment admin secret (Phase 4; Entra arrives Phase 6).
+  // Never logged; an empty value is treated as unset (fail-closed routes).
+  DEPLOY_ADMIN_TOKEN: z.string().optional(),
+  DEPLOY_ACTOR_ID: z.string().min(1).max(200).default("admin_operator"),
 });
 
 export type AppConfig = {
@@ -68,6 +93,17 @@ export type AppConfig = {
   storageRestrictionPercent: number;
   /** Unset = platform quota unknown (Phase 0 gate); platform check skipped. */
   platformQuotaBytes?: number;
+  maxZipBytes: number;
+  maxExtractedBytes: number;
+  maxExtractedFiles: number;
+  maxSingleFileBytes: number;
+  maxConcurrentUploads: number;
+  uploadTimeoutMs: number;
+  queueMaxJobs: number;
+  deployJobTimeoutMs: number;
+  /** Unset/empty = deployment routes fail closed (503). Never logged. */
+  deployAdminToken?: string;
+  deployActorId: string;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -141,6 +177,14 @@ export function loadConfig(
       "Invalid StaticCloud configuration: PLATFORM_QUOTA_BYTES must be at least PROJECT_QUOTA_BYTES",
     );
   }
+  if (raw.MAX_SINGLE_FILE_BYTES > raw.MAX_EXTRACTED_BYTES) {
+    throw new Error(
+      "Invalid StaticCloud configuration: MAX_SINGLE_FILE_BYTES must not exceed MAX_EXTRACTED_BYTES",
+    );
+  }
+  const deployAdminToken = raw.DEPLOY_ADMIN_TOKEN?.trim()
+    ? raw.DEPLOY_ADMIN_TOKEN
+    : undefined;
 
   return {
     environment: raw.NODE_ENV,
@@ -161,6 +205,16 @@ export function loadConfig(
     ...(raw.PLATFORM_QUOTA_BYTES !== undefined
       ? { platformQuotaBytes: raw.PLATFORM_QUOTA_BYTES }
       : {}),
+    maxZipBytes: raw.MAX_ZIP_BYTES,
+    maxExtractedBytes: raw.MAX_EXTRACTED_BYTES,
+    maxExtractedFiles: raw.MAX_EXTRACTED_FILES,
+    maxSingleFileBytes: raw.MAX_SINGLE_FILE_BYTES,
+    maxConcurrentUploads: raw.MAX_CONCURRENT_UPLOADS,
+    uploadTimeoutMs: raw.UPLOAD_TIMEOUT_MS,
+    queueMaxJobs: raw.QUEUE_MAX_JOBS,
+    deployJobTimeoutMs: raw.DEPLOY_JOB_TIMEOUT_MS,
+    ...(deployAdminToken ? { deployAdminToken } : {}),
+    deployActorId: raw.DEPLOY_ACTOR_ID,
   };
 }
 
@@ -177,5 +231,8 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     webDistConfigured: Boolean(config.webDistDir),
     publicBaseUrlConfigured: Boolean(config.publicBaseUrl),
     corsOriginsCount: config.corsOrigins.length,
+    deployAdminTokenConfigured: Boolean(config.deployAdminToken),
+    maxZipBytes: config.maxZipBytes,
+    queueMaxJobs: config.queueMaxJobs,
   };
 }

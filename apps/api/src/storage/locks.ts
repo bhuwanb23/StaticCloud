@@ -43,6 +43,8 @@ export const lockKeys = {
   metadata: (kind: string, id: string) => `metadata:${kind}:${id}`,
   quota: () => "quota",
   cleanup: () => "cleanup",
+  deploymentQueue: () => "deployment-queue",
+  deployment: (deploymentId: string) => `deployment:${deploymentId}`,
   transaction: (operationId: string) => `transaction:${operationId}`,
 } as const;
 

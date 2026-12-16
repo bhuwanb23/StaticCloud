@@ -255,7 +255,7 @@ export class StorageFilesystem {
       if (faultInjection.failAt === "before-rename") {
         throw new Error("Simulated crash before atomic rename");
       }
-      await rename(tempPath, safe);
+      await renameWithRetry(tempPath, safe);
       await syncDirectory(dir);
     } catch (error) {
       if (handle) await handle.close().catch(() => undefined);
@@ -320,7 +320,7 @@ export class StorageFilesystem {
     const from = this.assertWithinRoot(source);
     const to = this.assertWithinRoot(destination);
     try {
-      await rename(from, to);
+      await renameWithRetry(from, to);
     } catch (error) {
       throw mapFsError(error, "move");
     }
@@ -435,6 +435,27 @@ export function assertSafeSegment(segment: string): void {
   ) {
     throw invalidPathError(`Invalid path segment: ${segment.slice(0, 32)}`);
   }
+}
+
+/**
+ * Rename with bounded retries for transient Windows sharing violations
+ * (EPERM/EBUSY from antivirus/indexing and parallel test processes).
+ * Other errors surface immediately.
+ */
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EPERM" && code !== "EBUSY") throw error;
+      lastError = error;
+      await new Promise<void>((r) => setTimeout(r, 25 * (attempt + 1)));
+    }
+  }
+  throw lastError;
 }
 
 async function syncDirectory(dir: string): Promise<void> {

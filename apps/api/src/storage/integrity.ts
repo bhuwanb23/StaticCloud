@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import mime from "mime";
 import { z } from "zod";
 import type { StorageFilesystem } from "./filesystem.js";
 
@@ -19,6 +20,8 @@ const manifestFileSchema = z.object({
   path: z.string().min(1),
   size: z.number().int().nonnegative(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  /** Informational (Phase 4.7); excluded from manifestHash canonical lines. */
+  mimeType: z.string().min(1).optional(),
 });
 
 export const releaseManifestSchema = z.object({
@@ -76,6 +79,7 @@ export async function buildReleaseManifest(
       path: entry.relativePath,
       size: entry.size,
       sha256: await filesystem.sha256File(entry.absolutePath),
+      mimeType: mime.getType(entry.relativePath) ?? "application/octet-stream",
     });
   }
   const manifestHash = computeManifestHash(projectId, releaseId, files);

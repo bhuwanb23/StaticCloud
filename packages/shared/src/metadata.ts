@@ -124,21 +124,53 @@ export const releaseMetadataSchema = z.object({
   createdAt: timestampSchema,
   publishedAt: timestampSchema.nullable(),
   createdBy: userIdSchema,
+  /** Phase 4.7: deployment that produced this release (optional). */
+  deploymentId: deploymentIdSchema.nullable().optional(),
+  description: z.string().max(1000).optional(),
+  /** Human-readable per-project sequence; identity remains the release ID. */
+  sequence: z.number().int().min(1).optional(),
   revision: z.number().int().min(1),
 });
 export type ReleaseMetadata = z.infer<typeof releaseMetadataSchema>;
 
+/**
+ * Full deployment lifecycle (Phase 4.1). Additive: the Phase 2 values
+ * (`queued`, `uploading`, `validating`, `extracting`, `ready`, `published`,
+ * `failed`, `rolled_back`) are retained so existing records stay valid.
+ */
 export const deploymentStateSchema = z.enum([
-  "queued",
+  "created",
   "uploading",
+  "uploaded",
+  "queued",
   "validating",
   "extracting",
+  "verifying",
+  "preparing",
   "ready",
+  "publishing",
   "published",
   "failed",
+  "cancelled",
+  "interrupted",
   "rolled_back",
+  "superseded",
 ]);
 export type DeploymentState = z.infer<typeof deploymentStateSchema>;
+
+/** One website-validation finding (Phase 4.5). Paths are release-relative. */
+export const deploymentFindingSchema = z.object({
+  code: z.string().min(1).max(100),
+  message: z.string().min(1).max(500),
+  path: z.string().min(1).max(500).optional(),
+});
+export type DeploymentFinding = z.infer<typeof deploymentFindingSchema>;
+
+export const deploymentValidationReportSchema = z.object({
+  errors: z.array(deploymentFindingSchema),
+  warnings: z.array(deploymentFindingSchema),
+});
+export type DeploymentValidationReport = z.infer<typeof deploymentValidationReportSchema>;
 
 export const deploymentMetadataSchema = z.object({
   schemaVersion: metadataSchemaVersionSchema,
@@ -151,6 +183,15 @@ export const deploymentMetadataSchema = z.object({
   resultingReleaseId: releaseIdSchema.nullable(),
   failureCode: z.string().min(1).max(100).nullable(),
   operationId: operationIdSchema,
+  /** Phase 4.2 idempotency (optional, additive). */
+  idempotencyKey: z.string().min(1).max(200).optional(),
+  requestFingerprint: sha256Schema.nullable().optional(),
+  archiveBytes: z.number().int().nonnegative().nullable().optional(),
+  archiveSha256: sha256Schema.nullable().optional(),
+  /** Publication precondition captured at queue time (Phase 4.6.4 → 4.8). */
+  baseProjectRevision: z.number().int().min(1).nullable().optional(),
+  baseActiveReleaseId: releaseIdSchema.nullable().optional(),
+  validation: deploymentValidationReportSchema.optional(),
   revision: z.number().int().min(1),
 });
 export type DeploymentMetadata = z.infer<typeof deploymentMetadataSchema>;

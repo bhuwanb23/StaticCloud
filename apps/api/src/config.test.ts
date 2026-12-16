@@ -60,6 +60,32 @@ describe("loadConfig", () => {
     ).toThrow(/PLATFORM_QUOTA_BYTES/);
   });
 
+  it("loads deployment defaults and treats an empty admin token as unset", () => {
+    const defaults = loadConfig({ NODE_ENV: "test" });
+    expect(defaults).toMatchObject({
+      maxZipBytes: 100 * 1024 ** 2,
+      maxExtractedBytes: 250 * 1024 ** 2,
+      maxExtractedFiles: 5000,
+      maxConcurrentUploads: 2,
+      queueMaxJobs: 20,
+      deployActorId: "admin_operator",
+    });
+    expect(defaults.deployAdminToken).toBeUndefined();
+    expect(
+      loadConfig({ NODE_ENV: "test", DEPLOY_ADMIN_TOKEN: "  " }).deployAdminToken,
+    ).toBeUndefined();
+    expect(
+      loadConfig({ NODE_ENV: "test", DEPLOY_ADMIN_TOKEN: "sekret" }).deployAdminToken,
+    ).toBe("sekret");
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "test",
+        MAX_SINGLE_FILE_BYTES: "999999999",
+        MAX_EXTRACTED_BYTES: "1000",
+      }),
+    ).toThrow(/MAX_SINGLE_FILE_BYTES/);
+  });
+
   it("rejects DATA_ROOT inside WEB_DIST_DIR", () => {
     expect(() =>
       loadConfig({

@@ -1,0 +1,478 @@
+import { createHash } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { Transform, Writable, type Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { FastifyRequest } from "fastify";
+import type { DeploymentMetadata, ProjectMetadata } from "@staticcloud/shared";
+import type { AppConfig } from "../config.js";
+import {
+  conflictError,
+  notFoundError,
+  payloadTooLargeError,
+  rateLimitedError,
+  serviceUnavailableError,
+  validationError,
+} from "../errors.js";
+import { quotaExceededError } from "../storage/errors.js";
+import { newDeploymentId, newOperationId } from "../storage/ids.js";
+import { lockKeys } from "../storage/locks.js";
+import type { StorageServices } from "../storage/index.js";
+import { DeploymentError, type DeployFailureCode } from "./errors.js";
+import { transitionDeployment, updateDeploymentRecord } from "./records.js";
+
+/** Structural queue interface (implemented in queue.ts, Phase 4.6). */
+export interface DeploymentQueueLike {
+  enqueue(deploymentId: string): void | Promise<void>;
+  cancel(deploymentId: string): Promise<boolean>;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  recover(): Promise<void>;
+}
+
+export interface UploadResult {
+  deployment: DeploymentMetadata;
+  duplicate: boolean;
+}
+
+const PROJECT_ID_RE = /^proj_[A-Za-z0-9_-]+$/;
+const DEPLOYMENT_ID_RE = /^dep_[A-Za-z0-9_-]+$/;
+
+/** Private archive location inside the deployment's staging operation. */
+export function deploymentArchivePath(
+  storage: StorageServices,
+  operationId: string,
+): string {
+  return storage.filesystem.resolve("staging", operationId, "upload", "archive.zip");
+}
+
+function isNotFound(error: unknown): boolean {
+  return (error as { category?: string }).category === "not-found";
+}
+
+/** Consume a duplicate upload without storing it; returns its SHA-256. */
+async function consumeAndHash(stream: Readable): Promise<string | null> {
+  const hash = createHash("sha256");
+  const counter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      hash.update(chunk);
+      callback(null, chunk);
+    },
+  });
+  try {
+    await pipeline(
+      stream,
+      counter,
+      new Writable({
+        write(_chunk, _encoding, callback) {
+          callback();
+        },
+      }),
+    );
+    return hash.digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+async function drainStream(stream: Readable): Promise<void> {
+  try {
+    await pipeline(
+      stream,
+      new Writable({
+        write(_chunk, _encoding, callback) {
+          callback();
+        },
+      }),
+    );
+  } catch {
+    // Client may already be gone; draining is best-effort.
+  }
+}
+
+export class DeploymentService {
+  readonly #storage: StorageServices;
+  readonly #config: AppConfig;
+  readonly #queue?: DeploymentQueueLike;
+  #activeUploads = 0;
+
+  constructor(storage: StorageServices, config: AppConfig, queue?: DeploymentQueueLike) {
+    this.#storage = storage;
+    this.#config = config;
+    this.#queue = queue;
+  }
+
+  #deployments() {
+    return this.#storage.repositories.deployments;
+  }
+
+  async #projectOr404(projectId: string): Promise<ProjectMetadata> {
+    if (!PROJECT_ID_RE.test(projectId)) {
+      throw notFoundError("Project not found");
+    }
+    try {
+      return await this.#storage.repositories.projects.get(projectId);
+    } catch (error) {
+      if (isNotFound(error)) throw notFoundError("Project not found");
+      throw error;
+    }
+  }
+
+  async getDeployment(id: string): Promise<DeploymentMetadata> {
+    if (!DEPLOYMENT_ID_RE.test(id)) {
+      throw notFoundError("Deployment not found");
+    }
+    try {
+      return await this.#deployments().get(id);
+    } catch (error) {
+      if (isNotFound(error)) throw notFoundError("Deployment not found");
+      throw error;
+    }
+  }
+
+  async listForProject(
+    projectId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: DeploymentMetadata[]; total: number; totalPages: number }> {
+    await this.#projectOr404(projectId);
+    const result = await this.#deployments().list({
+      filter: (d) => d.projectId === projectId,
+      page,
+      pageSize,
+      sortDirection: "desc",
+    });
+    return {
+      items: result.items,
+      total: result.pagination.total,
+      totalPages: result.pagination.totalPages,
+    };
+  }
+
+  async cancelDeployment(id: string): Promise<DeploymentMetadata> {
+    const record = await this.getDeployment(id);
+    const processing = ["validating", "extracting", "verifying", "preparing"];
+    if (processing.includes(record.status) && this.#queue) {
+      const handled = await this.#queue.cancel(id);
+      if (handled) return this.getDeployment(id);
+    }
+    if (["created", "uploading", "uploaded", "queued"].includes(record.status)) {
+      return transitionDeployment(this.#deployments(), id, "cancelled", {
+        completedAt: new Date().toISOString(),
+        failureCode: "cancelled",
+      });
+    }
+    throw conflictError("Deployment cannot be cancelled in its current state");
+  }
+
+  async #findByIdempotency(
+    projectId: string,
+    actor: string,
+    key: string,
+  ): Promise<DeploymentMetadata | null> {
+    const { items } = await this.#deployments().list({
+      filter: (d) =>
+        d.projectId === projectId && d.initiatedBy === actor && d.idempotencyKey === key,
+      pageSize: 100,
+    });
+    return items[0] ?? null;
+  }
+
+  async #queuedCount(): Promise<number> {
+    const { pagination } = await this.#deployments().list({
+      filter: (d) => d.status === "queued",
+      pageSize: 1,
+    });
+    return pagination.total;
+  }
+
+  async #failUpload(
+    deploymentId: string | null,
+    operationId: string | null,
+    failureCode: DeployFailureCode,
+    archivePath: string | null,
+  ): Promise<void> {
+    if (archivePath) {
+      try {
+        await this.#storage.filesystem.remove(archivePath);
+      } catch {
+        /* already gone */
+      }
+    }
+    if (deploymentId) {
+      try {
+        await transitionDeployment(this.#deployments(), deploymentId, "failed", {
+          completedAt: new Date().toISOString(),
+          failureCode,
+        });
+      } catch {
+        /* record may already be terminal (e.g. cancelled mid-upload) */
+      }
+    }
+    if (operationId) {
+      try {
+        await this.#storage.staging.transition(operationId, "failed");
+      } catch {
+        /* staging may already be terminal */
+      }
+    }
+  }
+
+  /**
+   * Streaming ZIP upload (DEP-02). The archive is streamed to private
+   * staging storage with byte counting + incremental SHA-256; it is never
+   * buffered in memory and never reachable through /sites/*.
+   */
+  async upload(request: FastifyRequest): Promise<UploadResult> {
+    const { id: projectId } = request.params as { id: string };
+    const actor = this.#config.deployActorId;
+    const maxZipBytes = this.#config.maxZipBytes;
+
+    let part;
+    try {
+      part = await request.file();
+    } catch {
+      part = undefined;
+    }
+    if (!part) {
+      throw validationError([{ path: "file", message: "A ZIP file upload is required" }]);
+    }
+    const fileStream = part.file as Readable;
+
+    const idempotencyKey = request.headers["idempotency-key"];
+    if (
+      typeof idempotencyKey !== "string" ||
+      idempotencyKey.length === 0 ||
+      idempotencyKey.length > 200
+    ) {
+      await drainStream(fileStream);
+      throw validationError([
+        {
+          path: "Idempotency-Key",
+          message: "A valid Idempotency-Key header is required",
+        },
+      ]);
+    }
+
+    let deployment: DeploymentMetadata | null = null;
+    let operationId: string | null = null;
+    let archivePath: string | null = null;
+    let semaphoreHeld = false;
+    const abort = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      abort.abort();
+    }, this.#config.uploadTimeoutMs);
+
+    try {
+      const project = await this.#projectOr404(projectId);
+      if (project.status !== "ready" && project.status !== "creating") {
+        await drainStream(fileStream);
+        throw conflictError("Project is not deployable in its current state");
+      }
+
+      const quota = await this.#storage.quota.checkQuota(projectId, 0);
+      if (!quota.allowed) {
+        await drainStream(fileStream);
+        throw quotaExceededError(quota.reason);
+      }
+      if ((await this.#queuedCount()) >= this.#config.queueMaxJobs) {
+        await drainStream(fileStream);
+        throw serviceUnavailableError("Deployment queue is full");
+      }
+
+      const existing = await this.#findByIdempotency(projectId, actor, idempotencyKey);
+      if (existing) {
+        const fingerprint = await consumeAndHash(fileStream);
+        if (
+          fingerprint &&
+          existing.requestFingerprint &&
+          fingerprint !== existing.requestFingerprint
+        ) {
+          throw conflictError(
+            "Idempotency key was already used with a different archive",
+          );
+        }
+        return { deployment: existing, duplicate: true };
+      }
+
+      if (this.#activeUploads >= this.#config.maxConcurrentUploads) {
+        await drainStream(fileStream);
+        throw rateLimitedError("Too many concurrent uploads");
+      }
+      this.#activeUploads += 1;
+      semaphoreHeld = true;
+
+      const opId = newOperationId();
+      operationId = opId;
+      await this.#storage.staging.allocate({
+        projectId,
+        workerId: "deployment-upload",
+        operationId: opId,
+      });
+      await this.#storage.staging.transition(opId, "writing");
+      archivePath = deploymentArchivePath(this.#storage, opId);
+      await mkdir(path.dirname(archivePath), { recursive: true });
+
+      // Check-and-create under the project lock (race-safe idempotency).
+      const dupHolder: { record: DeploymentMetadata | null } = { record: null };
+      deployment = await this.#storage.locks.withLocks(
+        [lockKeys.project(projectId)],
+        async () => {
+          const raced = await this.#findByIdempotency(projectId, actor, idempotencyKey);
+          if (raced) {
+            dupHolder.record = raced;
+            return raced;
+          }
+          const now = new Date().toISOString();
+          const record: DeploymentMetadata = {
+            schemaVersion: 1,
+            id: newDeploymentId(),
+            projectId,
+            initiatedBy: actor,
+            status: "uploading",
+            startedAt: now,
+            completedAt: null,
+            resultingReleaseId: null,
+            failureCode: null,
+            operationId: opId,
+            idempotencyKey,
+            requestFingerprint: null,
+            archiveBytes: null,
+            archiveSha256: null,
+            baseProjectRevision: project.revision,
+            baseActiveReleaseId: project.activeReleaseId,
+            revision: 1,
+          };
+          return this.#deployments().create(record);
+        },
+      );
+      const duplicateRecord = dupHolder.record;
+      if (duplicateRecord) {
+        await this.#failUpload(null, operationId, "upload_incomplete", archivePath);
+        const fingerprint = await consumeAndHash(fileStream);
+        if (
+          fingerprint &&
+          duplicateRecord.requestFingerprint &&
+          fingerprint !== duplicateRecord.requestFingerprint
+        ) {
+          throw conflictError(
+            "Idempotency key was already used with a different archive",
+          );
+        }
+        return { deployment: duplicateRecord, duplicate: true };
+      }
+
+      // Stream archive → disk with counting + hashing transform.
+      const hash = createHash("sha256");
+      let received = 0;
+      const counter = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          received += chunk.length;
+          if (received > maxZipBytes) {
+            callback(
+              new DeploymentError(
+                "upload_too_large",
+                "Uploaded archive exceeds the maximum size",
+              ),
+            );
+            return;
+          }
+          hash.update(chunk);
+          callback(null, chunk);
+        },
+      });
+      try {
+        await pipeline(
+          fileStream,
+          counter,
+          createWriteStream(archivePath, { flags: "wx" }),
+          {
+            signal: abort.signal,
+          },
+        );
+      } catch (error) {
+        if (error instanceof DeploymentError) throw error;
+        const code = (error as { code?: string }).code ?? "";
+        if (code.includes("FILE_TOO_LARGE")) {
+          throw new DeploymentError(
+            "upload_too_large",
+            "Uploaded archive exceeds the maximum size",
+          );
+        }
+        if (timedOut) {
+          throw new DeploymentError("upload_incomplete", "Upload timed out");
+        }
+        throw new DeploymentError(
+          "upload_incomplete",
+          "Upload was interrupted before completion",
+        );
+      }
+      if ((fileStream as Readable & { truncated?: boolean }).truncated) {
+        throw new DeploymentError(
+          "upload_too_large",
+          "Uploaded archive exceeds the maximum size",
+        );
+      }
+
+      const sha256 = hash.digest("hex");
+      const current = await this.#deployments().get(deployment.id);
+      if (current.status === "cancelled") {
+        await this.#failUpload(null, operationId, "upload_incomplete", archivePath);
+        return { deployment: current, duplicate: false };
+      }
+
+      deployment = await transitionDeployment(
+        this.#deployments(),
+        deployment.id,
+        "uploaded",
+        {
+          archiveBytes: received,
+          archiveSha256: sha256,
+          requestFingerprint: sha256,
+        },
+      );
+      deployment = await transitionDeployment(
+        this.#deployments(),
+        deployment.id,
+        "queued",
+      );
+      try {
+        await this.#storage.staging.transition(operationId, "validating");
+      } catch {
+        /* staging state is advisory until the queue claims the job */
+      }
+      await this.#queue?.enqueue(deployment.id);
+      return { deployment, duplicate: false };
+    } catch (error) {
+      if (error instanceof DeploymentError) {
+        await this.#failUpload(
+          deployment?.id ?? null,
+          operationId,
+          error.failureCode,
+          archivePath,
+        );
+        if (error.failureCode === "upload_too_large") {
+          throw payloadTooLargeError("Uploaded archive exceeds the maximum size");
+        }
+        throw validationError([{ path: "file", message: error.message }]);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      if (semaphoreHeld) this.#activeUploads -= 1;
+    }
+  }
+}
+
+export function createDeploymentService(
+  storage: StorageServices,
+  config: AppConfig,
+  queue?: DeploymentQueueLike,
+): DeploymentService {
+  return new DeploymentService(storage, config, queue);
+}
+
+export { updateDeploymentRecord };

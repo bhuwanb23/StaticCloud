@@ -1,3 +1,4 @@
+import fastifyMultipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import path from "node:path";
@@ -19,6 +20,12 @@ import {
   registerHostingRoutes,
   type HostingServices,
 } from "./hosting/index.js";
+import {
+  createDeploymentService,
+  DeploymentQueue,
+  registerDeploymentRoutes,
+  type DeploymentService,
+} from "./deployments/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -31,6 +38,8 @@ declare module "fastify" {
     appConfig: AppConfig;
     storage: StorageServices;
     hosting: HostingServices;
+    deployments: DeploymentService;
+    deploymentQueue: DeploymentQueue;
     recoveryReport?: RecoveryReport;
     storageCritical: string[];
   }
@@ -152,6 +161,38 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     }
   }
   registerHostingRoutes(app, hosting);
+
+  const deploymentQueue = new DeploymentQueue(storage, config, { logger: app.log });
+  const deployments = createDeploymentService(storage, config, deploymentQueue);
+  app.decorate("deployments", deployments);
+  app.decorate("deploymentQueue", deploymentQueue);
+  await app.register(fastifyMultipart, {
+    limits: {
+      fileSize: config.maxZipBytes,
+      files: 1,
+      fields: 10,
+      fieldSize: 64 * 1024,
+      parts: 16,
+    },
+  });
+  registerDeploymentRoutes(app, deployments, config);
+
+  app.addHook("onClose", async () => {
+    await deploymentQueue.stop().catch(() => undefined);
+  });
+  if (layoutOk) {
+    try {
+      if (!options.skipRecovery) {
+        await deploymentQueue.recover();
+      }
+      await deploymentQueue.start();
+    } catch (error) {
+      app.log.error(
+        { err: error, module: "deployments", operation: "queue-start" },
+        "Deployment queue failed to start",
+      );
+    }
+  }
 
   await registerPlugins(app, config);
   registerRoutes(app, config, lifecycle);

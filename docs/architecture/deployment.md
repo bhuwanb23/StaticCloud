@@ -1,0 +1,124 @@
+# StaticCloud Deployment Engine Architecture (Phase 4.1)
+
+Status: preparation pipeline (4.1–4.7) implemented locally. Publication
+(4.8), URL generation (4.9), the full status API (4.10), rollback (4.11),
+retention cleanup (4.12), and the full recovery matrix (4.13) are the next
+slice. Azure compatibility (AC-17) remains gated on Phase 0.
+
+## Principle
+
+The deployment engine creates releases. The hosting engine serves
+releases. The storage engine guarantees their consistency. No component
+bypasses these boundaries — deployments write only through the Phase 2
+storage interfaces (staging, repositories, quota, locks, transactions).
+
+## Workflow (DEP-01, preparation half)
+
+    10|1. Authenticate (temporary admin token until Entra ID in Phase 6) and
+
+authorize against the target project. 2. Validate project existence/status, preliminary quota, and queue capacity. 3. Idempotency check-and-create (project lock); allocate a deployment ID
+and an isolated staging operation. 4. Stream the ZIP to `staging/<opId>/upload/archive.zip` (bounded memory,
+incremental SHA-256, concurrent-upload semaphore). Incomplete uploads
+are failed and never queued. 5. Queue the deployment (persistent record; in-process FIFO scheduler,
+one preparation worker). 6. Validate the archive from its central directory (DEP-03) and build a
+deterministic extraction plan. 7. Extract into `staging/<opId>/work/` with actual-size enforcement
+(DEP-04). 8. Verify the website structure and asset compatibility (DEP-05); errors
+block, warnings are recorded on the deployment record. 9. Finalize an immutable release (manifest → temp sibling → rename →
+exclusive record) and mark the deployment `ready`.
+
+Publication is a separate stage (4.8): final authorization/state checks,
+the journaled `activeReleaseId` commit point via the Phase 2
+`publishRelease`, hosting-cache invalidation, and URL generation. This
+separation enables previews, approval, and scheduling later without
+changing preparation.
+
+## Deployment state machine
+
+States live on the deployment record (`deploymentStateSchema` in
+`packages/shared`). Every transition is revision-checked.
+
+| State         | Entered from                           | Exits to                                                      |
+| ------------- | -------------------------------------- | ------------------------------------------------------------- |
+| `created`     | record allocated at upload start       | `uploading`, `failed`                                         |
+| `uploading`   | archive streaming to staging           | `uploaded`, `failed`                                          |
+| `uploaded`    | complete archive received + hashed     | `queued`, `failed`                                            |
+| `queued`      | scheduler enqueued (FIFO)              | `validating`, `cancelled`                                     |
+| `validating`  | worker claim; archive plan built       | `extracting`, `failed`, `cancelled`, `interrupted`            |
+| `extracting`  | files streaming into staging `work/`   | `verifying`, `failed`, `cancelled`, `interrupted`             |
+| `verifying`   | website validation report produced     | `preparing` (no errors), `failed`, `cancelled`, `interrupted` |
+| `preparing`   | release finalization in progress       | `ready`, `failed`, `cancelled`, `interrupted`                 |
+| `ready`       | immutable release exists, unpublished  | `publishing` (4.8), `cancelled` pre-publish                   |
+| `publishing`  | activation transaction (4.8)           | `published`, `failed`                                         |
+| `published`   | release activated                      | `superseded` (a newer release activated), `rolled_back`       |
+| `failed`      | any stage error / timeout              | terminal                                                      |
+| `cancelled`   | operator cancel before publication     | terminal                                                      |
+| `interrupted` | worker/process stopped mid-stage       | terminal in this slice (see Recovery)                         |
+| `rolled_back` | release deactivated by rollback (4.11) | terminal                                                      |
+| `superseded`  | a later release became active          | terminal                                                      |
+
+Terminal states never modify the active release. A successful older
+deployment stays `published` history even after a newer release activates
+(it becomes `superseded` only when its release is no longer active).
+
+## Component interfaces
+
+| Component            | Module                                            | Responsibility                                                             |
+| -------------------- | ------------------------------------------------- | -------------------------------------------------------------------------- |
+| Upload gateway       | `apps/api/src/deployments/routes.ts`, `auth.ts`   | Admin-token auth, streaming multipart, idempotency, upload sessions        |
+| Archive security     | `apps/api/src/deployments/archive-validation.ts`  | Central-directory plan, limits, path/type policy (DEP-03)                  |
+| Extraction engine    | `apps/api/src/deployments/extraction.ts`          | Bounded streamed extraction into staging (DEP-04)                          |
+| Website validator    | `apps/api/src/deployments/website-validation.ts`  | Structural errors, compatibility warnings (DEP-05)                         |
+| Queue / orchestrator | `apps/api/src/deployments/queue.ts`, `service.ts` | Persistent registry, FIFO single worker, cancel/timeout, recovery (DEP-06) |
+| Release manager      | `apps/api/src/storage/releases.ts` (Phase 2)      | Immutable finalize + journaled publish commit point                        |
+
+## Transaction boundaries
+
+- **Upload:** deployment record + staging allocation are created before
+  streaming; the archive file itself is private staging content, never
+  servable. Failure at any point leaves a `failed` record and failed
+  staging — never a queued job.
+- **Preparation:** each stage transition is a revision-checked metadata
+  update. The release directory rename (inside `finalizeRelease`) is the
+  bytes commit point; the exclusive release record follows immediately
+  (Phase 2 recovery states A/B cover a crash between them).
+- **Publication (4.8):** the journaled commit point remains the project
+  `activeReleaseId` update in `publishRelease`; preparation never touches
+  it, so a failed deployment preserves the live website (D3).
+- At queue time the deployment captures `baseProjectRevision` and
+  `baseActiveReleaseId`; 4.8 must recheck these before activating so a
+  stale deployment cannot silently overwrite a newer publication (§4.6.4).
+
+## Lifecycle invariants
+
+D1 Only authenticated, authorized operators initiate deployments
+(fail-closed admin token until Phase 6). D2 Uploads are never publicly
+accessible before publication (staging only). D3 A failed deployment
+never modifies the active release. D4 Every release belongs to exactly
+one project (relationship validation). D5 Published/ready releases are
+immutable. D6 Activation changes a reference, not files (Phase 2).
+D7 Deployment operations are recoverable after restart (see below).
+D8 No deployment requires a process restart or redeploy. D9 Concurrent
+operations cannot overwrite release metadata (revision checks + locks).
+D10 Cleanup cannot remove a release needed by active requests or
+rollback (Phase 4.12; staging cleanup already only touches `staging/`).
+
+## Recovery behavior per persistent state (this slice)
+
+On startup, after Phase 2 storage recovery, `queue.recover()` reconciles
+deployment records: `queued` jobs are re-picked by the scheduler;
+`validating`/`extracting`/`verifying`/`preparing` become `interrupted`
+(`failureCode: worker_interrupted`) because their staging trees may be
+partial; `created`/`uploading` leftovers become `interrupted` (the
+archive is incomplete by definition). Valid `ready` releases and the
+active website are preserved untouched. The full crash-point matrix is
+Phase 4.13.
+
+## Identifiers and limits
+
+Independent prefixed IDs (`proj_`, `dep_`, `rel_`, `op_`) from
+`apps/api/src/storage/ids.ts`; never derived from filenames or slugs
+(slugs are URL identifiers, never filesystem paths). Upload/extraction/
+queue limits are config-driven (`MAX_ZIP_BYTES`, `MAX_EXTRACTED_*`,
+`MAX_SINGLE_FILE_BYTES`, `MAX_CONCURRENT_UPLOADS`, `QUEUE_MAX_JOBS`,
+`DEPLOY_JOB_TIMEOUT_MS` in `apps/api/src/config.ts`) with blueprint
+defaults — not verified Azure App Service limits (Phase 0 gate).

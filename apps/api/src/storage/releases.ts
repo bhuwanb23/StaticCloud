@@ -42,6 +42,11 @@ export interface FinalizeReleaseInput {
   stagingOperationId: string;
   createdBy: string;
   releaseId?: string;
+  /** Phase 4.7: deployment that produced this release. */
+  deploymentId?: string;
+  description?: string;
+  /** Human-readable per-project sequence (identity remains releaseId). */
+  sequence?: number;
   /** Test-only crash simulation at named boundaries. */
   faultHook?: (
     point: string,
@@ -210,6 +215,9 @@ export class ReleaseManager {
       createdAt: now,
       publishedAt: null,
       createdBy: input.createdBy,
+      ...(input.deploymentId ? { deploymentId: input.deploymentId } : {}),
+      ...(input.description ? { description: input.description } : {}),
+      ...(input.sequence ? { sequence: input.sequence } : {}),
       revision: 1,
     };
     // Exclusive create dedupes: if a record somehow exists this throws and

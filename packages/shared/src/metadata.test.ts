@@ -100,6 +100,49 @@ describe("metadata schemas", () => {
     ).toBe(false);
   });
 
+  it("accepts Phase 4 deployment lifecycle states and optional fields", () => {
+    for (const status of [
+      "created",
+      "uploaded",
+      "verifying",
+      "preparing",
+      "publishing",
+      "cancelled",
+      "interrupted",
+      "superseded",
+    ] as const) {
+      expect(
+        deploymentMetadataSchema.safeParse({ ...deployment, status }).success,
+        status,
+      ).toBe(true);
+    }
+    const rich = deploymentMetadataSchema.parse({
+      ...deployment,
+      status: "ready",
+      idempotencyKey: "key-1",
+      requestFingerprint: "a".repeat(64),
+      archiveBytes: 1024,
+      archiveSha256: "b".repeat(64),
+      baseProjectRevision: 3,
+      baseActiveReleaseId: "rel_test1",
+      validation: {
+        errors: [],
+        warnings: [
+          { code: "base_path_absolute", message: "check base", path: "index.html" },
+        ],
+      },
+    });
+    expect(rich.validation?.warnings[0]?.code).toBe("base_path_absolute");
+    const richRelease = releaseMetadataSchema.parse({
+      ...release,
+      deploymentId: "dep_test1",
+      sequence: 2,
+      description: "second deploy",
+    });
+    expect(richRelease.sequence).toBe(2);
+    expect(richRelease.deploymentId).toBe("dep_test1");
+  });
+
   it("detects cross-project relationship violations", () => {
     expect(validateMetadataRelationships({ project, release, deployment })).toEqual([]);
     const foreign: ReleaseMetadata = {
