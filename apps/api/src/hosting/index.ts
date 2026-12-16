@@ -1,4 +1,8 @@
 export * from "./asset-resolver.js";
+export * from "./availability.js";
+export * from "./cache-policy.js";
+export * from "./compression.js";
+export * from "./errors.js";
 export * from "./mime.js";
 export * from "./project-index.js";
 export * from "./routes.js";
@@ -6,6 +10,7 @@ export * from "./routes.js";
 import type { StorageServices } from "../storage/index.js";
 import { AssetResolver } from "./asset-resolver.js";
 import { ProjectIndex } from "./project-index.js";
+import { AvailabilityService } from "./availability.js";
 import type { HostingServices } from "./routes.js";
 
 /**
@@ -24,5 +29,9 @@ export function createHostingServices(storage: StorageServices): HostingServices
     resolver.invalidateRelease(event.id);
   });
 
-  return { index, resolver };
+  return {
+    index,
+    resolver,
+    availability: new AvailabilityService(storage.repositories.projects),
+  };
 }

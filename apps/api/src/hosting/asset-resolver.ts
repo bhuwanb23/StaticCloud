@@ -6,6 +6,7 @@ import {
   type ManifestFileEntry,
   type ReleaseManifest,
 } from "../storage/integrity.js";
+import type { ProjectHostingSettings } from "@staticcloud/shared";
 import type { StorageFilesystem } from "../storage/filesystem.js";
 import { integrityError } from "../storage/errors.js";
 import type { ProjectDirectoryManager } from "../storage/project-directories.js";
@@ -37,6 +38,39 @@ export interface ResolvedAsset {
 
 export const ENTRY_POINT = "index.html";
 
+/** First path segments treated as asset space: SPA fallback never applies. */
+export const ASSET_PATH_PREFIXES = [
+  "assets",
+  "static",
+  "_next",
+  "fonts",
+  "img",
+  "images",
+  "media",
+] as const;
+
+/** Fully-resolved per-project hosting policy (defaults applied). */
+export interface HostingPolicy {
+  entryPoint: string;
+  directoryIndex: boolean;
+  spaFallback: boolean;
+}
+
+export function hostingPolicyFromSettings(
+  settings?: ProjectHostingSettings,
+): HostingPolicy {
+  return {
+    entryPoint: settings?.entryPoint ?? ENTRY_POINT,
+    directoryIndex: settings?.directoryIndex ?? true,
+    spaFallback: settings?.spaFallback ?? true,
+  };
+}
+
+function isUnderAssetPrefix(relativePath: string): boolean {
+  const first = relativePath.split("/")[0] ?? "";
+  return (ASSET_PATH_PREFIXES as readonly string[]).includes(first);
+}
+
 function acceptsHtml(acceptHeader: string | undefined): boolean {
   if (!acceptHeader) return true;
   const parts = acceptHeader.split(",").map((part) => part.split(";")[0]!.trim());
@@ -59,6 +93,7 @@ export function normalizeRelativePath(raw: string): string | null {
     if (segment === "" || segment === ".") continue;
     if (segment === "..") return null;
     if (segment.startsWith(".")) return null;
+    if (segment.includes(":")) return null;
     segments.push(segment);
   }
   return segments.join("/");
@@ -118,41 +153,16 @@ export class AssetResolver {
     return files;
   }
 
-  /**
-   * Resolve a decoded, site-relative request path within the release.
-   * Returns null when nothing servable matches (caller renders 404).
-   */
-  async resolve(
+  async #materialize(
     ref: ReleaseRef,
-    rawRelativePath: string,
-    acceptHeader: string | undefined,
+    files: Map<string, ManifestFileEntry>,
+    chosenPath: string,
+    isSpaFallback: boolean,
   ): Promise<ResolvedAsset | null> {
-    const normalized = normalizeRelativePath(rawRelativePath);
-    if (normalized === null) return null;
-
-    const files = await this.#manifestFiles(ref);
-    const candidates: Array<{ path: string; spa: boolean }> = [];
-    if (normalized === "") {
-      candidates.push({ path: ENTRY_POINT, spa: false });
-    } else {
-      if (files.has(normalized)) candidates.push({ path: normalized, spa: false });
-      const dirIndex = `${normalized}/${ENTRY_POINT}`;
-      if (files.has(dirIndex)) candidates.push({ path: dirIndex, spa: false });
-      if (
-        candidates.length === 0 &&
-        !hasExtension(normalized) &&
-        acceptsHtml(acceptHeader) &&
-        files.has(ENTRY_POINT)
-      ) {
-        candidates.push({ path: ENTRY_POINT, spa: true });
-      }
-    }
-
-    const chosen = candidates[0];
-    if (!chosen) return null;
-    const entry = files.get(chosen.path)!;
+    const entry = files.get(chosenPath);
+    if (!entry) return null;
     const releaseDir = this.#projectDirectories.releaseDir(ref.projectId, ref.releaseId);
-    const absolutePath = path.join(releaseDir, ...chosen.path.split("/"));
+    const absolutePath = path.join(releaseDir, ...chosenPath.split("/"));
     try {
       await this.#filesystem.assertSafeExistingPath(absolutePath, releaseDir, {
         rejectSymlinks: true,
@@ -160,11 +170,60 @@ export class AssetResolver {
     } catch {
       return null;
     }
-    return {
-      relativePath: chosen.path,
-      absolutePath,
-      entry,
-      isSpaFallback: chosen.spa,
-    };
+    return { relativePath: chosenPath, absolutePath, entry, isSpaFallback };
+  }
+
+  /** Resolve one exact manifest-listed path (error pages, tests). */
+  async resolveExact(
+    ref: ReleaseRef,
+    relativePath: string,
+  ): Promise<ResolvedAsset | null> {
+    const normalized = normalizeRelativePath(relativePath);
+    if (normalized === null || normalized === "") return null;
+    const files = await this.#manifestFiles(ref);
+    if (!files.has(normalized)) return null;
+    return this.#materialize(ref, files, normalized, false);
+  }
+
+  /**
+   * Resolve a decoded, site-relative request path within the release
+   * (Algorithm H-06). Returns null when nothing servable matches.
+   */
+  async resolve(
+    ref: ReleaseRef,
+    rawRelativePath: string,
+    acceptHeader: string | undefined,
+    policy: HostingPolicy = hostingPolicyFromSettings(),
+    method: string = "GET",
+  ): Promise<ResolvedAsset | null> {
+    const normalized = normalizeRelativePath(rawRelativePath);
+    if (normalized === null) return null;
+
+    const files = await this.#manifestFiles(ref);
+    const candidates: Array<{ path: string; spa: boolean }> = [];
+    if (normalized === "") {
+      candidates.push({ path: policy.entryPoint, spa: false });
+    } else {
+      if (files.has(normalized)) candidates.push({ path: normalized, spa: false });
+      if (policy.directoryIndex) {
+        const dirIndex = `${normalized}/${policy.entryPoint}`;
+        if (files.has(dirIndex)) candidates.push({ path: dirIndex, spa: false });
+      }
+      if (
+        candidates.length === 0 &&
+        policy.spaFallback &&
+        (method === "GET" || method === "HEAD") &&
+        !hasExtension(normalized) &&
+        !isUnderAssetPrefix(normalized) &&
+        acceptsHtml(acceptHeader) &&
+        files.has(policy.entryPoint)
+      ) {
+        candidates.push({ path: policy.entryPoint, spa: true });
+      }
+    }
+
+    const chosen = candidates[0];
+    if (!chosen) return null;
+    return this.#materialize(ref, files, chosen.path, chosen.spa);
   }
 }

@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import path from "node:path";
 import {
   API_PREFIX,
+  errorEnvelope,
   healthResponseSchema,
   successEnvelope,
   systemInfoResponseSchema,
@@ -48,6 +49,25 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const app = Fastify({
     logger: options.logger ?? loggerOptions(config),
     requestIdHeader: "x-request-id",
+    // Malformed URLs are rejected by the router before any handler runs;
+    // answer them with the standard envelope instead of Fastify's shape.
+    onBadUrl: (request, reply) => {
+      // find-my-way invokes this with raw Node req/res, not Fastify objects.
+      const rawRequest = request as unknown as { id?: string };
+      const rawReply = reply as unknown as {
+        writeHead: (status: number, headers: Record<string, string>) => void;
+        end: (body: string) => void;
+      };
+      rawReply.writeHead(400, {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+      });
+      rawReply.end(
+        JSON.stringify(
+          errorEnvelope("VALIDATION_ERROR", "Bad Request", rawRequest.id ?? "bad-url"),
+        ),
+      );
+    },
   });
 
   const lifecycle: LifecycleState = {

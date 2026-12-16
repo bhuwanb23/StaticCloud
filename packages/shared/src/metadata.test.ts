@@ -60,6 +60,27 @@ describe("metadata schemas", () => {
     expect(deploymentMetadataSchema.parse(deployment).status).toBe("published");
   });
 
+  it("accepts optional hosting settings and the suspended status", () => {
+    const withHosting = projectMetadataSchema.parse({
+      ...project,
+      status: "suspended",
+      hosting: { spaFallback: false, directoryIndex: true, entryPoint: "app.html" },
+    });
+    expect(withHosting.hosting?.entryPoint).toBe("app.html");
+    expect(
+      projectMetadataSchema.safeParse({
+        ...project,
+        hosting: { entryPoint: "../escape.html" },
+      }).success,
+    ).toBe(false);
+    expect(
+      projectMetadataSchema.safeParse({
+        ...project,
+        hosting: { entryPoint: "/absolute.html" },
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects invalid slugs, hashes, and duplicate collaborators", () => {
     expect(
       projectMetadataSchema.safeParse({ ...project, slug: "../Bad Slug" }).success,

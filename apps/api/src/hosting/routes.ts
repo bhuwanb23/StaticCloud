@@ -1,56 +1,53 @@
+import { stat } from "node:fs/promises";
+import { createBrotliCompress, createGzip } from "node:zlib";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
-  errorEnvelope,
   isReservedProjectSlug,
   projectSlugSchema,
   SITES_PREFIX,
 } from "@staticcloud/shared";
 import { contentTypeFor } from "./mime.js";
-import type { AssetResolver } from "./asset-resolver.js";
+import { hostingPolicyFromSettings, type AssetResolver } from "./asset-resolver.js";
+import { cacheControlFor, etagFor, isNotModified } from "./cache-policy.js";
+import { isCompressibleType, negotiateEncoding } from "./compression.js";
 import type { ProjectIndex } from "./project-index.js";
+import { deriveAvailability, type AvailabilityService } from "./availability.js";
+import {
+  logHostingFailure,
+  sendAssetNotFound,
+  sendBadRequest,
+  sendHostingIntegrityError,
+  sendHostingIoError,
+  sendHostingUnavailable,
+  sendMaintenanceIfAvailable,
+  sendSiteErrorState,
+  sendSiteNotFound,
+  sendSiteSuspended,
+  type HostingErrorServices,
+} from "./errors.js";
 
 /**
- * Hosting routes (Phase 3.1–3.3): algorithm H-01 pipeline.
- *
- * Registered before `@fastify/static` so `/sites/*` never collides with
- * management (`/api/v1/*`) or admin (`/admin/*`) surfaces. Only GET/HEAD
- * are served; other methods get a basic 405. Unknown/disabled/reserved
- * slugs get the standard JSON 404 envelope (consistent with the Phase 1
- * contract); a missing asset inside a known site gets a plain-text 404.
+ * Hosting routes: algorithm H-01 pipeline with the Phase 3.11 error
+ * taxonomy (see errors.ts). Registered before `@fastify/static` so
+ * `/sites/*` never collides with management (`/api/v1/*`) or admin
+ * (`/admin/*`) surfaces. Only GET/HEAD are served.
  */
 
 export interface HostingServices {
   index: ProjectIndex;
   resolver: AssetResolver;
+  availability: AvailabilityService;
 }
 
 function isServableSlug(slug: string): boolean {
   return projectSlugSchema.safeParse(slug).success && !isReservedProjectSlug(slug);
 }
 
-/**
- * Send the standard error envelope directly. (Throwing relies on the
- * global error handler, whose shape changes when @fastify/static is
- * registered; hosting errors must be identical in both configurations.)
- */
-function sendSiteNotFound(request: FastifyRequest, reply: FastifyReply) {
-  return reply
-    .code(404)
-    .type("application/json; charset=utf-8")
-    .send(errorEnvelope("NOT_FOUND", "Site not found", request.id));
-}
-
-function sendHostingUnavailable(request: FastifyRequest, reply: FastifyReply) {
-  return reply
-    .code(503)
-    .type("application/json; charset=utf-8")
-    .send(
-      errorEnvelope(
-        "SERVICE_UNAVAILABLE",
-        "Hosting unavailable due to a storage integrity problem",
-        request.id,
-      ),
-    );
+function errorServices(
+  app: FastifyInstance,
+  hosting: HostingServices,
+): HostingErrorServices {
+  return { resolver: hosting.resolver, filesystem: app.storage.filesystem };
 }
 
 async function handleSiteRequest(
@@ -60,55 +57,215 @@ async function handleSiteRequest(
   reply: FastifyReply,
 ): Promise<unknown> {
   const { slug } = request.params as { slug: string };
+  const services = errorServices(app, hosting);
 
   if (app.storageCritical.length > 0) {
+    logHostingFailure(request, "storage-critical", { slug, status: 503 });
     return sendHostingUnavailable(request, reply);
   }
   if (request.method !== "GET" && request.method !== "HEAD") {
     return reply
       .code(405)
       .header("Allow", "GET, HEAD")
+      .header("Cache-Control", "no-store")
       .type("text/plain; charset=utf-8")
       .send("Method Not Allowed\n");
   }
   if (!isServableSlug(slug)) {
+    logHostingFailure(request, "unknown-project", { slug, status: 404 });
     return sendSiteNotFound(request, reply);
   }
 
   const entry = await hosting.index.resolve(slug);
-  if (!entry || entry.status !== "ready" || !entry.activeReleaseId) {
+  if (!entry) {
+    logHostingFailure(request, "unknown-project", { slug, status: 404 });
     return sendSiteNotFound(request, reply);
   }
 
-  const rawRelative = (request.params as { "*": string | undefined })["*"] ?? "";
-  let decodedRelative = rawRelative;
+  const availability = deriveAvailability(entry);
+  const ref = entry.activeReleaseId
+    ? { projectId: entry.projectId, releaseId: entry.activeReleaseId }
+    : null;
+  if (availability === "suspended") {
+    logHostingFailure(request, "suspended", {
+      projectId: entry.projectId,
+      slug,
+      status: 403,
+    });
+    return sendSiteSuspended(request, reply);
+  }
+  if (availability === "error") {
+    logHostingFailure(request, "error-state", {
+      projectId: entry.projectId,
+      slug,
+      status: 503,
+    });
+    return sendSiteErrorState(request, reply);
+  }
+  if (availability === "disabled" && ref) {
+    try {
+      const served = await sendMaintenanceIfAvailable(request, reply, services, ref);
+      if (served) {
+        logHostingFailure(request, "disabled", {
+          projectId: entry.projectId,
+          slug,
+          status: 503,
+        });
+        return reply;
+      }
+    } catch {
+      // Fall through to the plain disabled response below.
+    }
+  }
+  if (availability !== "active" || !ref) {
+    const category = availability === "draft" ? "draft" : "disabled";
+    logHostingFailure(request, category, {
+      projectId: entry.projectId,
+      slug,
+      status: 404,
+    });
+    return sendSiteNotFound(request, reply);
+  }
+
+  // Single-decode policy (3.7): decode the *raw* URL remainder exactly
+  // once ourselves; malformed encodings are client errors (400).
+  const rawPath = (request.url.split("?")[0] ?? "").split("#")[0] ?? "";
+  const rawRelative = rawPath.split("/").slice(3).join("/");
+  let decodedRelative: string;
   try {
     decodedRelative = decodeURIComponent(rawRelative);
   } catch {
-    decodedRelative = rawRelative;
+    logHostingFailure(request, "invalid-path", {
+      projectId: entry.projectId,
+      slug,
+      status: 400,
+    });
+    return sendBadRequest(request, reply);
   }
 
-  const resolved = await hosting.resolver.resolve(
-    { projectId: entry.projectId, releaseId: entry.activeReleaseId },
-    decodedRelative,
-    request.headers.accept,
-  );
+  let resolved;
+  try {
+    resolved = await hosting.resolver.resolve(
+      ref,
+      decodedRelative,
+      request.headers.accept,
+      hostingPolicyFromSettings(entry.hosting),
+      request.method,
+    );
+  } catch (error) {
+    if ((error as { category?: string }).category === "integrity") {
+      logHostingFailure(request, "integrity", {
+        projectId: entry.projectId,
+        slug,
+        status: 500,
+      });
+      return sendHostingIntegrityError(request, reply);
+    }
+    logHostingFailure(request, "io", { projectId: entry.projectId, slug, status: 503 });
+    return sendHostingIoError(request, reply);
+  }
   if (!resolved) {
-    return reply.code(404).type("text/plain; charset=utf-8").send("Not Found\n");
+    logHostingFailure(request, "asset-not-found", {
+      projectId: entry.projectId,
+      slug,
+      status: 404,
+    });
+    try {
+      return await sendAssetNotFound(request, reply, services, ref);
+    } catch {
+      return reply
+        .code(404)
+        .header("Cache-Control", "no-store")
+        .type("text/plain; charset=utf-8")
+        .send("Not Found\n");
+    }
+  }
+
+  const policy = hostingPolicyFromSettings(entry.hosting);
+  const isEntry =
+    resolved.isSpaFallback ||
+    resolved.relativePath === policy.entryPoint ||
+    resolved.relativePath.endsWith(`/${policy.entryPoint}`);
+  const contentType = contentTypeFor(resolved.relativePath);
+  // HEAD stays identity: no body is sent, so no compression CPU is spent.
+  const encoding =
+    request.method === "GET"
+      ? negotiateEncoding(request.headers["accept-encoding"], {
+          contentType,
+          size: resolved.entry.size,
+        })
+      : "identity";
+  const etag = etagFor(resolved.entry, encoding);
+  let mtimeMs: number | null = null;
+  try {
+    mtimeMs = (await stat(resolved.absolutePath)).mtimeMs;
+  } catch {
+    mtimeMs = null;
   }
 
   reply
-    .header("Content-Type", contentTypeFor(resolved.relativePath))
-    .header("Content-Length", resolved.entry.size)
-    .header("X-Content-Type-Options", "nosniff");
+    .header("Content-Type", contentType)
+    .header("X-Content-Type-Options", "nosniff")
+    .header("ETag", etag)
+    .header(
+      "Cache-Control",
+      cacheControlFor({ relativePath: resolved.relativePath, isEntryPoint: isEntry }),
+    );
+  if (mtimeMs !== null) {
+    reply.header("Last-Modified", new Date(mtimeMs).toUTCString());
+  }
+  if (encoding !== "identity") {
+    reply.header("Content-Encoding", encoding);
+  }
+  if (isCompressibleType(contentType)) {
+    reply.header("Vary", "Accept-Encoding");
+  }
+
+  if (
+    isNotModified({
+      ifNoneMatch: request.headers["if-none-match"],
+      ifModifiedSince: request.headers["if-modified-since"],
+      etag,
+      baseSha256: resolved.entry.sha256,
+      mtimeMs,
+    })
+  ) {
+    return reply.code(304).send();
+  }
+
+  if (encoding === "identity") {
+    reply.header("Content-Length", resolved.entry.size);
+  }
 
   if (request.method === "HEAD") {
     return reply.send();
   }
-  const stream = await app.storage.filesystem.createReadStream(resolved.absolutePath, {
-    rejectSymlinks: true,
+  let stream;
+  try {
+    stream = await app.storage.filesystem.createReadStream(resolved.absolutePath, {
+      rejectSymlinks: true,
+    });
+  } catch {
+    logHostingFailure(request, "io", { projectId: entry.projectId, slug, status: 503 });
+    return sendHostingIoError(request, reply);
+  }
+  stream.on("error", (error) => {
+    request.log.error(
+      { err: error, module: "hosting", operation: "stream" },
+      "Hosting file stream failed",
+    );
   });
-  return reply.send(stream);
+  if (encoding === "identity") {
+    return reply.send(stream);
+  }
+  const transform = encoding === "br" ? createBrotliCompress() : createGzip();
+  transform.on("error", (error) => {
+    request.log.error(
+      { err: error, module: "hosting", operation: "compression" },
+      "Hosting compression failed",
+    );
+  });
+  return reply.send(stream.pipe(transform));
 }
 
 export function registerHostingRoutes(

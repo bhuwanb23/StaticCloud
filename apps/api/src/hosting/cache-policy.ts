@@ -1,0 +1,90 @@
+import type { ManifestFileEntry } from "../storage/integrity.js";
+
+/**
+ * HTTP cache policy (Phase 3.8): manifest-derived strong ETags,
+ * Last-Modified, Cache-Control classes, and conditional-request evaluation
+ * (Algorithm H-08). If-None-Match takes precedence over
+ * If-Modified-Since when both are present.
+ */
+
+export type ContentEncodingKind = "identity" | "gzip" | "br";
+
+/** Strong ETag for a representation; compressed variants get a suffix. */
+export function etagFor(
+  entry: ManifestFileEntry,
+  encoding: ContentEncodingKind = "identity",
+): string {
+  return encoding === "identity" ? `"${entry.sha256}"` : `"${entry.sha256}-${encoding}"`;
+}
+
+const FINGERPRINT_RE = /[-._][0-9a-f]{8,}\.[^./]+$/i;
+
+/** True for content-fingerprinted filenames like `index-a1b2c3d4.js`. */
+export function isFingerprinted(relativePath: string): boolean {
+  const base = relativePath.split("/").pop() ?? "";
+  return FINGERPRINT_RE.test(base);
+}
+
+export function cacheControlFor(input: {
+  relativePath: string;
+  isEntryPoint: boolean;
+}): string {
+  if (input.isEntryPoint) return "no-cache";
+  if (isFingerprinted(input.relativePath)) {
+    return "public, max-age=31536000, immutable";
+  }
+  return "public, max-age=3600";
+}
+
+function stripWeak(tag: string): string {
+  const trimmed = tag.trim();
+  return trimmed.startsWith("W/") ? trimmed.slice(2).trim() : trimmed;
+}
+
+function unquote(tag: string): string {
+  return tag.startsWith('"') && tag.endsWith('"') && tag.length >= 2
+    ? tag.slice(1, -1)
+    : tag;
+}
+
+/** Weak comparison of an If-None-Match header against the current ETag. */
+export function ifNoneMatchMatches(
+  header: string | undefined,
+  currentEtag: string,
+  baseSha256: string,
+): boolean {
+  if (!header) return false;
+  const current = unquote(stripWeak(currentEtag));
+  for (const part of header.split(",")) {
+    const token = part.trim();
+    if (token === "*") return true;
+    const value = unquote(stripWeak(token));
+    if (value === current || value === baseSha256) return true;
+  }
+  return false;
+}
+
+export function ifModifiedSinceSatisfied(
+  header: string | undefined,
+  mtimeMs: number,
+): boolean {
+  if (!header) return false;
+  const since = Date.parse(header);
+  if (Number.isNaN(since)) return false;
+  return Math.floor(mtimeMs / 1000) <= Math.floor(since / 1000);
+}
+
+/** H-08: decide whether the request is conditionally satisfied (304). */
+export function isNotModified(input: {
+  ifNoneMatch?: string;
+  ifModifiedSince?: string;
+  etag: string;
+  baseSha256: string;
+  mtimeMs: number | null;
+}): boolean {
+  if (input.ifNoneMatch !== undefined && input.ifNoneMatch.trim() !== "") {
+    return ifNoneMatchMatches(input.ifNoneMatch, input.etag, input.baseSha256);
+  }
+  if (input.mtimeMs === null) return false;
+  return ifModifiedSinceSatisfied(input.ifModifiedSince, input.mtimeMs);
+}

@@ -57,8 +57,35 @@ export const projectStatusSchema = z.enum([
   "deleting",
   "deleted",
   "recovery_required",
+  "suspended",
 ]);
 export type ProjectStatus = z.infer<typeof projectStatusSchema>;
+
+/**
+ * Optional per-project hosting settings (Phase 3.5/3.6). Additive and
+ * backward-compatible: records without `hosting` use hosting-layer
+ * defaults (entry point `index.html`, directory indexes on, SPA fallback on).
+ */
+export const projectHostingSettingsSchema = z.object({
+  spaFallback: z.boolean().optional(),
+  directoryIndex: z.boolean().optional(),
+  entryPoint: z
+    .string()
+    .min(1)
+    .max(200)
+    .refine(
+      (value) =>
+        !value.startsWith("/") &&
+        !value.includes("\\") &&
+        !value.includes("\0") &&
+        value
+          .split("/")
+          .every((segment) => segment !== "" && segment !== "." && segment !== ".."),
+      "Entry point must be a safe release-relative path",
+    )
+    .optional(),
+});
+export type ProjectHostingSettings = z.infer<typeof projectHostingSettingsSchema>;
 
 export const projectMetadataSchema = z.object({
   schemaVersion: metadataSchemaVersionSchema,
@@ -67,6 +94,7 @@ export const projectMetadataSchema = z.object({
   slug: projectSlugSchema,
   description: z.string().max(1000).optional(),
   status: projectStatusSchema,
+  hosting: projectHostingSettingsSchema.optional(),
   ownerId: userIdSchema,
   activeReleaseId: releaseIdSchema.nullable(),
   createdAt: timestampSchema,

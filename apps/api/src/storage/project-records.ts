@@ -1,6 +1,7 @@
 import {
   isReservedProjectSlug,
   type OwnershipMetadata,
+  type ProjectHostingSettings,
   type ProjectMetadata,
 } from "@staticcloud/shared";
 import { StorageError, storageConflict } from "./errors.js";
@@ -25,6 +26,7 @@ export interface CreateProjectInput {
   slug: string;
   ownerId: string;
   description?: string;
+  hosting?: ProjectHostingSettings;
   collaborators?: Array<{ userId: string; role: "owner" | "developer" | "viewer" }>;
   /** Test hook: crash after the project record is written. */
   faultHook?: (point: string) => void | Promise<void>;
@@ -108,6 +110,7 @@ export class ProjectRecordService {
         name: input.name,
         slug,
         ...(input.description ? { description: input.description } : {}),
+        ...(input.hosting ? { hosting: input.hosting } : {}),
         status: "ready",
         ownerId: input.ownerId,
         activeReleaseId: null,

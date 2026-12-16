@@ -1,4 +1,4 @@
-import type { ProjectMetadata } from "@staticcloud/shared";
+import type { ProjectHostingSettings, ProjectMetadata } from "@staticcloud/shared";
 import type {
   JsonMetadataRepository,
   RepositoryChangeEvent,
@@ -21,6 +21,7 @@ export interface ProjectIndexEntry {
   status: ProjectMetadata["status"];
   activeReleaseId: string | null;
   revision: number;
+  hosting?: ProjectHostingSettings;
 }
 
 function toEntry(project: ProjectMetadata): ProjectIndexEntry {
@@ -30,7 +31,12 @@ function toEntry(project: ProjectMetadata): ProjectIndexEntry {
     status: project.status,
     activeReleaseId: project.activeReleaseId,
     revision: project.revision,
+    ...(project.hosting ? { hosting: { ...project.hosting } } : {}),
   };
+}
+
+function copyEntry(entry: ProjectIndexEntry): ProjectIndexEntry {
+  return { ...entry, ...(entry.hosting ? { hosting: { ...entry.hosting } } : {}) };
 }
 
 export class ProjectIndex {
@@ -85,7 +91,7 @@ export class ProjectIndex {
    */
   async resolve(slug: string): Promise<ProjectIndexEntry | null> {
     const cached = this.#bySlug.get(slug);
-    if (cached) return { ...cached };
+    if (cached) return copyEntry(cached);
     if (this.#missing.has(slug)) return null;
 
     const { items } = await this.#projects.list({
@@ -99,7 +105,7 @@ export class ProjectIndex {
     }
     const entry = toEntry(found);
     this.#upsert(entry);
-    return { ...entry };
+    return copyEntry(entry);
   }
 
   /** Re-read one project from the repository and refresh its entry. */
