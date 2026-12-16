@@ -5,7 +5,11 @@ import path from "node:path";
 import { Transform, Writable, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { FastifyRequest } from "fastify";
-import type { DeploymentMetadata, ProjectMetadata } from "@staticcloud/shared";
+import type {
+  DeploymentMetadata,
+  ProjectMetadata,
+  ReleaseMetadata,
+} from "@staticcloud/shared";
 import type { AppConfig } from "../config.js";
 import {
   conflictError,
@@ -16,11 +20,13 @@ import {
   validationError,
 } from "../errors.js";
 import { quotaExceededError } from "../storage/errors.js";
+import { verifyReleaseManifest } from "../storage/integrity.js";
 import { newDeploymentId, newOperationId } from "../storage/ids.js";
 import { lockKeys } from "../storage/locks.js";
 import type { StorageServices } from "../storage/index.js";
 import { DeploymentError, type DeployFailureCode } from "./errors.js";
 import { transitionDeployment, updateDeploymentRecord } from "./records.js";
+import { publicUrlForSlug } from "./url.js";
 
 /** Structural queue interface (implemented in queue.ts, Phase 4.6). */
 export interface DeploymentQueueLike {
@@ -38,6 +44,7 @@ export interface UploadResult {
 
 const PROJECT_ID_RE = /^proj_[A-Za-z0-9_-]+$/;
 const DEPLOYMENT_ID_RE = /^dep_[A-Za-z0-9_-]+$/;
+const RELEASE_ID_RE = /^rel_[A-Za-z0-9_-]+$/;
 
 /** Private archive location inside the deployment's staging operation. */
 export function deploymentArchivePath(
@@ -135,10 +142,13 @@ export class DeploymentService {
     projectId: string,
     page: number,
     pageSize: number,
+    kind?: "deploy" | "rollback",
   ): Promise<{ items: DeploymentMetadata[]; total: number; totalPages: number }> {
     await this.#projectOr404(projectId);
     const result = await this.#deployments().list({
-      filter: (d) => d.projectId === projectId,
+      filter: (d) =>
+        d.projectId === projectId &&
+        (kind === undefined || (d.kind ?? "deploy") === kind),
       page,
       pageSize,
       sortDirection: "desc",
@@ -147,6 +157,99 @@ export class DeploymentService {
       items: result.items,
       total: result.pagination.total,
       totalPages: result.pagination.totalPages,
+    };
+  }
+
+  /**
+   * Project detail for the management API (Phase 4.9): the project record
+   * plus its canonical public URL (config-derived, never Host-derived)
+   * once a release is active.
+   */
+  async getProjectDetail(projectId: string) {
+    const project = await this.#projectOr404(projectId);
+    return {
+      project,
+      activeReleaseId: project.activeReleaseId ?? null,
+      publishedUrl: project.activeReleaseId
+        ? publicUrlForSlug(this.#config, project.slug)
+        : null,
+    };
+  }
+
+  /** Release history for a project, newest first (Phase 4.9). */
+  async listReleases(
+    projectId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: ReleaseMetadata[]; total: number; totalPages: number }> {
+    await this.#projectOr404(projectId);
+    const result = await this.#storage.repositories.releases.list({
+      filter: (r) => r.projectId === projectId,
+      page,
+      pageSize,
+      sortDirection: "desc",
+    });
+    return {
+      items: result.items,
+      total: result.pagination.total,
+      totalPages: result.pagination.totalPages,
+    };
+  }
+
+  /** One release with its manifest file list (Phase 4.9). */
+  async getRelease(projectId: string, releaseId: string) {
+    const project = await this.#projectOr404(projectId);
+    if (!RELEASE_ID_RE.test(releaseId)) throw notFoundError("Release not found");
+    let release: ReleaseMetadata;
+    try {
+      release = await this.#storage.repositories.releases.get(releaseId);
+    } catch (error) {
+      if (isNotFound(error)) throw notFoundError("Release not found");
+      throw error;
+    }
+    if (release.projectId !== project.id) throw notFoundError("Release not found");
+    let files: Array<{
+      path: string;
+      size: number;
+      sha256: string;
+      mimeType?: string;
+    }> | null = null;
+    if (release.status !== "deleted") {
+      const dir = this.#storage.projectDirectories.releaseDir(projectId, releaseId);
+      const verification = await verifyReleaseManifest(
+        this.#storage.filesystem,
+        dir,
+        projectId,
+        releaseId,
+      );
+      files = verification.manifest?.files ?? null;
+    }
+    return { release, files };
+  }
+
+  /**
+   * Status DTO (Phase 4.10): the deployment record plus computed fields.
+   * `publishedUrl` falls back to the canonical config-derived URL for
+   * published deployments whose post-commit bookkeeping has not landed
+   * (or was interrupted); counts summarize validation findings. A
+   * committed publication is never reported as a pre-commit failure.
+   */
+  async getDeploymentStatus(id: string) {
+    const record = await this.getDeployment(id);
+    let publishedUrl: string | null = record.publishedUrl ?? null;
+    if (!publishedUrl && record.status === "published") {
+      try {
+        const project = await this.#storage.repositories.projects.get(record.projectId);
+        publishedUrl = publicUrlForSlug(this.#config, project.slug);
+      } catch {
+        publishedUrl = null;
+      }
+    }
+    return {
+      ...record,
+      publishedUrl,
+      warningCount: record.validation?.warnings.length ?? 0,
+      errorCount: record.validation?.errors.length ?? 0,
     };
   }
 

@@ -141,6 +141,21 @@ describe("metadata schemas", () => {
     });
     expect(richRelease.sequence).toBe(2);
     expect(richRelease.deploymentId).toBe("dep_test1");
+
+    // Phase 4.8–4.11 additive publication fields.
+    const publishable = deploymentMetadataSchema.parse({
+      ...deployment,
+      status: "published",
+      kind: "rollback",
+      rollbackOfReleaseId: "rel_test2",
+      progress: { stage: "extracting", done: 3, total: 10, unit: "bytes" },
+      publishedUrl: "https://cdn.example.test/sites/example/",
+      siteAvailable: true,
+    });
+    expect(publishable.kind).toBe("rollback");
+    expect(publishable.progress?.total).toBe(10);
+    const pinnedRelease = releaseMetadataSchema.parse({ ...release, pinned: true });
+    expect(pinnedRelease.pinned).toBe(true);
   });
 
   it("detects cross-project relationship violations", () => {

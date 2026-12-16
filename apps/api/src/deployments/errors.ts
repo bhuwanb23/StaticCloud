@@ -32,6 +32,7 @@ export const DEPLOY_FAILURE_CODES = [
   "website_invalid",
   "quota_exceeded",
   "precondition_failed",
+  "integrity_failed",
   "internal",
 ] as const;
 export type DeployFailureCode = (typeof DEPLOY_FAILURE_CODES)[number];

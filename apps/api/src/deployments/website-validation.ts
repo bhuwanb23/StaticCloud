@@ -88,6 +88,7 @@ export async function validateWebsite(
   workDir: string,
   project: WebsiteProjectInfo,
   limits: ArchiveValidationLimits,
+  options: { onFile?: (done: number, total: number) => void } = {},
 ): Promise<DeploymentValidationReport> {
   const errors: DeploymentFinding[] = [];
   const warnings: DeploymentFinding[] = [];
@@ -168,7 +169,10 @@ export async function validateWebsite(
     return { errors, warnings };
   }
 
+  let validated = 0;
   for (const file of files) {
+    validated += 1;
+    options.onFile?.(validated, files.length);
     const lower = file.relativePath.toLowerCase();
     if (
       (lower.endsWith(".js") || lower.endsWith(".mjs")) &&

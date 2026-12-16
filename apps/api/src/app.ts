@@ -21,7 +21,9 @@ import {
   type HostingServices,
 } from "./hosting/index.js";
 import {
+  CleanupService,
   createDeploymentService,
+  DeploymentPublisher,
   DeploymentQueue,
   registerDeploymentRoutes,
   type DeploymentService,
@@ -40,6 +42,8 @@ declare module "fastify" {
     hosting: HostingServices;
     deployments: DeploymentService;
     deploymentQueue: DeploymentQueue;
+    deploymentPublisher: DeploymentPublisher;
+    deploymentCleanup: CleanupService;
     recoveryReport?: RecoveryReport;
     storageCritical: string[];
   }
@@ -100,6 +104,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         ? { platformQuotaBytes: config.platformQuotaBytes }
         : {}),
     },
+    // Phase 4.12: staging retention window from config (24 h default).
+    staging: { retentionMs: config.stagingRetentionMs },
   });
   app.decorate("storage", storage);
   const storageCritical: string[] = [];
@@ -162,10 +168,20 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   }
   registerHostingRoutes(app, hosting);
 
-  const deploymentQueue = new DeploymentQueue(storage, config, { logger: app.log });
+  const deploymentPublisher = new DeploymentPublisher(storage, config, {
+    hosting,
+    logger: app.log,
+  });
+  const deploymentQueue = new DeploymentQueue(storage, config, {
+    logger: app.log,
+    publisher: deploymentPublisher,
+  });
   const deployments = createDeploymentService(storage, config, deploymentQueue);
   app.decorate("deployments", deployments);
   app.decorate("deploymentQueue", deploymentQueue);
+  app.decorate("deploymentPublisher", deploymentPublisher);
+  const deploymentCleanup = new CleanupService(storage, config, app.log);
+  app.decorate("deploymentCleanup", deploymentCleanup);
   await app.register(fastifyMultipart, {
     limits: {
       fileSize: config.maxZipBytes,
@@ -175,7 +191,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       parts: 16,
     },
   });
-  registerDeploymentRoutes(app, deployments, config);
+  registerDeploymentRoutes(app, deployments, config, deploymentPublisher);
 
   app.addHook("onClose", async () => {
     await deploymentQueue.stop().catch(() => undefined);
@@ -190,6 +206,30 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       app.log.error(
         { err: error, module: "deployments", operation: "queue-start" },
         "Deployment queue failed to start",
+      );
+    }
+    // Phase 4.12: best-effort retention cleanup after recovery. Failures
+    // are logged only — cleanup never blocks readiness.
+    try {
+      const cleanupResult = await deploymentCleanup.runAll();
+      const deleted = cleanupResult.projects.reduce(
+        (n, p) => n + p.deletedReleaseIds.length + p.retriedReleaseIds.length,
+        0,
+      );
+      if (deleted > 0 || cleanupResult.stagingRemoved.length > 0) {
+        app.log.info(
+          {
+            module: "deployments",
+            deletedReleases: deleted,
+            stagingRemoved: cleanupResult.stagingRemoved.length,
+          },
+          "Startup retention cleanup removed expired artifacts",
+        );
+      }
+    } catch (error) {
+      app.log.error(
+        { err: error, module: "deployments", operation: "cleanup-start" },
+        "Startup retention cleanup failed (non-fatal)",
       );
     }
   }

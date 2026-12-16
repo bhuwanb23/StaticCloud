@@ -115,6 +115,7 @@ interface RawEntry {
 export async function validateArchive(
   archivePath: string,
   limits: ArchiveValidationLimits,
+  options: { onEntry?: (done: number, total: number) => void } = {},
 ): Promise<ExtractionPlan> {
   let zip: yauzl.ZipFile;
   try {
@@ -133,9 +134,13 @@ export async function validateArchive(
     const seenFolded = new Map<string, string>();
     let totalDeclaredBytes = 0;
     let fileCount = 0;
+    let examined = 0;
+    const totalEntries = zip.entryCount;
 
     try {
       for await (const entry of zip.eachEntry()) {
+        examined += 1;
+        options.onEntry?.(examined, totalEntries);
         if (entry.isEncrypted()) {
           throw deploymentError(
             "archive_encrypted",

@@ -10,9 +10,8 @@ import { verifyReleaseManifest } from "../storage/integrity.js";
 import { buildZip } from "./fixtures.js";
 
 /**
- * Release versioning end-to-end (Phase 4.7): upload → ready immutable
- * releases with sequences; the active release reference is untouched
- * (publishing is Phase 4.8).
+ * Release versioning end-to-end (Phase 4.7/4.8): upload → immutable
+ * releases with sequences, auto-published when the precondition matches.
  */
 let root: string;
 let app: FastifyInstance;
@@ -96,16 +95,16 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe("release versioning (4.7)", () => {
-  it("creates an immutable ready release with a verifiable manifest", async () => {
+describe("release versioning (4.7/4.8)", () => {
+  it("creates an immutable release with a verifiable manifest, auto-published", async () => {
     const id = await uploadZip(siteZip("version-one"));
-    const ready = await waitForStatus(id, ["ready"]);
+    const ready = await waitForStatus(id, ["published"]);
     expect(ready.validation?.errors).toEqual([]);
     const releaseId = ready.resultingReleaseId as string;
     expect(releaseId).toBeTruthy();
 
     const release = await app.storage.repositories.releases.get(releaseId);
-    expect(release.status).toBe("ready");
+    expect(release.status).toBe("published");
     expect(release.deploymentId).toBe(id);
     expect(release.sequence).toBe(1);
     expect(release.manifestHash).toMatch(/^[a-f0-9]{64}$/);
@@ -125,17 +124,18 @@ describe("release versioning (4.7)", () => {
       "version-one",
     );
 
-    // Stop-at-ready: the active release reference is untouched, so the
-    // hosting engine still treats the site as a draft (404) until 4.8.
+    // Phase 4.8: the queue auto-published on precondition match, so the
+    // release is active immediately (no restart) and served by hosting.
     const projectAfter = await app.storage.repositories.projects.get(projectId);
-    expect(projectAfter.activeReleaseId).toBeNull();
+    expect(projectAfter.activeReleaseId).toBe(releaseId);
     const hosted = await app.inject({ method: "GET", url: `/sites/${slug}/` });
-    expect(hosted.statusCode).toBe(404);
+    expect(hosted.statusCode).toBe(200);
+    expect(hosted.body).toContain("version-one");
   });
 
   it("releases are immutable: staging edits and re-finalize cannot change them", async () => {
     const id = await uploadZip(siteZip("immutable-one"));
-    const ready = await waitForStatus(id, ["ready"]);
+    const ready = await waitForStatus(id, ["published"]);
     const releaseId = ready.resultingReleaseId as string;
     const digestBefore = await releaseDirDigest(releaseId);
 
@@ -157,12 +157,14 @@ describe("release versioning (4.7)", () => {
   });
 
   it("second upload creates sequence 2 and leaves release 1 byte-identical", async () => {
-    const first = await waitForStatus(await uploadZip(siteZip("version-one")), ["ready"]);
+    const first = await waitForStatus(await uploadZip(siteZip("version-one")), [
+      "published",
+    ]);
     const rel1 = first.resultingReleaseId as string;
     const digest1 = await releaseDirDigest(rel1);
 
     const second = await waitForStatus(await uploadZip(siteZip("version-two")), [
-      "ready",
+      "published",
     ]);
     const rel2 = second.resultingReleaseId as string;
     expect(rel2).not.toBe(rel1);
@@ -175,9 +177,11 @@ describe("release versioning (4.7)", () => {
     await expect(readFile(path.join(dir2, "index.html"), "utf8")).resolves.toContain(
       "version-two",
     );
-    // Still nothing published in this slice.
+    // The second publish superseded release 1 but left it retained.
     const projectAfter = await app.storage.repositories.projects.get(projectId);
-    expect(projectAfter.activeReleaseId).toBeNull();
+    expect(projectAfter.activeReleaseId).toBe(rel2);
+    const release1 = await app.storage.repositories.releases.get(rel1);
+    expect(release1.status).toBe("superseded");
   });
 
   it("a failed deployment creates no release", async () => {

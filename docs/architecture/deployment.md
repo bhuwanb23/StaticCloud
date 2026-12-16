@@ -102,16 +102,65 @@ operations cannot overwrite release metadata (revision checks + locks).
 D10 Cleanup cannot remove a release needed by active requests or
 rollback (Phase 4.12; staging cleanup already only touches `staging/`).
 
-## Recovery behavior per persistent state (this slice)
+## Recovery behavior per persistent state (Phase 4.13)
 
-On startup, after Phase 2 storage recovery, `queue.recover()` reconciles
-deployment records: `queued` jobs are re-picked by the scheduler;
-`validating`/`extracting`/`verifying`/`preparing` become `interrupted`
-(`failureCode: worker_interrupted`) because their staging trees may be
-partial; `created`/`uploading` leftovers become `interrupted` (the
-archive is incomplete by definition). Valid `ready` releases and the
-active website are preserved untouched. The full crash-point matrix is
-Phase 4.13.
+On startup, Phase 2 journal recovery runs first (authoritative for
+pending publish journals: committed → published, rolled back, or
+quarantined), then `queue.recover()` classifies deployment records:
+
+| State                                                                               | Recovery                                                                                    |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `publishing`, commit landed (active == resulting)                                   | reconciled to `published` without republishing; URL backfilled if missing                   |
+| `publishing`, no commit                                                             | `interrupted` (`worker_interrupted`); previous active release preserved                     |
+| `validating`/`extracting`/`verifying`/`preparing`, archive SHA-256 verifies on disk | resumable: re-queued (extraction restarts from a clean work dir, so re-runs are idempotent) |
+| same, archive missing/tampered/no hash                                              | `interrupted`                                                                               |
+| `uploaded`                                                                          | re-queued                                                                                   |
+| `queued`                                                                            | left for the scheduler                                                                      |
+| `ready`                                                                             | manifest sweep: corrupt → `failed` (`integrity_failed`); intact → untouched                 |
+| `created`/`uploading`                                                               | `interrupted` (archive incomplete by definition)                                            |
+| terminal states                                                                     | untouched                                                                                   |
+
+A final supersede sweep marks non-active `published` releases
+`superseded` per project. Corrupt _unpublished_ releases never affect
+readiness or other sites — only a corrupt _active_ release is critical
+(Phase 2 state D). Crash points are covered by
+`crash-recovery.test.ts` (journal before/after commit, extraction
+midpoint resume vs. tamper, finalization crash after rename leaving an
+orphan directory that is never activated, status-update interruption,
+supersede sweep).
+
+## Publication and rollback (Phase 4.8–4.11)
+
+Publishing is hybrid (`apps/api/src/deployments/publish.ts`): the queue
+auto-publishes a `ready` deployment only when the precondition captured
+at upload time still matches (same active release and project revision).
+A mismatch leaves the deployment `ready` for an explicit
+`POST /api/v1/deployments/:id/publish` (optionally `{"force": true}` to
+supersede the current release). Before any publication the release
+manifest is re-verified; an integrity failure marks the deployment
+`failed` (`integrity_failed`) and never touches the active release. The
+commit itself is the Phase 2 journaled reference switch
+(`publishRelease`); post-commit bookkeeping (supersede the previous
+release, record the canonical config-derived `publishedUrl` and
+availability) is best-effort and reconciled by recovery.
+
+Rollback (`POST /api/v1/projects/:id/rollback` with `{releaseId}` or
+`{previous: true}`) validates that the target belongs to the project,
+was previously published, verifies its manifest, and is not the active
+release; violations are `409` and change nothing. A rollback is a
+`kind: "rollback"` deployment record (the audit timeline — filter with
+`GET /projects/:id/deployments?kind=rollback`) journaled through the
+same reference switch; no files are copied. The outgoing release
+becomes `superseded`; superseded deployments keep their `published`
+history status.
+
+**Limitation:** rollback only switches which immutable release is
+served. It cannot reverse external state a site may have created —
+API calls made by site JavaScript, `localStorage`/cookies, form
+submissions, or writes to external databases all persist. Browser
+caches may also keep serving the rolled-back-from version until its
+cache headers expire (fingerprinted assets are unaffected and stay
+addressable by URL).
 
 ## Identifiers and limits
 

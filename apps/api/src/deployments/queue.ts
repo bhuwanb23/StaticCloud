@@ -1,5 +1,5 @@
 import { mkdir, rm } from "node:fs/promises";
-import type { DeploymentMetadata } from "@staticcloud/shared";
+import type { DeploymentMetadata, DeploymentProgress } from "@staticcloud/shared";
 import type { AppConfig } from "../config.js";
 import { verifyReleaseManifest } from "../storage/integrity.js";
 import { lockKeys } from "../storage/locks.js";
@@ -9,6 +9,8 @@ import { DeploymentError, deploymentError } from "./errors.js";
 import { extractArchive } from "./extraction.js";
 import { transitionDeployment, updateDeploymentRecord } from "./records.js";
 import { deploymentArchivePath } from "./service.js";
+import type { DeploymentPublisher } from "./publish.js";
+import { publicUrlForSlug } from "./url.js";
 import { validateWebsite, validationFailureCode } from "./website-validation.js";
 import { newReleaseId } from "../storage/ids.js";
 
@@ -20,9 +22,10 @@ import { newReleaseId } from "../storage/ids.js";
  * for the supported single-instance model. Jobs are claimed with a
  * revision-checked `queued → validating` transition under the queue lock,
  * so two scheduler instances sharing one storage cannot process the same
- * job twice. Publication (4.8) is deliberately not done here: a finished
- * job ends `ready` with an immutable release and the project's
- * `activeReleaseId` unchanged.
+ * job twice. When a publisher is wired (Phase 4.8) a finished job then
+ * auto-publishes if its captured precondition still matches; otherwise
+ * it ends `ready` awaiting an explicit publish. Without a publisher
+ * (unit contexts) jobs end `ready`.
  */
 export interface DeploymentQueueHooks {
   onStageStart?: (stage: string, deploymentId: string) => void | Promise<void>;
@@ -37,6 +40,12 @@ interface QueueLogger {
 export interface DeploymentQueueOptions {
   hooks?: DeploymentQueueHooks;
   logger?: QueueLogger;
+  publisher?: DeploymentPublisher;
+  /** Test-only crash simulation forwarded to finalizeRelease (Phase 4.13). */
+  faultHook?: (
+    point: string,
+    context: { projectId: string; releaseId: string },
+  ) => void | Promise<void>;
 }
 
 const PROCESSING_STATES = ["validating", "extracting", "verifying", "preparing"];
@@ -46,6 +55,8 @@ export class DeploymentQueue {
   readonly #config: AppConfig;
   readonly #hooks: DeploymentQueueHooks;
   readonly #logger?: QueueLogger;
+  readonly #publisher?: DeploymentPublisher;
+  readonly #faultHook?: DeploymentQueueOptions["faultHook"];
   #running: { deploymentId: string; controller: AbortController } | null = null;
   #loopPromise: Promise<void> | null = null;
   #stopped = true;
@@ -60,6 +71,8 @@ export class DeploymentQueue {
     this.#config = config;
     this.#hooks = options.hooks ?? {};
     this.#logger = options.logger;
+    this.#publisher = options.publisher;
+    this.#faultHook = options.faultHook;
   }
 
   #deployments() {
@@ -116,41 +129,185 @@ export class DeploymentQueue {
     return false;
   }
 
+  /** True when the uploaded archive still matches its recorded SHA-256. */
+  async #archiveVerifies(record: DeploymentMetadata): Promise<boolean> {
+    if (!record.archiveSha256) return false;
+    try {
+      const archivePath = deploymentArchivePath(this.#storage, record.operationId);
+      if (!(await this.#storage.filesystem.exists(archivePath))) return false;
+      const actual = await this.#storage.filesystem.sha256File(archivePath);
+      return actual === record.archiveSha256;
+    } catch {
+      return false;
+    }
+  }
+
+  async #interruptRecord(record: DeploymentMetadata): Promise<void> {
+    await transitionDeployment(this.#deployments(), record.id, "interrupted", {
+      completedAt: new Date().toISOString(),
+      failureCode: "worker_interrupted",
+      progress: null,
+    }).catch(() => undefined);
+    await this.#stagingTransition(record.operationId, "failed");
+  }
+
   /**
-   * Startup reconciliation (Phase 4.6.5): queued jobs are re-picked by the
-   * scheduler; uploaded (complete archive) jobs are re-queued; anything
-   * mid-stage or mid-upload is marked interrupted — its staging tree may
-   * be partial, and re-running extraction is not idempotent enough to
-   * resume blindly in this slice (full matrix is Phase 4.13).
+   * Startup reconciliation (Phase 4.6.5, finalized in Phase 4.13). Runs
+   * after Phase 2 journal recovery, which remains authoritative for
+   * pending publish journals. Classification by persisted state:
+   *
+   * - `publishing`: committed (active == resulting release) reconciles
+   *   to `published` without republishing; anything else is
+   *   `interrupted` with the previous active release preserved.
+   * - `validating…preparing`: resumable — re-queued only when the
+   *   archive on disk still verifies against its recorded SHA-256
+   *   (extraction restarts from a clean work dir, so re-runs are
+   *   idempotent); otherwise `interrupted`.
+   * - `uploaded` → `queued`; `queued` stays for the scheduler.
+   * - `ready`: manifest sweep — a corrupt ready release fails with
+   *   `integrity_failed`; healthy ones are untouched. Corrupt
+   *   *unpublished* releases never affect readiness or other sites.
+   * - `created`/`uploading` → `interrupted` (archive incomplete).
+   * - Terminal states are untouched. Finally, a supersede sweep marks
+   *   non-active `published` releases `superseded` per project.
    */
   async recover(): Promise<void> {
+    const deployments = this.#deployments();
     let page = 1;
     for (;;) {
-      const { items, pagination } = await this.#deployments().list({
+      const { items, pagination } = await deployments.list({
         page,
         pageSize: 100,
       });
       for (const record of items) {
-        if (record.status === "uploaded") {
-          await transitionDeployment(this.#deployments(), record.id, "queued").catch(
-            () => undefined,
-          );
-        } else if (
-          PROCESSING_STATES.includes(record.status) ||
-          record.status === "created" ||
-          record.status === "uploading"
-        ) {
-          await transitionDeployment(this.#deployments(), record.id, "interrupted", {
-            completedAt: new Date().toISOString(),
-            failureCode: "worker_interrupted",
+        const status = record.status;
+        if (status === "uploaded") {
+          await transitionDeployment(deployments, record.id, "queued", {
+            progress: null,
           }).catch(() => undefined);
-          await this.#stagingTransition(record.operationId, "failed");
+        } else if (status === "publishing") {
+          await this.#recoverPublishing(record);
+        } else if (PROCESSING_STATES.includes(status)) {
+          if (await this.#archiveVerifies(record)) {
+            await transitionDeployment(deployments, record.id, "queued", {
+              progress: null,
+            }).catch(() => undefined);
+          } else {
+            await this.#interruptRecord(record);
+          }
+        } else if (status === "ready") {
+          await this.#recoverReady(record);
+        } else if (status === "created" || status === "uploading") {
+          await this.#interruptRecord(record);
         }
       }
       if (page >= pagination.totalPages) break;
       page += 1;
     }
+
+    await this.#supersedeSweep();
     this.#wake();
+  }
+
+  async #recoverPublishing(record: DeploymentMetadata): Promise<void> {
+    const deployments = this.#deployments();
+    let activeReleaseId: string | null = null;
+    let slug: string | null = null;
+    try {
+      const project = await this.#storage.repositories.projects.get(record.projectId);
+      activeReleaseId = project.activeReleaseId ?? null;
+      slug = project.slug;
+    } catch {
+      /* project unreadable: fall through to interrupted */
+    }
+    const committed =
+      record.resultingReleaseId !== null &&
+      record.resultingReleaseId !== undefined &&
+      activeReleaseId === record.resultingReleaseId;
+    if (!committed) {
+      await this.#interruptRecord(record);
+      return;
+    }
+    // Commit already happened; reconcile without republishing.
+    await transitionDeployment(deployments, record.id, "published", {
+      completedAt: record.completedAt ?? new Date().toISOString(),
+      failureCode: null,
+      progress: { stage: "published", done: 1, total: 1, unit: "complete" },
+      ...(record.publishedUrl || !slug
+        ? {}
+        : { publishedUrl: publicUrlForSlug(this.#config, slug) }),
+    }).catch(() => undefined);
+  }
+
+  async #recoverReady(record: DeploymentMetadata): Promise<void> {
+    const releaseId = record.resultingReleaseId;
+    let intact = false;
+    if (releaseId) {
+      try {
+        const release = await this.#storage.repositories.releases.get(releaseId);
+        if (release.projectId === record.projectId && release.status === "ready") {
+          const dir = this.#storage.projectDirectories.releaseDir(
+            record.projectId,
+            releaseId,
+          );
+          const verification = await verifyReleaseManifest(
+            this.#storage.filesystem,
+            dir,
+            record.projectId,
+            releaseId,
+          );
+          intact = verification.ok;
+        }
+      } catch {
+        intact = false;
+      }
+    }
+    if (!intact) {
+      await transitionDeployment(this.#deployments(), record.id, "failed", {
+        completedAt: new Date().toISOString(),
+        failureCode: "integrity_failed",
+        progress: null,
+      }).catch(() => undefined);
+      this.#logger?.warn?.(
+        { module: "deployments", deploymentId: record.id, projectId: record.projectId },
+        "Ready deployment failed startup manifest sweep",
+      );
+    }
+  }
+
+  /** Non-active `published` releases become `superseded` (audit hygiene). */
+  async #supersedeSweep(): Promise<void> {
+    const { projects, releases } = this.#storage.repositories;
+    let page = 1;
+    for (;;) {
+      const { items, pagination } = await projects.list({ page, pageSize: 100 });
+      for (const project of items) {
+        const activeReleaseId = project.activeReleaseId ?? null;
+        if (!activeReleaseId) continue;
+        let releasePage = 1;
+        for (;;) {
+          const result = await releases.list({
+            filter: (r) => r.projectId === project.id,
+            page: releasePage,
+            pageSize: 100,
+          });
+          for (const release of result.items) {
+            if (release.status === "published" && release.id !== activeReleaseId) {
+              await releases
+                .update(release.id, release.revision, (current) => ({
+                  ...current,
+                  status: "superseded",
+                }))
+                .catch(() => undefined);
+            }
+          }
+          if (releasePage >= result.pagination.totalPages) break;
+          releasePage += 1;
+        }
+      }
+      if (page >= pagination.totalPages) break;
+      page += 1;
+    }
   }
 
   async #stagingTransition(
@@ -210,6 +367,7 @@ export class DeploymentQueue {
           return await this.#deployments().update(fresh.id, fresh.revision, (c) => ({
             ...c,
             status: "validating",
+            progress: { stage: "validating", done: null, total: null, unit: "entries" },
           }));
         } catch {
           continue; // lost a revision race (e.g. concurrent cancel); try next
@@ -315,12 +473,14 @@ export class DeploymentQueue {
               status: "cancelled" as const,
               completedAt: new Date().toISOString(),
               failureCode: "cancelled",
+              progress: null,
             }
           : {
               ...current,
               status: "failed" as const,
               completedAt: new Date().toISOString(),
               failureCode,
+              progress: null,
             },
       );
     } catch {
@@ -339,22 +499,64 @@ export class DeploymentQueue {
       if (signal.aborted) throw deploymentError("cancelled", "Deployment was cancelled");
     };
 
+    // Persisted progress reporting (Phase 4.10): throttled to 250 ms and
+    // serialized through a promise chain; failures are swallowed because
+    // progress is advisory. Terminal records never receive writes.
+    let lastReportAt = 0;
+    let reportChain: Promise<void> = Promise.resolve();
+    const reportProgress = (progress: DeploymentProgress) => {
+      const now = Date.now();
+      if (now - lastReportAt < 250) return;
+      lastReportAt = now;
+      reportChain = reportChain.then(async () => {
+        try {
+          await updateDeploymentRecord(repo, record.id, (current) =>
+            current.status === "failed" ||
+            current.status === "cancelled" ||
+            current.status === "published" ||
+            current.status === "interrupted"
+              ? current
+              : { ...current, progress },
+          );
+        } catch {
+          /* advisory only */
+        }
+      });
+    };
+    const flushProgress = async () => {
+      await reportChain;
+    };
+
     const project = await this.#storage.repositories.projects.get(record.projectId);
 
     let plan: import("./archive-validation.js").ExtractionPlan | undefined;
     await this.#stage("validating", record.id, async () => {
       throwIfAborted();
-      plan = await validateArchive(archivePath, limits);
+      plan = await validateArchive(archivePath, limits, {
+        onEntry: (done, total) =>
+          reportProgress({ stage: "validating", done, total, unit: "entries" }),
+      });
     });
     if (!plan) throw deploymentError("internal", "Archive validation produced no plan");
     const extractionPlan = plan;
 
-    await transitionDeployment(repo, record.id, "extracting");
+    await transitionDeployment(repo, record.id, "extracting", {
+      progress: {
+        stage: "extracting",
+        done: 0,
+        total: extractionPlan.totalDeclaredBytes,
+        unit: "bytes",
+      },
+    });
     await this.#stage(
       "extracting",
       record.id,
       async () => {
         throwIfAborted();
+        // Phase 4.13: extraction restarts from a clean work directory so
+        // a resumed job re-extracts idempotently after a crash.
+        await rm(workDir, { recursive: true, force: true });
+        await mkdir(workDir, { recursive: true });
         await extractArchive(
           this.#storage,
           archivePath,
@@ -363,6 +565,8 @@ export class DeploymentQueue {
           limits,
           {
             signal,
+            onProgress: (done, total) =>
+              reportProgress({ stage: "extracting", done, total, unit: "bytes" }),
           },
         );
       },
@@ -376,7 +580,9 @@ export class DeploymentQueue {
     );
     throwIfAborted();
 
-    await transitionDeployment(repo, record.id, "verifying");
+    await transitionDeployment(repo, record.id, "verifying", {
+      progress: { stage: "verifying", done: null, total: null, unit: "files" },
+    });
     let totalBytes = 0;
     await this.#stage(
       "verifying",
@@ -391,6 +597,10 @@ export class DeploymentQueue {
             ...(project.hosting ? { hosting: project.hosting } : {}),
           },
           limits,
+          {
+            onFile: (done, total) =>
+              reportProgress({ stage: "verifying", done, total, unit: "files" }),
+          },
         );
         const files = await this.#storage.filesystem.listFilesRecursive(workDir, {
           rejectSymlinks: true,
@@ -409,6 +619,7 @@ export class DeploymentQueue {
         await updateDeploymentRecord(repo, record.id, (c) => ({
           ...c,
           status: "preparing",
+          progress: { stage: "preparing", done: null, total: null, unit: "manifest" },
           validation: report,
         }));
       },
@@ -446,6 +657,7 @@ export class DeploymentQueue {
               releaseId,
               deploymentId: record.id,
               sequence,
+              ...(this.#faultHook ? { faultHook: this.#faultHook } : {}),
             });
           },
         );
@@ -467,9 +679,37 @@ export class DeploymentQueue {
           status: "ready" as const,
           resultingReleaseId: releaseId,
           completedAt: null,
+          progress: null,
         }));
       },
       { retries: 2 },
     );
+
+    await flushProgress();
+
+    // Phase 4.8 hybrid publishing: auto-publish only when the captured
+    // precondition still matches. A mismatch (or an integrity failure,
+    // already persisted as `failed` by the publisher) leaves the record
+    // in its terminal-for-now state; rollback records never queue.
+    if (this.#publisher && record.kind !== "rollback") {
+      try {
+        const outcome = await this.#publisher.publishAuto(record.id);
+        if (outcome === "blocked") {
+          this.#logger?.warn?.(
+            {
+              module: "deployments",
+              deploymentId: record.id,
+              projectId: record.projectId,
+            },
+            "Auto-publish blocked by precondition; deployment remains ready for explicit publication",
+          );
+        }
+      } catch (error) {
+        this.#logger?.error(
+          { err: String(error), module: "deployments", deploymentId: record.id },
+          "Auto-publish failed unexpectedly; deployment remains recoverable",
+        );
+      }
+    }
   }
 }

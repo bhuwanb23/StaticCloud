@@ -69,6 +69,10 @@ const configSchema = z.object({
   UPLOAD_TIMEOUT_MS: z.coerce.number().int().min(1000).default(300_000),
   QUEUE_MAX_JOBS: z.coerce.number().int().min(1).default(20),
   DEPLOY_JOB_TIMEOUT_MS: z.coerce.number().int().min(1000).default(600_000),
+  // Retention windows (Phase 4.12): minimum release age before cleanup
+  // eligibility, and staging retention forwarded to the staging manager.
+  RELEASE_RETENTION_MIN_AGE_MS: z.coerce.number().int().min(0).default(604_800_000),
+  STAGING_RETENTION_MS: z.coerce.number().int().min(0).default(86_400_000),
   // Temporary deployment admin secret (Phase 4; Entra arrives Phase 6).
   // Never logged; an empty value is treated as unset (fail-closed routes).
   DEPLOY_ADMIN_TOKEN: z.string().optional(),
@@ -101,6 +105,8 @@ export type AppConfig = {
   uploadTimeoutMs: number;
   queueMaxJobs: number;
   deployJobTimeoutMs: number;
+  releaseRetentionMinAgeMs: number;
+  stagingRetentionMs: number;
   /** Unset/empty = deployment routes fail closed (503). Never logged. */
   deployAdminToken?: string;
   deployActorId: string;
@@ -213,6 +219,8 @@ export function loadConfig(
     uploadTimeoutMs: raw.UPLOAD_TIMEOUT_MS,
     queueMaxJobs: raw.QUEUE_MAX_JOBS,
     deployJobTimeoutMs: raw.DEPLOY_JOB_TIMEOUT_MS,
+    releaseRetentionMinAgeMs: raw.RELEASE_RETENTION_MIN_AGE_MS,
+    stagingRetentionMs: raw.STAGING_RETENTION_MS,
     ...(deployAdminToken ? { deployAdminToken } : {}),
     deployActorId: raw.DEPLOY_ACTOR_ID,
   };
@@ -234,5 +242,7 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     deployAdminTokenConfigured: Boolean(config.deployAdminToken),
     maxZipBytes: config.maxZipBytes,
     queueMaxJobs: config.queueMaxJobs,
+    releaseRetentionMinAgeMs: config.releaseRetentionMinAgeMs,
+    stagingRetentionMs: config.stagingRetentionMs,
   };
 }

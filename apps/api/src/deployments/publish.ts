@@ -1,0 +1,529 @@
+import type { DeploymentMetadata, ProjectMetadata } from "@staticcloud/shared";
+import type { AppConfig } from "../config.js";
+import { conflictError, notFoundError, validationError } from "../errors.js";
+import { hostingPolicyFromSettings } from "../hosting/asset-resolver.js";
+import type { HostingServices } from "../hosting/routes.js";
+import { newDeploymentId, newOperationId } from "../storage/ids.js";
+import { verifyReleaseManifest } from "../storage/integrity.js";
+import type { StorageServices } from "../storage/index.js";
+import type { DeployFailureCode } from "./errors.js";
+import { transitionDeployment, updateDeploymentRecord } from "./records.js";
+import { publicUrlForSlug } from "./url.js";
+
+/**
+ * Atomic publication service (DEP-09, Phase 4.8–4.10).
+ *
+ * Hybrid publishing: the deployment queue auto-publishes a `ready`
+ * deployment only when the precondition captured at upload time still
+ * matches (same active release and project revision). A mismatch leaves
+ * the deployment `ready` for an explicit `POST /deployments/:id/publish`
+ * (optionally `force`); an integrity failure marks it `failed` and never
+ * touches the currently active release. The commit itself is the
+ * journaled `publishRelease` reference switch: pre-commit failures keep
+ * the previous release active, post-commit bookkeeping (supersede the
+ * previous release, record URL/availability) is best-effort and is
+ * reconciled by crash recovery (Phase 4.13).
+ */
+export type PublishAttempt =
+  | { kind: "published"; deployment: DeploymentMetadata }
+  | { kind: "blocked"; reason: string }
+  | { kind: "failed"; deployment: DeploymentMetadata; reason: string };
+
+export type PublishAutoOutcome = "published" | "blocked" | "failed";
+
+const DEPLOYMENT_ID_PATTERN = /^dep_[A-Za-z0-9]+$/;
+const DEPLOYABLE_PROJECT_STATUSES = new Set(["ready", "creating"]);
+
+interface PublishLogger {
+  warn?: (obj: unknown, message: string) => void;
+  error?: (obj: unknown, message: string) => void;
+}
+
+export class DeploymentPublisher {
+  readonly #storage: StorageServices;
+  readonly #config: AppConfig;
+  readonly #hosting: HostingServices | undefined;
+  readonly #logger: PublishLogger | undefined;
+
+  constructor(
+    storage: StorageServices,
+    config: AppConfig,
+    options: { hosting?: HostingServices; logger?: PublishLogger } = {},
+  ) {
+    this.#storage = storage;
+    this.#config = config;
+    this.#hosting = options.hosting;
+    this.#logger = options.logger;
+  }
+
+  async #getDeployment(deploymentId: string): Promise<DeploymentMetadata> {
+    if (!DEPLOYMENT_ID_PATTERN.test(deploymentId)) {
+      throw notFoundError("Deployment not found");
+    }
+    try {
+      return await this.#storage.repositories.deployments.get(deploymentId);
+    } catch (error) {
+      if ((error as { category?: string }).category === "not-found") {
+        throw notFoundError("Deployment not found");
+      }
+      throw error;
+    }
+  }
+
+  async #markDeploymentFailed(
+    deploymentId: string,
+    failureCode: DeployFailureCode,
+  ): Promise<DeploymentMetadata> {
+    try {
+      return await updateDeploymentRecord(
+        this.#storage.repositories.deployments,
+        deploymentId,
+        (current) => ({
+          ...current,
+          status: "failed",
+          failureCode,
+          completedAt: new Date().toISOString(),
+          progress: null,
+        }),
+      );
+    } catch {
+      return this.#storage.repositories.deployments.get(deploymentId);
+    }
+  }
+
+  /** Mark the previously active release superseded (idempotent, retried). */
+  async #supersedeRelease(releaseId: string): Promise<void> {
+    const releases = this.#storage.repositories.releases;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const release = await releases.get(releaseId);
+        if (release.status !== "published") return;
+        await releases.update(releaseId, release.revision, (current) => ({
+          ...current,
+          status: "superseded",
+        }));
+        return;
+      } catch (error) {
+        if ((error as { category?: string }).category !== "conflict") {
+          this.#logger?.warn?.(
+            { err: String(error), module: "deployments", releaseId },
+            "Failed to mark previous release superseded (recovery sweep will reconcile)",
+          );
+          return;
+        }
+        await new Promise<void>((r) => setTimeout(r, 20 * (attempt + 1)));
+      }
+    }
+  }
+
+  /**
+   * Published-vs-available check (§4.9.4): the hosting index must point at
+   * the new release and its entry point must resolve. Returns undefined
+   * when no hosting services are wired (unit contexts).
+   */
+  async #checkAvailability(
+    project: ProjectMetadata,
+    releaseId: string,
+  ): Promise<boolean | undefined> {
+    if (!this.#hosting) return undefined;
+    try {
+      const entry = await this.#hosting.index.resolve(project.slug);
+      if (!entry || entry.activeReleaseId !== releaseId) return false;
+      const resolved = await this.#hosting.resolver.resolve(
+        { projectId: entry.projectId, releaseId },
+        "",
+        "text/html",
+        hostingPolicyFromSettings(entry.hosting),
+        "GET",
+      );
+      return resolved !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Post-commit bookkeeping shared by deploy publication and rollback:
+   * supersede the outgoing release, then record the canonical URL and
+   * availability on the (already published) deployment record.
+   */
+  async recordPostCommit(
+    deploymentId: string,
+    project: ProjectMetadata,
+    previousActiveReleaseId: string | null,
+    releaseId: string,
+  ): Promise<DeploymentMetadata> {
+    if (previousActiveReleaseId && previousActiveReleaseId !== releaseId) {
+      await this.#supersedeRelease(previousActiveReleaseId);
+    }
+    const publishedUrl = publicUrlForSlug(this.#config, project.slug);
+    const siteAvailable = await this.#checkAvailability(project, releaseId);
+    try {
+      return await updateDeploymentRecord(
+        this.#storage.repositories.deployments,
+        deploymentId,
+        (current) => ({
+          ...current,
+          publishedUrl,
+          ...(siteAvailable !== undefined ? { siteAvailable } : {}),
+          progress: { stage: "published", done: 1, total: 1, unit: "complete" },
+        }),
+      );
+    } catch (error) {
+      this.#logger?.warn?.(
+        { err: String(error), module: "deployments", deploymentId },
+        "Failed to record publication URL (recovery sweep will reconcile)",
+      );
+      return this.#storage.repositories.deployments.get(deploymentId);
+    }
+  }
+
+  /**
+   * Core publish attempt used by both the queue auto-path and the
+   * explicit endpoint. Never throws for precondition/integrity outcomes;
+   * only genuinely unexpected errors (and unknown deployments) throw.
+   */
+  async attemptPublish(
+    deploymentId: string,
+    options: { force?: boolean } = {},
+  ): Promise<PublishAttempt> {
+    const force = options.force ?? false;
+    const { deployments, projects, releases } = this.#storage.repositories;
+    const deployment = await this.#getDeployment(deploymentId);
+
+    if (deployment.status !== "ready") {
+      return {
+        kind: "blocked",
+        reason: `Deployment is not ready to publish (status: ${deployment.status})`,
+      };
+    }
+    const releaseId = deployment.resultingReleaseId;
+    if (!releaseId) {
+      return { kind: "blocked", reason: "Deployment has no prepared release" };
+    }
+
+    let project: ProjectMetadata;
+    try {
+      project = await projects.get(deployment.projectId);
+    } catch {
+      return { kind: "blocked", reason: "Deployment project not found" };
+    }
+    if (!DEPLOYABLE_PROJECT_STATUSES.has(project.status)) {
+      return {
+        kind: "blocked",
+        reason: `Project is not deployable (status: ${project.status})`,
+      };
+    }
+
+    let releaseStatus: string;
+    try {
+      const release = await releases.get(releaseId);
+      if (release.projectId !== deployment.projectId) {
+        return {
+          kind: "blocked",
+          reason: "Prepared release does not belong to the deployment project",
+        };
+      }
+      releaseStatus = release.status;
+    } catch {
+      return { kind: "blocked", reason: "Prepared release not found" };
+    }
+    if (releaseStatus !== "ready") {
+      return {
+        kind: "blocked",
+        reason: `Release is not awaiting publication (status: ${releaseStatus})`,
+      };
+    }
+
+    // Re-verify the manifest immediately before publication: a tampered
+    // or incomplete release must never become active.
+    const releaseDir = this.#storage.projectDirectories.releaseDir(
+      deployment.projectId,
+      releaseId,
+    );
+    const verification = await verifyReleaseManifest(
+      this.#storage.filesystem,
+      releaseDir,
+      deployment.projectId,
+      releaseId,
+    );
+    if (!verification.ok) {
+      const failed = await this.#markDeploymentFailed(deploymentId, "integrity_failed");
+      return {
+        kind: "failed",
+        deployment: failed,
+        reason: "Release failed integrity verification",
+      };
+    }
+
+    const previousActiveReleaseId = project.activeReleaseId ?? null;
+    if (!force && previousActiveReleaseId !== (deployment.baseActiveReleaseId ?? null)) {
+      return {
+        kind: "blocked",
+        reason:
+          "Project activation changed since this deployment was prepared; " +
+          "publish explicitly with force to supersede the current release",
+      };
+    }
+    const expectedProjectRevision = force
+      ? project.revision
+      : (deployment.baseProjectRevision ?? project.revision);
+
+    await transitionDeployment(deployments, deploymentId, "publishing", {
+      progress: { stage: "publishing", done: null, total: null, unit: "transaction" },
+    });
+
+    try {
+      await this.#storage.releases.publishRelease({
+        projectId: deployment.projectId,
+        releaseId,
+        deploymentId,
+        operationId: newOperationId(),
+        expectedProjectRevision,
+      });
+    } catch (error) {
+      const category = (error as { category?: string }).category;
+      if (category === "conflict") {
+        // Revision race before commit: the previous release is still
+        // active. Revert to ready so an operator (or a later retry) can
+        // publish explicitly.
+        try {
+          await transitionDeployment(deployments, deploymentId, "ready", {
+            progress: null,
+          });
+        } catch (revertError) {
+          this.#logger?.warn?.(
+            { err: String(revertError), module: "deployments", deploymentId },
+            "Failed to revert deployment to ready after revision conflict",
+          );
+        }
+        return {
+          kind: "blocked",
+          reason: "Project changed concurrently; deployment remains ready for retry",
+        };
+      }
+      // Post-commit crash: the reference switch already landed. Leave
+      // the deployment `publishing`; startup recovery reconciles it to
+      // `published` without republishing (never report a committed
+      // publication as a pre-commit failure).
+      let committedNow = false;
+      try {
+        const freshProject = await projects.get(deployment.projectId);
+        committedNow = freshProject.activeReleaseId === releaseId;
+      } catch {
+        committedNow = false;
+      }
+      if (committedNow) {
+        return {
+          kind: "blocked",
+          reason: "Publication committed; recovery will reconcile deployment state",
+        };
+      }
+      const failureCode: DeployFailureCode =
+        category === "quota-exceeded" ? "quota_exceeded" : "internal";
+      const failed = await this.#markDeploymentFailed(deploymentId, failureCode);
+      return {
+        kind: "failed",
+        deployment: failed,
+        reason: `Publication failed (${failureCode})`,
+      };
+    }
+
+    const published = await this.recordPostCommit(
+      deploymentId,
+      project,
+      previousActiveReleaseId,
+      releaseId,
+    );
+    return { kind: "published", deployment: published };
+  }
+
+  /**
+   * Endpoint-facing publish: maps blocked/failed attempts to 409 errors.
+   * Integrity failures are persisted on the deployment record first.
+   */
+  async publishDeployment(
+    deploymentId: string,
+    options: { force?: boolean } = {},
+  ): Promise<DeploymentMetadata> {
+    const attempt = await this.attemptPublish(deploymentId, options);
+    if (attempt.kind === "blocked") throw conflictError(attempt.reason);
+    if (attempt.kind === "failed") throw conflictError(attempt.reason);
+    return attempt.deployment;
+  }
+
+  /**
+   * Rollback engine (DEP-10, Phase 4.11). Re-activates a previously
+   * published release by reference switch only — no file copies — via a
+   * `kind: "rollback"` deployment record journaled through the same
+   * `publishRelease` commit path as normal publication. The audit
+   * timeline is the deployment records themselves: the rollback record
+   * names the outgoing release (`rollbackOfReleaseId`) and the target.
+   *
+   * All target violations (missing, cross-project, never-published,
+   * integrity failure, already active) are 409 conflicts and change
+   * nothing. A revision race after record creation fails the rollback
+   * record with `precondition_failed` and leaves the active release
+   * untouched.
+   */
+  async rollback(
+    projectId: string,
+    selector: { releaseId?: string; previous?: boolean },
+  ): Promise<{
+    deployment: DeploymentMetadata;
+    publishedUrl: string;
+    activeReleaseId: string;
+  }> {
+    const { deployments, projects, releases } = this.#storage.repositories;
+    if (!/^proj_[A-Za-z0-9_-]+$/.test(projectId)) {
+      throw notFoundError("Project not found");
+    }
+    let project: ProjectMetadata;
+    try {
+      project = await projects.get(projectId);
+    } catch (error) {
+      if ((error as { category?: string }).category === "not-found") {
+        throw notFoundError("Project not found");
+      }
+      throw error;
+    }
+    if (!DEPLOYABLE_PROJECT_STATUSES.has(project.status)) {
+      throw conflictError(`Project is not deployable (status: ${project.status})`);
+    }
+    const activeReleaseId = project.activeReleaseId ?? null;
+    if (!activeReleaseId) {
+      throw conflictError("Project has no active release to roll back from");
+    }
+
+    // Resolve and validate the target release (DEP-10).
+    let targetId: string;
+    if (selector.previous) {
+      const candidates: Array<{
+        id: string;
+        publishedAt: string | null;
+        createdAt: string;
+      }> = [];
+      let page = 1;
+      for (;;) {
+        const result = await releases.list({
+          filter: (r) => r.projectId === projectId,
+          page,
+          pageSize: 100,
+        });
+        for (const release of result.items) {
+          if (
+            release.id !== activeReleaseId &&
+            (release.status === "published" || release.status === "superseded")
+          ) {
+            candidates.push(release);
+          }
+        }
+        if (page >= result.pagination.totalPages) break;
+        page += 1;
+      }
+      candidates.sort((a, b) =>
+        (b.publishedAt ?? b.createdAt).localeCompare(a.publishedAt ?? a.createdAt),
+      );
+      const previous = candidates[0];
+      if (!previous) {
+        throw conflictError("No previous release available for rollback");
+      }
+      targetId = previous.id;
+    } else if (typeof selector.releaseId === "string" && selector.releaseId.length > 0) {
+      targetId = selector.releaseId;
+    } else {
+      throw validationError([
+        { path: "releaseId", message: "Provide either releaseId or previous: true" },
+      ]);
+    }
+
+    let targetStatus: string;
+    try {
+      const target = await releases.get(targetId);
+      if (target.projectId !== projectId) {
+        throw conflictError("Rollback target does not belong to this project");
+      }
+      targetStatus = target.status;
+    } catch (error) {
+      if ((error as { category?: string }).category === "not-found") {
+        throw conflictError("Rollback target release not found");
+      }
+      throw error;
+    }
+    if (targetId === activeReleaseId) {
+      throw conflictError("Rollback target is already the active release");
+    }
+    if (targetStatus !== "published" && targetStatus !== "superseded") {
+      throw conflictError(
+        `Rollback target was never published (status: ${targetStatus})`,
+      );
+    }
+
+    const targetDir = this.#storage.projectDirectories.releaseDir(projectId, targetId);
+    const verification = await verifyReleaseManifest(
+      this.#storage.filesystem,
+      targetDir,
+      projectId,
+      targetId,
+    );
+    if (!verification.ok) {
+      throw conflictError("Rollback target failed integrity verification");
+    }
+
+    // Journaled reference switch through a rollback deployment record.
+    const rollbackRecord = await deployments.create({
+      schemaVersion: 1,
+      id: newDeploymentId(),
+      projectId,
+      initiatedBy: this.#config.deployActorId,
+      status: "publishing",
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      resultingReleaseId: targetId,
+      failureCode: null,
+      operationId: newOperationId(),
+      kind: "rollback",
+      rollbackOfReleaseId: activeReleaseId,
+      baseProjectRevision: project.revision,
+      baseActiveReleaseId: activeReleaseId,
+      progress: { stage: "publishing", done: null, total: null, unit: "transaction" },
+      revision: 1,
+    });
+
+    try {
+      await this.#storage.releases.publishRelease({
+        projectId,
+        releaseId: targetId,
+        deploymentId: rollbackRecord.id,
+        operationId: rollbackRecord.operationId,
+        expectedProjectRevision: project.revision,
+      });
+    } catch (error) {
+      const category = (error as { category?: string }).category;
+      if (category === "conflict") {
+        await this.#markDeploymentFailed(rollbackRecord.id, "precondition_failed");
+        throw conflictError("Project changed concurrently; rollback aborted");
+      }
+      await this.#markDeploymentFailed(rollbackRecord.id, "internal");
+      throw error;
+    }
+
+    const deployment = await this.recordPostCommit(
+      rollbackRecord.id,
+      project,
+      activeReleaseId,
+      targetId,
+    );
+    return {
+      deployment,
+      publishedUrl: publicUrlForSlug(this.#config, project.slug),
+      activeReleaseId: targetId,
+    };
+  }
+
+  /** Queue auto-publish: precondition mismatches simply stay `ready`. */
+  async publishAuto(deploymentId: string): Promise<PublishAutoOutcome> {
+    const attempt = await this.attemptPublish(deploymentId, { force: false });
+    return attempt.kind;
+  }
+}

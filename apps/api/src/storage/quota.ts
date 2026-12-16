@@ -85,6 +85,11 @@ export class QuotaManager {
     this.#projectDirectories = projectDirectories;
   }
 
+  /** Configured retained-release limit (read by cleanup retention math). */
+  get maxRetainedReleases(): number {
+    return this.#config.maxRetainedReleases;
+  }
+
   #reservationPath(operationId: string): string {
     return `${RESERVATIONS_DIR}/${operationId}.json`;
   }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -226,22 +227,39 @@ describe("deployment queue (4.6, manual)", () => {
     expect(claims1 + claims2).toBe(1);
   });
 
-  it("recovery re-queues uploaded jobs and interrupts mid-stage jobs", async () => {
+  it("recovery re-queues uploaded jobs, resumes verifiable mid-stage jobs, interrupts the rest", async () => {
     const uploaded = await makeQueued(validZip("uploaded"), 0);
     await storage.repositories.deployments.update(
       uploaded.id,
       uploaded.revision,
       (c) => ({ ...c, status: "uploaded" }),
     );
+    // Mid-stage with no recorded archive hash: cannot verify → interrupted.
     const stuck = await makeQueued(validZip("stuck"), 100);
     await storage.repositories.deployments.update(stuck.id, stuck.revision, (c) => ({
       ...c,
       status: "extracting",
     }));
+    // Mid-stage with a verifiable archive hash: resumable → queued → ready.
+    const resumableZip = validZip("resumable");
+    const resumable = await makeQueued(resumableZip, 200);
+    await storage.repositories.deployments.update(
+      resumable.id,
+      resumable.revision,
+      (c) => ({
+        ...c,
+        status: "extracting",
+        archiveBytes: resumableZip.length,
+        archiveSha256: createHash("sha256").update(resumableZip).digest("hex"),
+      }),
+    );
 
     const queue = manualQueue();
     await queue.recover();
     expect((await storage.repositories.deployments.get(uploaded.id)).status).toBe(
+      "queued",
+    );
+    expect((await storage.repositories.deployments.get(resumable.id)).status).toBe(
       "queued",
     );
     const interrupted = await storage.repositories.deployments.get(stuck.id);
@@ -250,6 +268,8 @@ describe("deployment queue (4.6, manual)", () => {
 
     await queue.start();
     await waitForStatus(storage, uploaded.id, ["ready"]);
+    const resumed = await waitForStatus(storage, resumable.id, ["ready"]);
+    expect(resumed.resultingReleaseId).toBeTruthy();
   });
 
   it("fails invalid archives and websites with precise failure codes", async () => {
@@ -317,14 +337,14 @@ describe("deployment queue (4.6, HTTP)", () => {
     await rm(appRoot, { recursive: true, force: true });
   });
 
-  it("upload → ready end to end, manifest verifies, nothing published yet", async () => {
+  it("upload → published end to end (Phase 4.8 auto-publish), manifest verifies", async () => {
     const id = await httpUpload(validZip("http-e2e"));
-    const ready = await waitForStatus(app.storage, id, ["ready"]);
+    const ready = await waitForStatus(app.storage, id, ["published"]);
     expect(ready.resultingReleaseId).toBeTruthy();
     const release = await app.storage.repositories.releases.get(
       ready.resultingReleaseId as string,
     );
-    expect(release.status).toBe("ready");
+    expect(release.status).toBe("published");
     expect(release.deploymentId).toBe(id);
     expect(release.sequence).toBe(1);
     const releaseDir = app.storage.projectDirectories.releaseDir(
@@ -339,7 +359,7 @@ describe("deployment queue (4.6, HTTP)", () => {
     );
     expect(verification.ok).toBe(true);
     const projectAfter = await app.storage.repositories.projects.get(httpProjectId);
-    expect(projectAfter.activeReleaseId).toBeNull();
+    expect(projectAfter.activeReleaseId).toBe(release.id);
   });
 
   it("rejects uploads when the queue is full", async () => {
@@ -408,7 +428,8 @@ describe("deployment queue (4.6, HTTP)", () => {
       },
     });
     httpProjectId = (await app.storage.repositories.projects.get(httpProjectId)).id;
-    const ready = await waitForStatus(app.storage, id, ["ready"]);
+    // After rebuild the queued job completes and auto-publishes (4.8).
+    const ready = await waitForStatus(app.storage, id, ["published"]);
     expect(ready.resultingReleaseId).toBeTruthy();
   });
 });

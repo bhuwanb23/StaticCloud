@@ -107,6 +107,8 @@ export const releaseStatusSchema = z.enum([
   "staging",
   "ready",
   "published",
+  /** Phase 4.8: previously active release replaced by a newer publication. */
+  "superseded",
   "archived",
   "failed",
   "deleted",
@@ -129,6 +131,8 @@ export const releaseMetadataSchema = z.object({
   description: z.string().max(1000).optional(),
   /** Human-readable per-project sequence; identity remains the release ID. */
   sequence: z.number().int().min(1).optional(),
+  /** Phase 4.12: pinned releases are never auto-cleaned. */
+  pinned: z.boolean().optional(),
   revision: z.number().int().min(1),
 });
 export type ReleaseMetadata = z.infer<typeof releaseMetadataSchema>;
@@ -172,6 +176,19 @@ export const deploymentValidationReportSchema = z.object({
 });
 export type DeploymentValidationReport = z.infer<typeof deploymentValidationReportSchema>;
 
+/** Phase 4.10 determinate/indeterminate progress snapshot. */
+export const deploymentProgressSchema = z.object({
+  stage: z.string().min(1).max(50),
+  done: z.number().int().nonnegative().nullable(),
+  total: z.number().int().nonnegative().nullable(),
+  unit: z.string().min(1).max(50),
+});
+export type DeploymentProgress = z.infer<typeof deploymentProgressSchema>;
+
+/** Phase 4.11: normal deployments vs rollback operations. */
+export const deploymentKindSchema = z.enum(["deploy", "rollback"]);
+export type DeploymentKind = z.infer<typeof deploymentKindSchema>;
+
 export const deploymentMetadataSchema = z.object({
   schemaVersion: metadataSchemaVersionSchema,
   id: deploymentIdSchema,
@@ -192,6 +209,12 @@ export const deploymentMetadataSchema = z.object({
   baseProjectRevision: z.number().int().min(1).nullable().optional(),
   baseActiveReleaseId: releaseIdSchema.nullable().optional(),
   validation: deploymentValidationReportSchema.optional(),
+  /** Phase 4.8–4.11 additive publication fields. */
+  kind: deploymentKindSchema.optional(),
+  rollbackOfReleaseId: releaseIdSchema.nullable().optional(),
+  progress: deploymentProgressSchema.nullable().optional(),
+  publishedUrl: z.string().min(1).max(2000).nullable().optional(),
+  siteAvailable: z.boolean().optional(),
   revision: z.number().int().min(1),
 });
 export type DeploymentMetadata = z.infer<typeof deploymentMetadataSchema>;

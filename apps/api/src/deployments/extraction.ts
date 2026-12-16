@@ -56,7 +56,10 @@ export async function extractArchive(
   plan: ExtractionPlan,
   workDir: string,
   limits: ArchiveValidationLimits,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal;
+    onProgress?: (bytesDone: number, totalDeclared: number) => void;
+  } = {},
 ): Promise<ExtractionResult> {
   const signal = options.signal;
   throwIfAborted(signal);
@@ -160,6 +163,7 @@ export async function extractArchive(
         size: fileBytes,
         sha256: hash.digest("hex"),
       });
+      options.onProgress?.(totalBytes, plan.totalDeclaredBytes);
     }
   } finally {
     zip.close();
