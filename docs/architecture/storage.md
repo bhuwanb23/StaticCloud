@@ -27,6 +27,8 @@ DATA_ROOT/
 │       └── releases/<releaseId>/  # immutable published artifacts (Phase 3/4 write here)
 ├── staging/                       # deployment staging (Phase 2.9 manager)
 ├── transactions/pending/          # operation journals (Phase 2.10)
+├── transactions/completed/        # finished journals
+├── system/quota-reservations/     # persisted quota reservations (2.8)
 └── quarantine/                    # admin-reviewed orphans/deletions, never auto-deleted
 ```
 
@@ -84,3 +86,74 @@ resolution belongs to the hosting/project layers (Phases 3/5).
 - Path checks are strongest against accidental/malicious identifiers; a local
   process with write access to the root is inside the trust boundary (TOCTOU
   limitation documented in the filesystem service).
+
+## Phase 2.6–2.11 additions
+
+### Atomic writes & transactions (2.6)
+
+- `writeTextAtomic`: unique same-dir temp → write → fsync file → rename →
+  best-effort dir fsync → temp cleanup on failure. Optional test-only
+  `failAt: during-write|before-rename` fault hooks simulate crashes.
+- Integrity manifests (`.staticcloud-manifest.json` inside each release):
+  sorted relative paths, sizes, per-file SHA-256, `manifestHash` over the
+  canonical line set. Written into the staging tree **before** the rename
+  that publishes the release, so a release dir is always verifiable.
+- `finalizeRelease`: validate staging tree (symlinks rejected, empty tree
+  rejected, existing destination refused), build manifest, copy to a
+  same-filesystem temp sibling, rename into
+  `projects/<id>/releases/<relId>`, then exclusive-create the release record.
+- `publishRelease`: journaled; the **commit point** is the project
+  `activeReleaseId` update. Deployment/release status reconcile after it.
+- Transaction journal: `transactions/pending/<opId>.json` → moved to
+  `transactions/completed/` when done; left pending on crash for recovery.
+
+### Locking (2.7)
+
+One shared `LockManager` is injected into repositories, quota, staging, and
+transactions. Multi-key acquisition is deduped and lexicographically sorted
+(deadlock-free ordering), always released on throw. Key taxonomy: `slug:`,
+`project:`, `release:`, `metadata:<kind>:<id>`, `quota`, `cleanup`,
+`transaction:<opId>`. Locks are **non-reentrant** — layers use distinct keys
+(e.g. transaction `project:<id>` vs repository `metadata:project:<id>`).
+Process-local only: multi-instance writes remain unsafe (single-writer
+requirement, unchanged).
+
+Slug uniqueness: `ProjectRecordService` takes the slug lock, rebuilds the
+slug index from persisted project records (reconstructable, never an
+authoritative cache), and creates directory + project + ownership records
+inside a `project-create` journal transaction. Duplicate slugs → 409.
+
+### Quota (2.8)
+
+Env-driven (`PROJECT_QUOTA_BYTES` 1 GiB, `RELEASE_QUOTA_BYTES` 250 MiB,
+`MAX_RETAINED_RELEASES` 5, `STORAGE_WARNING_PERCENT` 70,
+`STORAGE_RESTRICTION_PERCENT` 85, optional `PLATFORM_QUOTA_BYTES` — unset
+means the platform check is skipped because the real Azure quota is a
+Phase 0 unknown). Usage is computed from disk (authoritative);
+reservations persist at `system/quota-reservations/<opId>.json` and are
+granted under the quota lock against usage + active reservations, so
+concurrent callers cannot overcommit. `commitReservation(actualBytes)` /
+`releaseReservation` settle them; `reconcileProjectUsage` compares
+metadata-recorded bytes with disk (manifest overhead accounted for).
+
+### Staging (2.9)
+
+`staging/<opId>/` with `operation.json` (status
+allocated→writing→validating→finalizing→completed/failed/abandoned/
+quarantined, lease expiry), guarded transitions, heartbeat, listing.
+Cleanup removes only: terminal entries past retention, or non-terminal
+entries with expired lease **and** no pending transaction referencing them.
+Corrupt/unknown dirs are reported quarantined, never deleted. Cleanup can
+never touch `projects/`.
+
+### Recovery (2.10)
+
+`RecoveryCoordinator.run()` at startup (after layout init; skipped if layout
+failed; critical ⇒ readiness 503, liveness stays 200): schema-version check
+→ journal reconciliation → orphan scan → active-release manifest
+verification → quota-reservation reconciliation → staging abandonment
+marking. Blueprint states: **A** files without record ⇒ quarantine + fail
+deployment; **B** record but project unchanged ⇒ retain unpublished, fail
+deployment; **C** project committed, deployment stale ⇒ mark published;
+**D** active release missing record/dir or manifest mismatch ⇒ **critical**,
+no silent fallback. Ambiguous data is quarantined, never destroyed.

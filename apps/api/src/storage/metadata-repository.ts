@@ -14,7 +14,7 @@ import {
 } from "@staticcloud/shared";
 import { validationError } from "../errors.js";
 import { StorageFilesystem } from "./filesystem.js";
-import { KeyedLock } from "./locks.js";
+import { LockManager, lockKeys } from "./locks.js";
 import {
   integrityError,
   invalidPathError,
@@ -54,12 +54,20 @@ export type ListResult<T> = { items: T[]; pagination: PaginationMeta };
  * Single-writer only (see docs/architecture/storage.md).
  */
 export class JsonMetadataRepository<T extends RevisionedRecord> {
-  private readonly lock = new KeyedLock();
+  private readonly locks: LockManager;
 
   constructor(
     private readonly fs: StorageFilesystem,
     private readonly config: RepositoryConfig<T>,
-  ) {}
+    locks?: LockManager,
+  ) {
+    this.locks = locks ?? new LockManager();
+  }
+
+  /** Per-record lock via the shared manager (distinct key namespace). */
+  private runLocked<R>(id: string, task: () => Promise<R>): Promise<R> {
+    return this.locks.runExclusive(lockKeys.metadata(this.config.kind, id), task);
+  }
 
   private pathFor(id: string): string {
     if (!this.config.validateId(id) || id.includes("/") || id.includes("\\")) {
@@ -114,7 +122,7 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
   async create(record: T): Promise<T> {
     const validated = this.validate(record);
     const id = this.config.idOf(validated);
-    return this.lock.runExclusive(id, async () => {
+    return this.runLocked(id, async () => {
       const file = this.pathFor(id);
       if (await this.fs.exists(file)) {
         throw storageConflict(`${this.config.kind} record already exists`);
@@ -129,7 +137,7 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
     expectedRevision: number,
     mutate: (current: T) => T,
   ): Promise<T> {
-    return this.lock.runExclusive(id, async () => {
+    return this.runLocked(id, async () => {
       const current = await this.get(id);
       if (current.revision !== expectedRevision) {
         throw storageConflict(
@@ -154,7 +162,7 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
   }
 
   async remove(id: string): Promise<void> {
-    await this.lock.runExclusive(id, async () => {
+    await this.runLocked(id, async () => {
       const file = this.pathFor(id);
       if (!(await this.fs.exists(file))) {
         throw storageNotFound(`${this.config.kind} record not found`);
@@ -232,40 +240,59 @@ const isProjectId = (id: string) => /^proj_[A-Za-z0-9_-]+$/.test(id);
 const isReleaseId = (id: string) => /^rel_[A-Za-z0-9_-]+$/.test(id);
 const isDeploymentId = (id: string) => /^dep_[A-Za-z0-9_-]+$/.test(id);
 
-export function createMetadataRepositories(fs: StorageFilesystem): MetadataRepositories {
+export function createMetadataRepositories(
+  fs: StorageFilesystem,
+  locks?: LockManager,
+): MetadataRepositories {
   return {
-    projects: new JsonMetadataRepository<ProjectMetadata>(fs, {
-      kind: "project",
-      directory: ["metadata", "projects"],
-      schema: projectMetadataSchema,
-      idOf: (r) => r.id,
-      validateId: isProjectId,
-      createdAtOf: (r) => r.createdAt,
-    }),
-    releases: new JsonMetadataRepository<ReleaseMetadata>(fs, {
-      kind: "release",
-      directory: ["metadata", "releases"],
-      schema: releaseMetadataSchema,
-      idOf: (r) => r.id,
-      validateId: isReleaseId,
-      createdAtOf: (r) => r.createdAt,
-    }),
-    deployments: new JsonMetadataRepository<DeploymentMetadata>(fs, {
-      kind: "deployment",
-      directory: ["metadata", "deployments"],
-      schema: deploymentMetadataSchema,
-      idOf: (r) => r.id,
-      validateId: isDeploymentId,
-      createdAtOf: (r) => r.startedAt,
-    }),
-    ownership: new JsonMetadataRepository<OwnershipMetadata>(fs, {
-      kind: "ownership",
-      directory: ["metadata", "ownership"],
-      schema: ownershipMetadataSchema,
-      idOf: (r) => r.projectId,
-      validateId: isProjectId,
-      createdAtOf: (r) => r.updatedAt,
-    }),
+    projects: new JsonMetadataRepository<ProjectMetadata>(
+      fs,
+      {
+        kind: "project",
+        directory: ["metadata", "projects"],
+        schema: projectMetadataSchema,
+        idOf: (r) => r.id,
+        validateId: isProjectId,
+        createdAtOf: (r) => r.createdAt,
+      },
+      locks,
+    ),
+    releases: new JsonMetadataRepository<ReleaseMetadata>(
+      fs,
+      {
+        kind: "release",
+        directory: ["metadata", "releases"],
+        schema: releaseMetadataSchema,
+        idOf: (r) => r.id,
+        validateId: isReleaseId,
+        createdAtOf: (r) => r.createdAt,
+      },
+      locks,
+    ),
+    deployments: new JsonMetadataRepository<DeploymentMetadata>(
+      fs,
+      {
+        kind: "deployment",
+        directory: ["metadata", "deployments"],
+        schema: deploymentMetadataSchema,
+        idOf: (r) => r.id,
+        validateId: isDeploymentId,
+        createdAtOf: (r) => r.startedAt,
+      },
+      locks,
+    ),
+    ownership: new JsonMetadataRepository<OwnershipMetadata>(
+      fs,
+      {
+        kind: "ownership",
+        directory: ["metadata", "ownership"],
+        schema: ownershipMetadataSchema,
+        idOf: (r) => r.projectId,
+        validateId: isProjectId,
+        createdAtOf: (r) => r.updatedAt,
+      },
+      locks,
+    ),
   };
 }
 

@@ -7,6 +7,7 @@ export type StorageErrorCategory =
   | "conflict"
   | "invalid-path"
   | "integrity"
+  | "quota-exceeded"
   | "io";
 
 const CATEGORY_STATUS: Record<
@@ -34,6 +35,11 @@ const CATEGORY_STATUS: Record<
     code: "INTERNAL_ERROR",
     status: 500,
     message: "Stored data failed integrity validation",
+  },
+  "quota-exceeded": {
+    code: "STORAGE_UNAVAILABLE",
+    status: 503,
+    message: "Storage quota exceeded",
   },
   io: { code: "STORAGE_UNAVAILABLE", status: 503, message: "Storage operation failed" },
 };
@@ -81,3 +87,5 @@ export const integrityError = (message = "Stored data failed integrity validatio
 export const storageConflict = (message: string) => new StorageError("conflict", message);
 export const storageNotFound = (message = "Resource not found") =>
   new StorageError("not-found", message);
+export const quotaExceededError = (message: string) =>
+  new StorageError("quota-exceeded", message);

@@ -33,6 +33,33 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ NODE_ENV: "production" })).toThrow(/PUBLIC_BASE_URL/);
   });
 
+  it("loads quota defaults and rejects invalid quota ordering", () => {
+    expect(loadConfig({ NODE_ENV: "test" })).toMatchObject({
+      projectQuotaBytes: 1024 ** 3,
+      releaseQuotaBytes: 250 * 1024 ** 2,
+      maxRetainedReleases: 5,
+      storageWarningPercent: 70,
+      storageRestrictionPercent: 85,
+    });
+    expect(
+      loadConfig({ NODE_ENV: "test", PROJECT_QUOTA_BYTES: "2048" }).projectQuotaBytes,
+    ).toBe(2048);
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "test",
+        STORAGE_WARNING_PERCENT: "90",
+        STORAGE_RESTRICTION_PERCENT: "80",
+      }),
+    ).toThrow(/STORAGE_RESTRICTION_PERCENT/);
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "test",
+        PROJECT_QUOTA_BYTES: "5000",
+        PLATFORM_QUOTA_BYTES: "1000",
+      }),
+    ).toThrow(/PLATFORM_QUOTA_BYTES/);
+  });
+
   it("rejects DATA_ROOT inside WEB_DIST_DIR", () => {
     expect(() =>
       loadConfig({

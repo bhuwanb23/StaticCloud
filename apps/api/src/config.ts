@@ -34,6 +34,20 @@ const configSchema = z.object({
   PUBLIC_BASE_URL: z.url().optional(),
   CORS_ORIGINS: z.string().optional(),
   AUTH_MODE: authModeSchema.default("none"),
+  PROJECT_QUOTA_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(1024 ** 3),
+  RELEASE_QUOTA_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(250 * 1024 ** 2),
+  MAX_RETAINED_RELEASES: z.coerce.number().int().min(1).default(5),
+  STORAGE_WARNING_PERCENT: z.coerce.number().int().min(1).max(99).default(70),
+  STORAGE_RESTRICTION_PERCENT: z.coerce.number().int().min(1).max(100).default(85),
+  PLATFORM_QUOTA_BYTES: z.coerce.number().int().positive().optional(),
 });
 
 export type AppConfig = {
@@ -47,6 +61,13 @@ export type AppConfig = {
   publicBaseUrl?: string;
   corsOrigins: string[];
   authMode: AuthMode;
+  projectQuotaBytes: number;
+  releaseQuotaBytes: number;
+  maxRetainedReleases: number;
+  storageWarningPercent: number;
+  storageRestrictionPercent: number;
+  /** Unset = platform quota unknown (Phase 0 gate); platform check skipped. */
+  platformQuotaBytes?: number;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -107,6 +128,20 @@ export function loadConfig(
     }
   }
 
+  if (raw.STORAGE_RESTRICTION_PERCENT <= raw.STORAGE_WARNING_PERCENT) {
+    throw new Error(
+      "Invalid StaticCloud configuration: STORAGE_RESTRICTION_PERCENT must exceed STORAGE_WARNING_PERCENT",
+    );
+  }
+  if (
+    raw.PLATFORM_QUOTA_BYTES !== undefined &&
+    raw.PLATFORM_QUOTA_BYTES < raw.PROJECT_QUOTA_BYTES
+  ) {
+    throw new Error(
+      "Invalid StaticCloud configuration: PLATFORM_QUOTA_BYTES must be at least PROJECT_QUOTA_BYTES",
+    );
+  }
+
   return {
     environment: raw.NODE_ENV,
     port: raw.PORT,
@@ -118,6 +153,14 @@ export function loadConfig(
     ...(raw.PUBLIC_BASE_URL ? { publicBaseUrl: raw.PUBLIC_BASE_URL } : {}),
     corsOrigins,
     authMode: raw.AUTH_MODE,
+    projectQuotaBytes: raw.PROJECT_QUOTA_BYTES,
+    releaseQuotaBytes: raw.RELEASE_QUOTA_BYTES,
+    maxRetainedReleases: raw.MAX_RETAINED_RELEASES,
+    storageWarningPercent: raw.STORAGE_WARNING_PERCENT,
+    storageRestrictionPercent: raw.STORAGE_RESTRICTION_PERCENT,
+    ...(raw.PLATFORM_QUOTA_BYTES !== undefined
+      ? { platformQuotaBytes: raw.PLATFORM_QUOTA_BYTES }
+      : {}),
   };
 }
 

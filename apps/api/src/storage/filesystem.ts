@@ -35,6 +35,8 @@ const LAYOUT_DIRS: string[][] = [
   ["projects"],
   ["staging"],
   ["transactions", "pending"],
+  ["transactions", "completed"],
+  ["system", "quota-reservations"],
   ["quarantine"],
 ];
 
@@ -114,7 +116,9 @@ export class StorageFilesystem {
   }
 
   assertWithinRoot(candidate: string): string {
-    const resolved = path.resolve(candidate);
+    const resolved = path.isAbsolute(candidate)
+      ? path.resolve(candidate)
+      : path.resolve(this.rootDir, candidate);
     if (!isWithin(this.rootDir, resolved)) {
       throw invalidPathError("Path escapes the storage root");
     }
@@ -223,8 +227,16 @@ export class StorageFilesystem {
     }
   }
 
-  /** Write via a same-directory temp file, fsync, then rename over the target. */
-  async writeTextAtomic(candidate: string, content: string): Promise<void> {
+  /**
+   * Write via a same-directory temp file, fsync, then rename over the target.
+   * `faultInjection` exists only for crash-simulation tests (2.11); production
+   * callers never pass it.
+   */
+  async writeTextAtomic(
+    candidate: string,
+    content: string,
+    faultInjection: { failAt?: "during-write" | "before-rename" } = {},
+  ): Promise<void> {
     const safe = this.assertWithinRoot(candidate);
     const dir = path.dirname(safe);
     const tempName = `.tmp-${process.pid}-${randomBytes(8).toString("hex")}`;
@@ -232,10 +244,17 @@ export class StorageFilesystem {
     let handle;
     try {
       handle = await open(tempPath, "wx");
+      if (faultInjection.failAt === "during-write") {
+        await handle.writeFile(content.slice(0, Math.floor(content.length / 2)), "utf8");
+        throw new Error("Simulated crash during atomic write");
+      }
       await handle.writeFile(content, "utf8");
       await handle.sync();
       await handle.close();
       handle = undefined;
+      if (faultInjection.failAt === "before-rename") {
+        throw new Error("Simulated crash before atomic rename");
+      }
       await rename(tempPath, safe);
       await syncDirectory(dir);
     } catch (error) {
@@ -318,6 +337,45 @@ export class StorageFilesystem {
     } catch (error) {
       throw mapFsError(error, "symlink creation");
     }
+  }
+
+  /**
+   * Recursively list regular files below a directory. Symlinks are not
+   * followed; when `rejectSymlinks` is set, any symlink encountered throws an
+   * integrity error (used before a staging tree is finalized).
+   */
+  async listFilesRecursive(
+    candidate: string,
+    options: { rejectSymlinks?: boolean } = {},
+  ): Promise<Array<{ relativePath: string; absolutePath: string; size: number }>> {
+    const safe = this.assertWithinRoot(candidate);
+    const found: Array<{ relativePath: string; absolutePath: string; size: number }> = [];
+    const walk = async (dir: string): Promise<void> => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) {
+          if (options.rejectSymlinks) {
+            throw new StorageError(
+              "integrity",
+              `Symlink encountered while listing ${safe}: ${entry.name}`,
+            );
+          }
+          continue;
+        }
+        if (entry.isDirectory()) {
+          await walk(full);
+        } else if (entry.isFile()) {
+          const stats = await stat(full);
+          found.push({
+            relativePath: path.relative(safe, full).split(path.sep).join("/"),
+            absolutePath: full,
+            size: stats.size,
+          });
+        }
+      }
+    };
+    await walk(safe);
+    return found.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
   }
 
   async sha256File(candidate: string): Promise<string> {

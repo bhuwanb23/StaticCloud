@@ -136,6 +136,50 @@ describe("StaticCloud API", () => {
     await rm(blocker, { recursive: true, force: true });
   });
 
+  it("startup recovery critical state keeps liveness up but readiness down", async () => {
+    const dataRoot = await mkdtemp(path.join(tmpdir(), "staticcloud-app-recovery-"));
+    const env = { NODE_ENV: "test", DATA_ROOT: dataRoot };
+
+    const first = await buildApp({ env, skipRecovery: false });
+    const { project } = await first.storage.projects.createProject({
+      name: "App Recovery",
+      slug: "app-recovery",
+      ownerId: "user_owner",
+    });
+    const staging = await first.storage.staging.allocate({
+      projectId: project.id,
+      workerId: "w1",
+      operationId: "op_apprec1",
+    });
+    const workDir = first.storage.staging.workDirFor(staging.operationId);
+    const { mkdir, writeFile: wf } = await import("node:fs/promises");
+    await mkdir(workDir, { recursive: true });
+    await wf(path.join(workDir, "index.html"), "live", "utf8");
+    const { releaseDir } = await first.storage.releases.finalizeRelease({
+      projectId: project.id,
+      stagingOperationId: staging.operationId,
+      createdBy: "user_owner",
+      releaseId: "rel_apprec1",
+    });
+    await first.storage.releases.publishRelease({
+      projectId: project.id,
+      releaseId: "rel_apprec1",
+      operationId: "op_apprecpub1",
+    });
+    await wf(path.join(releaseDir, "index.html"), "tampered", "utf8");
+    await first.close();
+
+    const second = await buildApp({ env });
+    const ready = await second.inject({ method: "GET", url: "/api/v1/health/ready" });
+    const live = await second.inject({ method: "GET", url: "/api/v1/health/live" });
+    expect(live.statusCode).toBe(200);
+    expect(ready.statusCode).toBe(503);
+    expect(second.storageCritical.join(" ")).toMatch(/rel_apprec1/);
+    expect(second.recoveryReport?.critical.length).toBeGreaterThan(0);
+    await second.close();
+    await rm(dataRoot, { recursive: true, force: true });
+  });
+
   it("returns to ready only from lifecycle state, not config", async () => {
     const app = await buildApp({ env: { NODE_ENV: "test" }, initiallyReady: false });
     app.lifecycle.ready = true;

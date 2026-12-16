@@ -12,6 +12,7 @@ import { registerErrorHandling, serviceUnavailableError } from "./errors.js";
 import { loggerOptions } from "./logger.js";
 import { StorageFilesystem } from "./storage/filesystem.js";
 import { createStorageServices, type StorageServices } from "./storage/index.js";
+import type { RecoveryReport } from "./storage/recovery.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -23,6 +24,8 @@ declare module "fastify" {
     lifecycle: LifecycleState;
     appConfig: AppConfig;
     storage: StorageServices;
+    recoveryReport?: RecoveryReport;
+    storageCritical: string[];
   }
 }
 
@@ -30,6 +33,8 @@ export type BuildAppOptions = {
   env?: Record<string, string | undefined>;
   logger?: boolean;
   initiallyReady?: boolean;
+  /** Skip startup recovery (tests that miss-manufacture states run it manually). */
+  skipRecovery?: boolean;
 };
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -46,10 +51,25 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.decorate("lifecycle", lifecycle);
   app.decorate("appConfig", config);
 
-  const storage = createStorageServices(new StorageFilesystem(config.dataRoot));
+  const storage = createStorageServices(new StorageFilesystem(config.dataRoot), {
+    quotaConfig: {
+      projectQuotaBytes: config.projectQuotaBytes,
+      releaseQuotaBytes: config.releaseQuotaBytes,
+      maxRetainedReleases: config.maxRetainedReleases,
+      storageWarningPercent: config.storageWarningPercent,
+      storageRestrictionPercent: config.storageRestrictionPercent,
+      ...(config.platformQuotaBytes !== undefined
+        ? { platformQuotaBytes: config.platformQuotaBytes }
+        : {}),
+    },
+  });
   app.decorate("storage", storage);
+  const storageCritical: string[] = [];
+  app.decorate("storageCritical", storageCritical);
+  let layoutOk = false;
   try {
     await storage.filesystem.ensureLayout();
+    layoutOk = true;
   } catch (error) {
     // Storage is required for readiness; liveness stays up so the failure is diagnosable.
     lifecycle.ready = false;
@@ -57,6 +77,32 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       { err: error, module: "storage", operation: "init" },
       "Storage initialization failed",
     );
+  }
+  if (layoutOk && !options.skipRecovery) {
+    try {
+      const report = await storage.recovery.run();
+      app.decorate("recoveryReport", report);
+      if (report.critical.length > 0) {
+        storageCritical.push(...report.critical);
+        lifecycle.ready = false;
+        app.log.error(
+          { critical: report.critical, module: "storage", operation: "recovery" },
+          "Storage recovery reported critical integrity problems",
+        );
+      }
+      if (report.warnings.length > 0) {
+        app.log.warn(
+          { warnings: report.warnings, module: "storage", operation: "recovery" },
+          "Storage recovery completed with warnings",
+        );
+      }
+    } catch (error) {
+      lifecycle.ready = false;
+      app.log.error(
+        { err: error, module: "storage", operation: "recovery" },
+        "Storage recovery failed",
+      );
+    }
   }
 
   app.addHook("onClose", async () => {
