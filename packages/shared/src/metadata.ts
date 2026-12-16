@@ -19,6 +19,24 @@ export const projectSlugSchema = z
   .max(63);
 export type ProjectSlug = z.infer<typeof projectSlugSchema>;
 
+/**
+ * Slugs that must never resolve to a hosted site (platform-route safety,
+ * Phase 3.2). The slug schema still parses these; creation and hosting
+ * resolution reject them explicitly.
+ */
+export const RESERVED_PROJECT_SLUGS = [
+  "admin",
+  "api",
+  "system",
+  "internal",
+  "sites",
+  "health",
+] as const;
+
+export function isReservedProjectSlug(slug: string): boolean {
+  return (RESERVED_PROJECT_SLUGS as readonly string[]).includes(slug);
+}
+
 export const projectIdSchema = z.string().regex(/^proj_[A-Za-z0-9_-]+$/);
 export type ProjectId = z.infer<typeof projectIdSchema>;
 

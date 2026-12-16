@@ -13,6 +13,11 @@ import { loggerOptions } from "./logger.js";
 import { StorageFilesystem } from "./storage/filesystem.js";
 import { createStorageServices, type StorageServices } from "./storage/index.js";
 import type { RecoveryReport } from "./storage/recovery.js";
+import {
+  createHostingServices,
+  registerHostingRoutes,
+  type HostingServices,
+} from "./hosting/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -24,6 +29,7 @@ declare module "fastify" {
     lifecycle: LifecycleState;
     appConfig: AppConfig;
     storage: StorageServices;
+    hosting: HostingServices;
     recoveryReport?: RecoveryReport;
     storageCritical: string[];
   }
@@ -109,6 +115,20 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     lifecycle.ready = false;
     lifecycle.shuttingDown = true;
   });
+
+  const hosting = createHostingServices(storage);
+  app.decorate("hosting", hosting);
+  if (layoutOk) {
+    try {
+      await hosting.index.rebuild();
+    } catch (error) {
+      app.log.warn(
+        { err: error, module: "hosting", operation: "index-rebuild" },
+        "Hosting project index rebuild failed; resolution will scan on demand",
+      );
+    }
+  }
+  registerHostingRoutes(app, hosting);
 
   await registerPlugins(app, config);
   registerRoutes(app, config, lifecycle);

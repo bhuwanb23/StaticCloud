@@ -3,6 +3,7 @@ import {
   apiErrorSchema,
   errorEnvelope,
   healthEnvelopeSchema,
+  isReservedProjectSlug,
   paginationQuerySchema,
   projectSlugSchema,
   successEnvelope,
@@ -45,5 +46,8 @@ describe("shared API contracts", () => {
   it("enforces slug rules reserved for projects", () => {
     expect(projectSlugSchema.safeParse("my-site-1").success).toBe(true);
     expect(projectSlugSchema.safeParse("../Bad Slug").success).toBe(false);
+    expect(isReservedProjectSlug("admin")).toBe(true);
+    expect(isReservedProjectSlug("health")).toBe(true);
+    expect(isReservedProjectSlug("my-site")).toBe(false);
   });
 });

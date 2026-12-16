@@ -1,4 +1,8 @@
-import type { OwnershipMetadata, ProjectMetadata } from "@staticcloud/shared";
+import {
+  isReservedProjectSlug,
+  type OwnershipMetadata,
+  type ProjectMetadata,
+} from "@staticcloud/shared";
 import { StorageError, storageConflict } from "./errors.js";
 import { newOperationId, newProjectId } from "./ids.js";
 import { LockManager, lockKeys } from "./locks.js";
@@ -85,6 +89,9 @@ export class ProjectRecordService {
   }> {
     const slug = input.slug;
     return this.#locks.withLocks([lockKeys.slug(slug)], async () => {
+      if (isReservedProjectSlug(slug)) {
+        throw storageConflict(`Project slug is reserved: ${slug}`);
+      }
       const index = await this.buildSlugIndex();
       if (index.has(slug)) {
         throw storageConflict(`Project slug already in use: ${slug}`);

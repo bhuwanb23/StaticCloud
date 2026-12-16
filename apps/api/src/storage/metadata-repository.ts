@@ -43,6 +43,17 @@ export type ListQuery<T> = {
 
 export type ListResult<T> = { items: T[]; pagination: PaginationMeta };
 
+/** Change notification emitted after a successful create/update/remove. */
+export type RepositoryChangeEvent = {
+  kind: string;
+  id: string;
+  action: "create" | "update" | "remove";
+};
+
+export type RepositoryChangeListener = (
+  event: RepositoryChangeEvent,
+) => void | Promise<void>;
+
 /**
  * File-per-record JSON repository.
  *
@@ -55,6 +66,29 @@ export type ListResult<T> = { items: T[]; pagination: PaginationMeta };
  */
 export class JsonMetadataRepository<T extends RevisionedRecord> {
   private readonly locks: LockManager;
+  private readonly listeners = new Set<RepositoryChangeListener>();
+
+  /** Subscribe to successful mutations. Returns an unsubscribe function. */
+  onChange(listener: RepositoryChangeListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private async notify(
+    action: RepositoryChangeEvent["action"],
+    id: string,
+  ): Promise<void> {
+    for (const listener of this.listeners) {
+      try {
+        await listener({ kind: this.config.kind, id, action });
+      } catch {
+        // Listener failures (e.g. cache refresh) must not fail a committed
+        // write; caches also recover via rebuild/scan fallbacks.
+      }
+    }
+  }
 
   constructor(
     private readonly fs: StorageFilesystem,
@@ -122,7 +156,7 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
   async create(record: T): Promise<T> {
     const validated = this.validate(record);
     const id = this.config.idOf(validated);
-    return this.runLocked(id, async () => {
+    const created = await this.runLocked(id, async () => {
       const file = this.pathFor(id);
       if (await this.fs.exists(file)) {
         throw storageConflict(`${this.config.kind} record already exists`);
@@ -130,6 +164,8 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
       await this.fs.writeTextExclusive(file, `${JSON.stringify(validated, null, 2)}\n`);
       return validated;
     });
+    await this.notify("create", id);
+    return created;
   }
 
   async update(
@@ -137,7 +173,7 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
     expectedRevision: number,
     mutate: (current: T) => T,
   ): Promise<T> {
-    return this.runLocked(id, async () => {
+    const updated = await this.runLocked(id, async () => {
       const current = await this.get(id);
       if (current.revision !== expectedRevision) {
         throw storageConflict(
@@ -159,6 +195,8 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
       );
       return revalidated;
     });
+    await this.notify("update", id);
+    return updated;
   }
 
   async remove(id: string): Promise<void> {
@@ -169,6 +207,7 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
       }
       await this.fs.remove(file);
     });
+    await this.notify("remove", id);
   }
 
   async list(query: ListQuery<T> = {}): Promise<ListResult<T>> {
