@@ -11,7 +11,11 @@ import { createStorageServices, type StorageServices } from "../storage/index.js
 import { StorageFilesystem } from "../storage/filesystem.js";
 import { buildZip } from "./fixtures.js";
 import { DeploymentQueue } from "./queue.js";
-import { assertDeploymentTransition, transitionDeployment } from "./records.js";
+import {
+  assertDeploymentTransition,
+  transitionDeployment,
+  updateDeploymentRecord,
+} from "./records.js";
 import { deploymentArchivePath } from "./service.js";
 
 /**
@@ -247,7 +251,14 @@ describe("status DTO (4.10, HTTP)", () => {
         { name: "assets/app.js", data: "console.log(1)" },
       ]),
     );
-    await waitFor(app.storage, id, (r) => r.status === "published", "published");
+    // Wait for post-commit bookkeeping too (publishedUrl recorded after
+    // the published transition); then no concurrent writer remains.
+    await waitFor(
+      app.storage,
+      id,
+      (r) => r.status === "published" && Boolean(r.publishedUrl),
+      "published with URL",
+    );
     const dto = await statusOf(id);
     expect(dto.status).toBe("published");
     expect(dto.resultingReleaseId).toBeTruthy();
@@ -256,8 +267,7 @@ describe("status DTO (4.10, HTTP)", () => {
     expect(typeof dto.warningCount).toBe("number");
 
     // Computed-URL fallback: clear the stored URL; the DTO recomputes it.
-    const record = await app.storage.repositories.deployments.get(id);
-    await app.storage.repositories.deployments.update(id, record.revision, (c) => ({
+    await updateDeploymentRecord(app.storage.repositories.deployments, id, (c) => ({
       ...c,
       publishedUrl: null,
     }));

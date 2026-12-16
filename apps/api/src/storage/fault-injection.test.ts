@@ -216,4 +216,18 @@ describe("publish fault injection", () => {
       category: "integrity",
     });
   });
+
+  it("in-flight atomic-write temp files do not fail metadata scans, garbage still does", async () => {
+    const dir = services.filesystem.resolve("metadata", "deployments");
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, ".tmp-1234-deadbeef"), "partial", "utf8");
+    await expect(services.repositories.deployments.list({})).resolves.toMatchObject({
+      pagination: { total: 0 },
+    });
+
+    await writeFile(path.join(dir, "garbage.txt"), "junk", "utf8");
+    await expect(services.repositories.deployments.list({})).rejects.toMatchObject({
+      category: "integrity",
+    });
+  });
 });

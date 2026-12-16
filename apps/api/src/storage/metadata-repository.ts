@@ -225,11 +225,22 @@ export class JsonMetadataRepository<T extends RevisionedRecord> {
     const names = await this.fs.listNames(dir);
     const records: T[] = [];
     for (const name of names) {
+      // In-flight atomic writes (StorageFilesystem.writeTextAtomic) are
+      // visible in the directory between temp-create and rename; they are
+      // not corruption and must not fail concurrent scans.
+      if (name.startsWith(".tmp-")) continue;
       if (!name.endsWith(".json")) {
         throw integrityError(`Unexpected file in ${this.config.kind} metadata directory`);
       }
       const id = name.slice(0, -".json".length);
-      records.push(await this.get(id));
+      try {
+        records.push(await this.get(id));
+      } catch (error) {
+        // Concurrent removal between directory scan and read: skip the
+        // vanished record rather than failing the whole scan.
+        if ((error as { category?: string }).category === "not-found") continue;
+        throw error;
+      }
     }
 
     const filtered = query.filter ? records.filter(query.filter) : records;

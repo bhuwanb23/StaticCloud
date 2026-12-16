@@ -35,6 +35,18 @@ async function waitForStatus(id: string, statuses: DeploymentState[]) {
   }
 }
 
+/** Wait until published AND post-commit bookkeeping (URL/supersede) landed. */
+async function waitPublished(id: string) {
+  await waitForStatus(id, ["published"]);
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const record = await app.storage.repositories.deployments.get(id);
+    if (record.publishedUrl) return record;
+    if (Date.now() > deadline) throw new Error(`Deployment ${id} missing publishedUrl`);
+    await sleep(50);
+  }
+}
+
 async function uploadZip(targetProjectId: string, marker: string): Promise<string> {
   counter += 1;
   const zip = buildZip([
@@ -58,7 +70,7 @@ async function uploadZip(targetProjectId: string, marker: string): Promise<strin
     },
     payload: Buffer.concat([head, zip, tail]),
   });
-  expect(res.statusCode).toBe(202);
+  expect(res.statusCode, res.body).toBe(202);
   return res.json().data.id as string;
 }
 
@@ -132,9 +144,7 @@ describe("atomic publishing (4.8)", () => {
     );
     expect(pending).toEqual([]);
 
-    const second = await waitForStatus(await uploadZip(projectId, "version-two"), [
-      "published",
-    ]);
+    const second = await waitPublished(await uploadZip(projectId, "version-two"));
     const rel2 = second.resultingReleaseId as string;
     expect((await hostedBody(slug)).toString()).toContain("version-two");
     expect((await app.storage.repositories.projects.get(projectId)).activeReleaseId).toBe(
