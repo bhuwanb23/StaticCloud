@@ -1,0 +1,25 @@
+{
+  "name": "staticcloud",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Self-service multi-website static hosting platform",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace @staticcloud/shared && npm run build --workspace @staticcloud/api && npm run build --workspace @staticcloud/web",
+    "dev": "concurrently -k \"npm run dev --workspace @staticcloud/api\" \"npm run dev --workspace @staticcloud/web\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspace @staticcloud/api && npm run test --workspace @staticcloud/web",
+    "typecheck": "npm run build --workspace @staticcloud/shared && npm run typecheck --workspace @staticcloud/api && npm run typecheck --workspace @staticcloud/web"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "concurrently": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.0.0"
+  }
+}
