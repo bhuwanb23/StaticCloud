@@ -26,6 +26,8 @@ export function deriveAvailability(input: {
       return input.activeReleaseId ? "active" : "draft";
     case "creating":
       return "draft";
+    case "disabled":
+      return "disabled";
     case "archived":
       return "disabled";
     case "suspended":

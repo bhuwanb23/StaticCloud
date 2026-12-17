@@ -11,6 +11,7 @@ export const errorCodes = [
   "FORBIDDEN",
   "NOT_FOUND",
   "CONFLICT",
+  "PRECONDITION_FAILED",
   "RATE_LIMITED",
   "PAYLOAD_TOO_LARGE",
   "STORAGE_UNAVAILABLE",

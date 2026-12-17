@@ -24,6 +24,9 @@ export const forbiddenError = (message = "Access denied") =>
 export const notFoundError = (message = "Resource not found") =>
   new AppError("NOT_FOUND", message, 404);
 export const conflictError = (message: string) => new AppError("CONFLICT", message, 409);
+/** Stale revision precondition on a mutation (Phase 5.5 If-Match). */
+export const preconditionFailedError = (message: string) =>
+  new AppError("PRECONDITION_FAILED", message, 412);
 export const rateLimitedError = (message = "Too many requests") =>
   new AppError("RATE_LIMITED", message, 429);
 export const payloadTooLargeError = (message = "Upload too large") =>
@@ -41,6 +44,7 @@ const STATUS_TO_CODE: Record<number, ErrorCode> = {
   403: "FORBIDDEN",
   404: "NOT_FOUND",
   409: "CONFLICT",
+  412: "PRECONDITION_FAILED",
   413: "PAYLOAD_TOO_LARGE",
   429: "RATE_LIMITED",
   500: "INTERNAL_ERROR",

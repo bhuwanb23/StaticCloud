@@ -54,6 +54,10 @@ export interface HostingPolicy {
   entryPoint: string;
   directoryIndex: boolean;
   spaFallback: boolean;
+  /** Phase 5.6 cache preset; `standard` preserves Phase 3 behavior. */
+  cachePreset: "standard" | "conservative" | "optimized";
+  /** Phase 5.6 per-project compression toggle (default enabled). */
+  compressionEnabled: boolean;
 }
 
 export function hostingPolicyFromSettings(
@@ -63,6 +67,8 @@ export function hostingPolicyFromSettings(
     entryPoint: settings?.entryPoint ?? ENTRY_POINT,
     directoryIndex: settings?.directoryIndex ?? true,
     spaFallback: settings?.spaFallback ?? true,
+    cachePreset: settings?.cachePreset ?? "standard",
+    compressionEnabled: settings?.compression ?? true,
   };
 }
 

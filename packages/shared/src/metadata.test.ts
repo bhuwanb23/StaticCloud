@@ -81,6 +81,37 @@ describe("metadata schemas", () => {
     ).toBe(false);
   });
 
+  it("accepts Phase 5 project lifecycle fields and the disabled status", () => {
+    const rich = projectMetadataSchema.parse({
+      ...project,
+      status: "disabled",
+      framework: "react",
+      visibility: "public",
+      resources: { storageQuotaBytes: 1024, maxRetainedReleases: 3 },
+      hosting: { cachePreset: "optimized", compression: false },
+      archivedAt: null,
+      deletedAt: null,
+      deletedBy: "admin_operator",
+      creationIdempotencyKey: "create-1",
+      creationFingerprint: "c".repeat(64),
+    });
+    expect(rich.status).toBe("disabled");
+    expect(rich.hosting?.cachePreset).toBe("optimized");
+    expect(rich.resources?.maxRetainedReleases).toBe(3);
+    // Pre-Phase-5 record shape (no new fields) still parses.
+    expect(projectMetadataSchema.parse(project).status).toBe("ready");
+    expect(
+      projectMetadataSchema.safeParse({ ...project, hosting: { cachePreset: "fast" } })
+        .success,
+    ).toBe(false);
+    expect(
+      projectMetadataSchema.safeParse({
+        ...project,
+        resources: { maxRetainedReleases: 0 },
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects invalid slugs, hashes, and duplicate collaborators", () => {
     expect(
       projectMetadataSchema.safeParse({ ...project, slug: "../Bad Slug" }).success,

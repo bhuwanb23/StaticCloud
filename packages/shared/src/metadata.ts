@@ -49,10 +49,16 @@ export type DeploymentId = z.infer<typeof deploymentIdSchema>;
 export const operationIdSchema = z.string().regex(/^op_[A-Za-z0-9_-]+$/);
 export type OperationId = z.infer<typeof operationIdSchema>;
 
-/** Storage-level project states (public lifecycle arrives in Phase 5). */
+/**
+ * Storage-level project states. Phase 5 adds `disabled` (hosting off,
+ * data retained, deployments still accepted); the public lifecycle
+ * (draft/active/…) is derived from `ready` + `activeReleaseId` — see
+ * `deriveProjectLifecycle` in the API projects module.
+ */
 export const projectStatusSchema = z.enum([
   "creating",
   "ready",
+  "disabled",
   "archived",
   "deleting",
   "deleted",
@@ -66,9 +72,30 @@ export type ProjectStatus = z.infer<typeof projectStatusSchema>;
  * backward-compatible: records without `hosting` use hosting-layer
  * defaults (entry point `index.html`, directory indexes on, SPA fallback on).
  */
+/** Per-project cache presets (Phase 5.6); `standard` preserves Phase 3 behavior. */
+export const cachePresetSchema = z.enum(["standard", "conservative", "optimized"]);
+export type CachePreset = z.infer<typeof cachePresetSchema>;
+
+/**
+ * Website access visibility (Phase 5.1). Storage accepts all values;
+ * the Phase 5 API only allows `public` (enforcing others is Phase 6) —
+ * never persist an unenforced private mode.
+ */
+export const projectVisibilitySchema = z.enum(["public", "organization", "restricted"]);
+export type ProjectVisibility = z.infer<typeof projectVisibilitySchema>;
+
+/** Optional per-project resource overrides (Phase 5.1); absent = platform config. */
+export const projectResourcesSchema = z.object({
+  storageQuotaBytes: z.number().int().positive().optional(),
+  maxRetainedReleases: z.number().int().min(1).max(1000).optional(),
+});
+export type ProjectResources = z.infer<typeof projectResourcesSchema>;
+
 export const projectHostingSettingsSchema = z.object({
   spaFallback: z.boolean().optional(),
   directoryIndex: z.boolean().optional(),
+  cachePreset: cachePresetSchema.optional(),
+  compression: z.boolean().optional(),
   entryPoint: z
     .string()
     .min(1)
@@ -99,6 +126,15 @@ export const projectMetadataSchema = z.object({
   activeReleaseId: releaseIdSchema.nullable(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
+  /** Phase 5.1 additive lifecycle/resource fields (absent on older records). */
+  framework: z.string().min(1).max(50).optional(),
+  visibility: projectVisibilitySchema.optional(),
+  resources: projectResourcesSchema.optional(),
+  archivedAt: timestampSchema.nullable().optional(),
+  deletedAt: timestampSchema.nullable().optional(),
+  deletedBy: userIdSchema.optional(),
+  creationIdempotencyKey: z.string().min(1).max(200).optional(),
+  creationFingerprint: sha256Schema.nullable().optional(),
   revision: z.number().int().min(1),
 });
 export type ProjectMetadata = z.infer<typeof projectMetadataSchema>;
