@@ -3,6 +3,8 @@ import {
   type OwnershipMetadata,
   type ProjectHostingSettings,
   type ProjectMetadata,
+  type ProjectResources,
+  type ProjectVisibility,
 } from "@staticcloud/shared";
 import { StorageError, storageConflict } from "./errors.js";
 import { newOperationId, newProjectId } from "./ids.js";
@@ -27,6 +29,12 @@ export interface CreateProjectInput {
   ownerId: string;
   description?: string;
   hosting?: ProjectHostingSettings;
+  /** Phase 5.1 additive fields, passed through verbatim when present. */
+  framework?: string;
+  visibility?: ProjectVisibility;
+  resources?: ProjectResources;
+  creationIdempotencyKey?: string;
+  creationFingerprint?: string;
   collaborators?: Array<{ userId: string; role: "owner" | "developer" | "viewer" }>;
   /** Test hook: crash after the project record is written. */
   faultHook?: (point: string) => void | Promise<void>;
@@ -111,6 +119,15 @@ export class ProjectRecordService {
         slug,
         ...(input.description ? { description: input.description } : {}),
         ...(input.hosting ? { hosting: input.hosting } : {}),
+        ...(input.framework ? { framework: input.framework } : {}),
+        ...(input.visibility ? { visibility: input.visibility } : {}),
+        ...(input.resources ? { resources: input.resources } : {}),
+        ...(input.creationIdempotencyKey
+          ? { creationIdempotencyKey: input.creationIdempotencyKey }
+          : {}),
+        ...(input.creationFingerprint
+          ? { creationFingerprint: input.creationFingerprint }
+          : {}),
         status: "ready",
         ownerId: input.ownerId,
         activeReleaseId: null,

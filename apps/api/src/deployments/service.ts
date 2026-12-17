@@ -371,7 +371,11 @@ export class DeploymentService {
 
     try {
       const project = await this.#projectOr404(projectId);
-      if (project.status !== "ready" && project.status !== "creating") {
+      if (
+        project.status !== "ready" &&
+        project.status !== "creating" &&
+        project.status !== "disabled"
+      ) {
         await drainStream(fileStream);
         throw conflictError("Project is not deployable in its current state");
       }

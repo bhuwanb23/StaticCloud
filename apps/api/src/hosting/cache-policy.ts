@@ -25,15 +25,34 @@ export function isFingerprinted(relativePath: string): boolean {
   return FINGERPRINT_RE.test(base);
 }
 
+export type CachePreset = "standard" | "conservative" | "optimized";
+
+/**
+ * Cache-Control by preset (Phase 5.6). `standard` preserves Phase 3
+ * behavior exactly; `conservative` shortens every lifetime; `optimized`
+ * extends non-fingerprinted assets while fingerprinted assets stay
+ * immutable under every preset. Entry points are always `no-cache`.
+ */
 export function cacheControlFor(input: {
   relativePath: string;
   isEntryPoint: boolean;
+  preset?: CachePreset;
 }): string {
   if (input.isEntryPoint) return "no-cache";
-  if (isFingerprinted(input.relativePath)) {
-    return "public, max-age=31536000, immutable";
+  const fingerprinted = isFingerprinted(input.relativePath);
+  if (fingerprinted) {
+    return input.preset === "conservative"
+      ? "public, max-age=86400"
+      : "public, max-age=31536000, immutable";
   }
-  return "public, max-age=3600";
+  switch (input.preset ?? "standard") {
+    case "conservative":
+      return "public, max-age=60";
+    case "optimized":
+      return "public, max-age=86400";
+    case "standard":
+      return "public, max-age=3600";
+  }
 }
 
 function stripWeak(tag: string): string {

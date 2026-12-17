@@ -148,6 +148,27 @@ export class QuotaManager {
    * Evaluate thresholds for a prospective request without persisting.
    * `additionalBytes` is the would-be new usage (e.g. release size).
    */
+  /** Effective per-project caps: record overrides win over platform config (Phase 5.6). */
+  async effectiveCaps(projectId: string): Promise<{
+    projectQuotaBytes: number;
+    maxRetainedReleases: number;
+  }> {
+    let projectQuotaBytes = this.#config.projectQuotaBytes;
+    let maxRetainedReleases = this.#config.maxRetainedReleases;
+    try {
+      const project = await this.#projects.get(projectId);
+      if (project.resources?.storageQuotaBytes !== undefined) {
+        projectQuotaBytes = project.resources.storageQuotaBytes;
+      }
+      if (project.resources?.maxRetainedReleases !== undefined) {
+        maxRetainedReleases = project.resources.maxRetainedReleases;
+      }
+    } catch {
+      // Missing project: checkQuota callers surface their own errors.
+    }
+    return { projectQuotaBytes, maxRetainedReleases };
+  }
+
   async checkQuota(
     projectId: string,
     additionalBytes: number,
@@ -156,7 +177,7 @@ export class QuotaManager {
     const reserved = await this.activeReservedBytes(projectId);
     const platformUsage = await this.platformDiskBytes();
     const platformReserved = await this.activeReservedBytes();
-    const cap = this.#config.projectQuotaBytes;
+    const cap = (await this.effectiveCaps(projectId)).projectQuotaBytes;
     const projected = projectUsage + reserved + additionalBytes;
     const percent = cap > 0 ? (projected / cap) * 100 : 0;
 
@@ -277,9 +298,10 @@ export class QuotaManager {
         release.projectId === projectId && release.status !== "deleted",
       pageSize: 100,
     });
-    if (items.length >= this.#config.maxRetainedReleases) {
+    const limit = (await this.effectiveCaps(projectId)).maxRetainedReleases;
+    if (items.length >= limit) {
       throw quotaExceededError(
-        `Project already retains ${items.length} releases (limit ${this.#config.maxRetainedReleases})`,
+        `Project already retains ${items.length} releases (limit ${limit})`,
       );
     }
     void projectId;

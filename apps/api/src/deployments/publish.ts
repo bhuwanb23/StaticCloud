@@ -32,7 +32,7 @@ export type PublishAttempt =
 export type PublishAutoOutcome = "published" | "blocked" | "failed";
 
 const DEPLOYMENT_ID_PATTERN = /^dep_[A-Za-z0-9]+$/;
-const DEPLOYABLE_PROJECT_STATUSES = new Set(["ready", "creating"]);
+const DEPLOYABLE_PROJECT_STATUSES = new Set(["ready", "creating", "disabled"]);
 
 interface PublishLogger {
   warn?: (obj: unknown, message: string) => void;

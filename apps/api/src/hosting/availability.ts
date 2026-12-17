@@ -29,7 +29,7 @@ export function deriveAvailability(input: {
     case "disabled":
       return "disabled";
     case "archived":
-      return "disabled";
+      return "archived";
     case "suspended":
       return "suspended";
     case "recovery_required":
@@ -42,7 +42,8 @@ export function deriveAvailability(input: {
 
 const STATUS_FOR_TARGET: Record<AvailabilityTarget, ProjectStatus> = {
   active: "ready",
-  disabled: "archived",
+  // Phase 5.7: disabled is its own storage status (was conflated with archived).
+  disabled: "disabled",
   suspended: "suspended",
 };
 

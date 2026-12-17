@@ -12,7 +12,7 @@ import { isReservedProjectSlug, projectSlugSchema } from "@staticcloud/shared";
 export function generateSlug(name: string): string | null {
   const normalized = name
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+/, "")
@@ -24,7 +24,7 @@ export function generateSlug(name: string): string | null {
   return capped;
 }
 
-/** Next collision-suffix candidate: `analytics` → `analytics-2` → … */
+/** Next collision-suffix candidate: `analytics` -> `analytics-2` -> ... */
 export function slugWithSuffix(base: string, attempt: number): string {
   if (attempt <= 1) return base;
   const suffix = `-${attempt}`;

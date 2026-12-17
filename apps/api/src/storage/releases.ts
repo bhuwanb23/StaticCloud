@@ -273,10 +273,11 @@ export class ReleaseManager {
         const updatedProject = await this.#projects.update(
           input.projectId,
           expectedRevision,
+          // Phase 5.7: publication must not silently un-disable a project.
           (current) => ({
             ...current,
             activeReleaseId: input.releaseId,
-            status: "ready",
+            status: current.status === "disabled" ? "disabled" : "ready",
             updatedAt: new Date().toISOString(),
           }),
         );

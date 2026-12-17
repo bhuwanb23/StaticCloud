@@ -188,8 +188,9 @@ async function handleSiteRequest(
     resolved.relativePath.endsWith(`/${policy.entryPoint}`);
   const contentType = contentTypeFor(resolved.relativePath);
   // HEAD stays identity: no body is sent, so no compression CPU is spent.
+  // Phase 5.6: per-project compression toggle gates negotiation entirely.
   const encoding =
-    request.method === "GET"
+    request.method === "GET" && policy.compressionEnabled
       ? negotiateEncoding(request.headers["accept-encoding"], {
           contentType,
           size: resolved.entry.size,
@@ -209,7 +210,11 @@ async function handleSiteRequest(
     .header("ETag", etag)
     .header(
       "Cache-Control",
-      cacheControlFor({ relativePath: resolved.relativePath, isEntryPoint: isEntry }),
+      cacheControlFor({
+        relativePath: resolved.relativePath,
+        isEntryPoint: isEntry,
+        preset: policy.cachePreset,
+      }),
     );
   if (mtimeMs !== null) {
     reply.header("Last-Modified", new Date(mtimeMs).toUTCString());

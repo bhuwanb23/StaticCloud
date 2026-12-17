@@ -171,7 +171,9 @@ export class CleanupService {
               (b.sequence ?? -1) - (a.sequence ?? -1) ||
               b.createdAt.localeCompare(a.createdAt),
           );
-        let keepCount = Math.max(this.#storage.quota.maxRetainedReleases - 1, 1);
+        const effectiveRetained = (await this.#storage.quota.effectiveCaps(projectId))
+          .maxRetainedReleases;
+        let keepCount = Math.max(effectiveRetained - 1, 1);
         if (activeReleaseId) keepCount = Math.max(keepCount, 3);
         const keepWindow = new Set(live.slice(0, keepCount).map((r) => r.id));
 

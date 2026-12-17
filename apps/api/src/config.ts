@@ -73,6 +73,12 @@ const configSchema = z.object({
   // eligibility, and staging retention forwarded to the staging manager.
   RELEASE_RETENTION_MIN_AGE_MS: z.coerce.number().int().min(0).default(604_800_000),
   STAGING_RETENTION_MS: z.coerce.number().int().min(0).default(86_400_000),
+  // Phase 5.8: tombstoned projects are physically purged after this window.
+  PROJECT_DELETION_RETENTION_MS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(30 * 24 * 60 * 60 * 1000),
   // Temporary deployment admin secret (Phase 4; Entra arrives Phase 6).
   // Never logged; an empty value is treated as unset (fail-closed routes).
   DEPLOY_ADMIN_TOKEN: z.string().optional(),
@@ -107,6 +113,7 @@ export type AppConfig = {
   deployJobTimeoutMs: number;
   releaseRetentionMinAgeMs: number;
   stagingRetentionMs: number;
+  projectDeletionRetentionMs: number;
   /** Unset/empty = deployment routes fail closed (503). Never logged. */
   deployAdminToken?: string;
   deployActorId: string;
@@ -221,6 +228,7 @@ export function loadConfig(
     deployJobTimeoutMs: raw.DEPLOY_JOB_TIMEOUT_MS,
     releaseRetentionMinAgeMs: raw.RELEASE_RETENTION_MIN_AGE_MS,
     stagingRetentionMs: raw.STAGING_RETENTION_MS,
+    projectDeletionRetentionMs: raw.PROJECT_DELETION_RETENTION_MS,
     ...(deployAdminToken ? { deployAdminToken } : {}),
     deployActorId: raw.DEPLOY_ACTOR_ID,
   };
@@ -244,5 +252,6 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     queueMaxJobs: config.queueMaxJobs,
     releaseRetentionMinAgeMs: config.releaseRetentionMinAgeMs,
     stagingRetentionMs: config.stagingRetentionMs,
+    projectDeletionRetentionMs: config.projectDeletionRetentionMs,
   };
 }

@@ -28,6 +28,7 @@ import {
   registerDeploymentRoutes,
   type DeploymentService,
 } from "./deployments/index.js";
+import { ProjectService, registerProjectRoutes } from "./projects/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -41,6 +42,7 @@ declare module "fastify" {
     storage: StorageServices;
     hosting: HostingServices;
     deployments: DeploymentService;
+    projectService: ProjectService;
     deploymentQueue: DeploymentQueue;
     deploymentPublisher: DeploymentPublisher;
     deploymentCleanup: CleanupService;
@@ -193,6 +195,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
   registerDeploymentRoutes(app, deployments, config, deploymentPublisher);
 
+  const projects = new ProjectService({
+    storage,
+    config,
+    resolver: hosting.resolver,
+    logger: app.log,
+  });
+  app.decorate("projectService", projects);
+  registerProjectRoutes(app, projects, config);
+
   app.addHook("onClose", async () => {
     await deploymentQueue.stop().catch(() => undefined);
   });
@@ -230,6 +241,39 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       app.log.error(
         { err: error, module: "deployments", operation: "cleanup-start" },
         "Startup retention cleanup failed (non-fatal)",
+      );
+    }
+    // Phase 5.8: complete interrupted tombstones / leftover creating
+    // projects, then purge tombstones past the retention window.
+    // Best-effort and log-only — never blocks readiness.
+    try {
+      if (!options.skipRecovery) {
+        const recovered = await projects.recoverLifecycleStates();
+        if (
+          recovered.completedDeletions.length > 0 ||
+          recovered.recoveredCreating.length > 0
+        ) {
+          app.log.info(
+            {
+              module: "projects",
+              completedDeletions: recovered.completedDeletions.length,
+              recoveredCreating: recovered.recoveredCreating.length,
+            },
+            "Startup lifecycle recovery completed",
+          );
+        }
+      }
+      const { purged } = await projects.purgeDeletedProjects();
+      if (purged.length > 0) {
+        app.log.info(
+          { module: "projects", purged: purged.length },
+          "Startup retention purge removed expired tombstones",
+        );
+      }
+    } catch (error) {
+      app.log.error(
+        { err: error, module: "projects", operation: "lifecycle-start" },
+        "Startup lifecycle recovery/purge failed (non-fatal)",
       );
     }
   }
