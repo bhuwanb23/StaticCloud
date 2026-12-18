@@ -33,8 +33,8 @@ describe("loadConfig", () => {
     expect(() =>
       loadConfig({
         NODE_ENV: "test",
-        SESSION_IDLE_MS: "100000",
-        SESSION_ABSOLUTE_MS: "90000",
+        SESSION_IDLE_MS: "400000",
+        SESSION_ABSOLUTE_MS: "300000",
       }),
     ).toThrow(/SESSION_IDLE_MS/);
   });

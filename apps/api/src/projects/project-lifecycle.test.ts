@@ -5,6 +5,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { DeploymentMetadata } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { buildZip } from "../deployments/fixtures.js";
 import { newDeploymentId, newOperationId } from "../storage/ids.js";
 
@@ -12,10 +13,10 @@ import { newDeploymentId, newOperationId } from "../storage/ids.js";
  * Phase 5 lifecycle validation gate (5.10, Tests A-M) plus the
  * per-subphase API contracts for creation (5.2), listing (5.3),
  * details (5.4), updates (5.5), configuration (5.6), status (5.7),
- * deletion (5.8), and history/activity (5.9). Authorization is the
- * Phase 4 admin token; the full RBAC matrix arrives with Phase 6.
+ * deletion (5.8), and history/activity (5.9). Authorization is a
+ * Phase 6 session (seeded Super Admin); the role matrix lives in
+ * auth-security.test.ts.
  */
-const TOKEN = "test-token";
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 type CreatedProject = {
@@ -28,21 +29,26 @@ type CreatedProject = {
 describe("project lifecycle (Phase 5, A-M)", () => {
   let root: string;
   let app: FastifyInstance;
+  let authn: TestSession;
   let uploadCounter = 0;
 
   const env = () => ({
     NODE_ENV: "test",
     DATA_ROOT: path.join(root, "data"),
-    DEPLOY_ADMIN_TOKEN: TOKEN,
     PUBLIC_BASE_URL: "https://example.test",
   });
 
   async function build() {
     app = await buildApp({ env: env() });
+    authn = await superAdminAuth(app);
+    auth.cookie = authn.cookie;
+    auth["x-csrf-token"] = authn.csrfToken;
     return app;
   }
 
-  const auth = { "x-admin-token": TOKEN };
+  // Cookie + CSRF headers, refreshed on every (re)build; safe for both
+  // reads and mutations.
+  const auth: Record<string, string> = {};
 
   async function createProject(
     body: Record<string, unknown>,
@@ -156,7 +162,7 @@ describe("project lifecycle (Phase 5, A-M)", () => {
     expect(project.slug).toBe("sophie-ai");
     expect(project.status).toBe("ready");
     expect(project.activeReleaseId).toBeNull();
-    expect(project.ownerId).toBe("admin_operator");
+    expect(project.ownerId).toBe(authn.user.id);
 
     const detail = await detailOf(project.id);
     expect(detail.lifecycle).toBe("draft");
@@ -341,12 +347,14 @@ describe("project lifecycle (Phase 5, A-M)", () => {
     );
     expect(badEntry.statusCode).toBe(409);
 
+    // Unknown visibility values fail schema validation (400). Valid
+    // non-public modes are accepted since Phase 6.9.
     const badVisibility = await patch(
       `/api/v1/projects/${project.id}/config`,
-      { visibility: "organization" },
+      { visibility: "private" },
       detail.revision + 1,
     );
-    expect(badVisibility.statusCode).toBe(422);
+    expect(badVisibility.statusCode).toBe(400);
 
     // Releases are byte-identical after configuration changes.
     const still = await detailOf(project.id);
@@ -818,7 +826,7 @@ describe("project lifecycle (Phase 5, A-M)", () => {
     expect(detail.lifecycle).toBe("active");
     expect(detail.publishedUrl).toBe("https://example.test/sites/sophie-ai/");
     expect(detail.storageUsage.diskBytes).toBeGreaterThan(0);
-    expect(detail.ownership.ownerId).toBe("admin_operator");
+    expect(detail.ownership.ownerId).toBe(authn.user.id);
 
     const renamed = await patch(
       `/api/v1/projects/${sophie.id}`,

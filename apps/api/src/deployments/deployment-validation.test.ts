@@ -154,7 +154,7 @@ describe("phase 4 validation gate (4.14)", () => {
     const rollbackRes = await app.inject({
       method: "POST",
       url: `/api/v1/projects/${alphaId}/rollback`,
-      headers: { ...TOKEN, "content-type": "application/json" },
+      headers: { ...authn.mutationHeaders, "content-type": "application/json" },
       payload: JSON.stringify({ previous: true }),
     });
     expect(rollbackRes.statusCode).toBe(200);
@@ -191,14 +191,14 @@ describe("phase 4 validation gate (4.14)", () => {
     const blockedRes = await app.inject({
       method: "POST",
       url: `/api/v1/deployments/${a2}/publish`,
-      headers: { ...TOKEN, "content-type": "application/json" },
+      headers: { ...authn.mutationHeaders, "content-type": "application/json" },
       payload: "{}",
     });
     expect(blockedRes.statusCode).toBe(409);
     const forcedRes = await app.inject({
       method: "POST",
       url: `/api/v1/deployments/${a2}/publish`,
-      headers: { ...TOKEN, "content-type": "application/json" },
+      headers: { ...authn.mutationHeaders, "content-type": "application/json" },
       payload: JSON.stringify({ force: true }),
     });
     expect(forcedRes.statusCode).toBe(200);
@@ -236,7 +236,7 @@ describe("phase 4 validation gate (4.14)", () => {
     const cross = await app.inject({
       method: "POST",
       url: `/api/v1/projects/${alphaId}/rollback`,
-      headers: { ...TOKEN, "content-type": "application/json" },
+      headers: { ...authn.mutationHeaders, "content-type": "application/json" },
       payload: JSON.stringify({ releaseId: betaV1.resultingReleaseId }),
     });
     expect(cross.statusCode).toBe(409);
@@ -258,7 +258,7 @@ describe("phase 4 validation gate (4.14)", () => {
     const tamperedRes = await app.inject({
       method: "POST",
       url: `/api/v1/deployments/${blockedId}/publish`,
-      headers: { ...TOKEN, "content-type": "application/json" },
+      headers: { ...authn.mutationHeaders, "content-type": "application/json" },
       payload: JSON.stringify({ force: true }),
     });
     expect(tamperedRes.statusCode).toBe(409);
@@ -305,7 +305,7 @@ describe("phase 4 validation gate (4.14)", () => {
     const rollbackRes = await app.inject({
       method: "POST",
       url: `/api/v1/projects/${alphaId}/rollback`,
-      headers: { ...TOKEN, "content-type": "application/json" },
+      headers: { ...authn.mutationHeaders, "content-type": "application/json" },
       payload: JSON.stringify({ previous: true }),
     });
     expect(rollbackRes.statusCode).toBe(200);

@@ -84,10 +84,11 @@ standard envelope; errors use the Phase 1 error contract.
 
 ## Configuration policy
 
-- **Visibility:** storage accepts `public|organization|restricted`,
-  but the Phase 5 API accepts **public only**. A non-public PATCH is
-  422 so an unenforced private mode is never persisted. Enforcement
-  arrives with Phase 6 RBAC.
+- **Visibility:** `public|authenticated|restricted`, all accepted
+  and enforced since Phase 6.9 (see `docs/architecture/identity.md`).
+  Changing visibility requires the `project.visibility` permission;
+  unknown values fail schema validation (400). (Phase 5 called the
+  middle mode `organization` and accepted public only.)
 - **Cache presets** (`cacheControlFor`): `standard` = Phase 3
   behavior (entry `no-cache`, fingerprinted immutable 1y, else 1h);
   `conservative` = entry `no-cache`, fingerprinted 1d, else 60s;
@@ -119,16 +120,18 @@ else 404), `archived -> "archived"` (404, no maintenance).
 
 ## Authorization matrix
 
-| Surface                                   | Phase 5 (now)                                                                                                                    | Phase 6 seam                                                                                                       |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| All `/api/v1/projects*` management routes | Admin token (`DEPLOY_ADMIN_TOKEN`); every caller is a platform admin and sees all projects (scope predicate in `ProjectService`) | Entra ID + project roles (owner/developer/viewer from the ownership record); predicate swaps without route changes |
-| `ownerId` on creation                     | `DEPLOY_ACTOR_ID` config                                                                                                         | Authenticated principal                                                                                            |
-| `deletedBy` audit                         | `DEPLOY_ACTOR_ID` config                                                                                                         | Authenticated principal                                                                                            |
-| Hosted sites `/sites/<slug>/`             | Public per visibility (`public` only in Phase 5)                                                                                 | Enforced organization/restricted visibility                                                                        |
+| Surface                                   | Phase 6 (now)                                                                                                                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| All `/api/v1/projects*` management routes | Session + CSRF required (401/403); per-resource permissions enforced in `ProjectService` from the ownership record; regular users see only member projects (listing scoped before counts), platform admins see all |
+| `ownerId` on creation                     | Session user (`request.identity.user.id`)                                                                                                                                                                          |
+| `deletedBy` audit                         | Session user                                                                                                                                                                                                       |
+| Membership (`/members`, transfer)         | Owner/platform-admin managed; soft-revoke retains history; last-owner invariants (see `docs/architecture/identity.md`)                                                                                             |
+| Hosted sites `/sites/<slug>/`             | Visibility enforced (`public`/`authenticated`/`restricted`); non-public = `private, no-store`                                                                                                                      |
 
-The A-M gate's authorization test (K) covers the token matrix
-(401 no/wrong token). The full role matrix is deferred to Phase 6
-and documented here as the seam.
+The Phase 5 admin token (`DEPLOY_ADMIN_TOKEN`) was removed in the
+Phase 6.8 hard cutover. The role matrix is validated by
+`auth-security.test.ts` (6.11) and `auth.test.ts` (6.5); identity
+design lives in `docs/architecture/identity.md`.
 
 ## Deletion and recovery procedure
 

@@ -92,7 +92,7 @@ export interface UpdateProjectPatch {
 export interface UpdateProjectConfigPatch {
   hosting?: ProjectHostingSettings;
   resources?: ProjectResources;
-  visibility?: "public" | "organization" | "restricted";
+  visibility?: "public" | "authenticated" | "restricted";
 }
 
 export interface CreateProjectResult {

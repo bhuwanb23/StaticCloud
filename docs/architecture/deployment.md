@@ -14,9 +14,10 @@ storage interfaces (staging, repositories, quota, locks, transactions).
 
 ## Workflow (DEP-01, preparation half)
 
-    10|1. Authenticate (temporary admin token until Entra ID in Phase 6) and
+    10|1. Authenticate (Phase 6 session + CSRF; see
 
-authorize against the target project. 2. Validate project existence/status, preliminary quota, and queue capacity. 3. Idempotency check-and-create (project lock); allocate a deployment ID
+`docs/architecture/identity.md`) and authorize against the target
+project (`deployment.upload`). 2. Validate project existence/status, preliminary quota, and queue capacity. 3. Idempotency check-and-create (project lock); allocate a deployment ID
 and an isolated staging operation. 4. Stream the ZIP to `staging/<opId>/upload/archive.zip` (bounded memory,
 incremental SHA-256, concurrent-upload semaphore). Incomplete uploads
 are failed and never queued. 5. Queue the deployment (persistent record; in-process FIFO scheduler,
@@ -91,7 +92,8 @@ deployment stays `published` history even after a newer release activates
 ## Lifecycle invariants
 
 D1 Only authenticated, authorized operators initiate deployments
-(fail-closed admin token until Phase 6). D2 Uploads are never publicly
+(Phase 6 session + `deployment.upload`; the former fail-closed
+admin token was removed in the 6.8 hard cutover). D2 Uploads are never publicly
 accessible before publication (staging only). D3 A failed deployment
 never modifies the active release. D4 Every release belongs to exactly
 one project (relationship validation). D5 Published/ready releases are
@@ -136,8 +138,14 @@ auto-publishes a `ready` deployment only when the precondition captured
 at upload time still matches (same active release and project revision).
 A mismatch leaves the deployment `ready` for an explicit
 `POST /api/v1/deployments/:id/publish` (optionally `{"force": true}` to
-supersede the current release). Before any publication the release
-manifest is re-verified; an integrity failure marks the deployment
+supersede the current release). Since Phase 6.8 (AUTH-08), publication
+additionally **rechecks authorization at commit time**: both the
+explicit-publish requester and the deployment's initiator must still
+hold `deployment.publish` on the project. A revoked/disabled
+initiator blocks publication (409 on the endpoint; blocked outcome
+for queue auto-publish) and the active release is untouched. Before
+any publication the release manifest is re-verified; an integrity
+failure marks the deployment
 `failed` (`integrity_failed`) and never touches the active release. The
 commit itself is the Phase 2 journaled reference switch
 (`publishRelease`); post-commit bookkeeping (supersede the previous

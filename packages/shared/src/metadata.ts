@@ -77,11 +77,13 @@ export const cachePresetSchema = z.enum(["standard", "conservative", "optimized"
 export type CachePreset = z.infer<typeof cachePresetSchema>;
 
 /**
- * Website access visibility (Phase 5.1). Storage accepts all values;
- * the Phase 5 API only allows `public` (enforcing others is Phase 6) —
- * never persist an unenforced private mode.
+ * Website access visibility (Phase 5.1; enforced in Phase 6.9):
+ * `public` serves anonymously, `authenticated` requires any valid
+ * session, `restricted` requires membership or a platform admin.
+ * (Phase 5 called the middle mode `organization`; it was never
+ * persistable through the API before enforcement existed.)
  */
-export const projectVisibilitySchema = z.enum(["public", "organization", "restricted"]);
+export const projectVisibilitySchema = z.enum(["public", "authenticated", "restricted"]);
 export type ProjectVisibility = z.infer<typeof projectVisibilitySchema>;
 
 /** Optional per-project resource overrides (Phase 5.1); absent = platform config. */
