@@ -5,6 +5,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { DeploymentState } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { buildZip } from "./fixtures.js";
 
 /**
@@ -14,6 +15,7 @@ import { buildZip } from "./fixtures.js";
  */
 let root: string;
 let app: FastifyInstance;
+let authn: TestSession;
 let projectId = "";
 let otherProjectId = "";
 const slug = "rollback-site";
@@ -48,7 +50,7 @@ async function uploadDeploy(targetProjectId: string, marker: string): Promise<st
     url: `/api/v1/projects/${targetProjectId}/deployments`,
     headers: {
       "content-type": `multipart/form-data; boundary=${boundary}`,
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": `rollback-${counter}`,
     },
     payload: Buffer.concat([
@@ -72,7 +74,12 @@ async function rollback(project: string, body: unknown, token = "test-token") {
   return app.inject({
     method: "POST",
     url: `/api/v1/projects/${project}/rollback`,
-    headers: { "x-admin-token": token, "content-type": "application/json" },
+    // Phase 6.8: default is the seeded session; a non-default token
+    // exercises the unauthenticated path (401).
+    headers:
+      token === "test-token"
+        ? { ...authn.mutationHeaders, "content-type": "application/json" }
+        : { "x-admin-token": token, "content-type": "application/json" },
     payload: JSON.stringify(body),
   });
 }
@@ -92,7 +99,6 @@ beforeEach(async () => {
     env: {
       NODE_ENV: "test",
       DATA_ROOT: path.join(root, "data"),
-      DEPLOY_ADMIN_TOKEN: "test-token",
       PUBLIC_BASE_URL: "https://example.test",
     },
   });
@@ -108,6 +114,7 @@ beforeEach(async () => {
     ownerId: "user_owner",
   });
   otherProjectId = other.id;
+  authn = await superAdminAuth(app);
 });
 
 afterEach(async () => {
@@ -145,7 +152,7 @@ describe("rollback (4.11)", () => {
     const rollbacks = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${projectId}/deployments?kind=rollback`,
-      headers: { "x-admin-token": "test-token" },
+      headers: authn.headers,
     });
     expect(rollbacks.statusCode).toBe(200);
     expect(rollbacks.json().data).toHaveLength(1);
@@ -154,7 +161,7 @@ describe("rollback (4.11)", () => {
     const all = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${projectId}/deployments`,
-      headers: { "x-admin-token": "test-token" },
+      headers: authn.headers,
     });
     const timeline = all.json().data as Array<{
       id: string;

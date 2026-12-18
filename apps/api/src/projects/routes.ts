@@ -9,22 +9,22 @@ import {
   successEnvelope,
 } from "@staticcloud/shared";
 import { z } from "zod";
-import type { AppConfig } from "../config.js";
-import { validationError } from "../errors.js";
-import { deployAdminPreHandler } from "../deployments/auth.js";
+import type { AuthService } from "../auth/index.js";
+import { csrfProtection, requireAuth, requestMeta } from "../auth/index.js";
+import { unauthorizedError, validationError } from "../errors.js";
 import type { ProjectService } from "./service.js";
 
 /**
- * Project management routes (Phase 5.2-5.9). All routes sit behind the
- * temporary admin token (Phase 6 replaces it with Entra ID + RBAC).
+ * Project management routes (Phase 5.2-5.9, secured in Phase 6.8).
+ * Every route requires a valid session; mutations additionally
+ * require the per-session CSRF token. Resource permissions are
+ * enforced in `ProjectService` against the caller's membership.
  * Upload/cancel/status/publish stay with the deployment engine.
  */
 
 const createProjectBodySchema = z
   .object({
     name: z.string().trim().min(1).max(120),
-    // Slug format/reserved checks return 422 from the service, so the
-    // body schema only bounds the raw value here.
     slug: z.string().trim().min(1).max(63).optional(),
     description: z.string().max(1000).optional(),
     framework: z.string().trim().min(1).max(50).optional(),
@@ -51,6 +51,25 @@ const updateConfigBodySchema = z
 const restoreBodySchema = z
   .object({
     activate: z.boolean().optional(),
+  })
+  .strict();
+
+const addMemberBodySchema = z
+  .object({
+    userId: z.string().min(1).max(200),
+    role: z.enum(["developer", "viewer"]),
+  })
+  .strict();
+
+const memberRoleBodySchema = z
+  .object({
+    role: z.enum(["developer", "viewer"]),
+  })
+  .strict();
+
+const transferOwnershipBodySchema = z
+  .object({
+    userId: z.string().min(1).max(200),
   })
   .strict();
 
@@ -99,17 +118,24 @@ function idempotencyKeyOf(request: FastifyRequest): string | undefined {
 export function registerProjectRoutes(
   app: FastifyInstance,
   service: ProjectService,
-  config: AppConfig,
+  auth: AuthService,
 ): void {
-  const auth = deployAdminPreHandler(config);
+  const session = requireAuth(auth);
+  const csrf = csrfProtection(auth);
   const projects = `${API_PREFIX}/projects`;
   const project = `${projects}/:id`;
 
-  // 5.2 Creation.
-  app.post(projects, { preHandler: auth }, async (request, reply) => {
+  const userOf = (request: FastifyRequest) => {
+    if (!request.identity) throw unauthorizedError("Authentication required");
+    return request.identity.user;
+  };
+
+  // 5.2 Creation (owner = session user).
+  app.post(projects, { preHandler: [session, csrf] }, async (request, reply) => {
     const body = createProjectBodySchema.parse(request.body ?? {});
     const result = await service.createProject(body, {
       idempotencyKey: idempotencyKeyOf(request),
+      ownerId: userOf(request).id,
     });
     return reply
       .code(result.replayed ? 200 : 201)
@@ -121,86 +147,201 @@ export function registerProjectRoutes(
       );
   });
 
-  // 5.3 Listing.
-  app.get(projects, { preHandler: auth }, async (request) => {
+  // 5.3 Listing (scoped to memberships for regular users).
+  app.get(projects, { preHandler: session }, async (request) => {
     const query = listProjectsQuerySchema.parse(request.query);
-    const result = await service.listProjects({
-      page: query.page,
-      pageSize: query.pageSize,
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.search ? { search: query.search } : {}),
-      ...(query.sortBy ? { sortBy: query.sortBy } : {}),
-      ...(query.sortOrder ? { sortOrder: query.sortOrder } : {}),
-    });
+    const result = await service.listProjects(
+      {
+        page: query.page,
+        pageSize: query.pageSize,
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.search ? { search: query.search } : {}),
+        ...(query.sortBy ? { sortBy: query.sortBy } : {}),
+        ...(query.sortOrder ? { sortOrder: query.sortOrder } : {}),
+      },
+      userOf(request),
+    );
     return successEnvelope(result, request.id);
   });
 
   // 5.4 Aggregated details.
-  app.get(project, { preHandler: auth }, async (request) => {
+  app.get(project, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };
-    return successEnvelope(await service.getProjectDetail(id), request.id);
+    return successEnvelope(
+      await service.getProjectDetail(id, userOf(request), requestMeta(request)),
+      request.id,
+    );
   });
 
   // 5.5 Restricted updates (name/description only, If-Match guarded).
-  app.patch(project, { preHandler: auth }, async (request) => {
+  app.patch(project, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
     const body = updateProjectBodySchema.parse(request.body ?? {});
-    const updated = await service.updateProject(id, body, parseIfMatch(request));
+    const updated = await service.updateProject(
+      id,
+      body,
+      parseIfMatch(request),
+      userOf(request),
+      requestMeta(request),
+    );
     return successEnvelope(updated, request.id);
   });
 
   // 5.6 Website configuration.
-  app.get(`${project}/config`, { preHandler: auth }, async (request) => {
+  app.get(`${project}/config`, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };
-    return successEnvelope(await service.getProjectConfig(id), request.id);
+    return successEnvelope(
+      await service.getProjectConfig(id, userOf(request), requestMeta(request)),
+      request.id,
+    );
   });
 
-  app.patch(`${project}/config`, { preHandler: auth }, async (request) => {
+  app.patch(`${project}/config`, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
     const body = updateConfigBodySchema.parse(request.body ?? {});
-    const updated = await service.updateProjectConfig(id, body, parseIfMatch(request));
+    const user = userOf(request);
+    const updated = await service.updateProjectConfig(
+      id,
+      body,
+      parseIfMatch(request),
+      user,
+      requestMeta(request),
+    );
     return successEnvelope(
-      { project: updated, config: await service.getProjectConfig(id) },
+      {
+        project: updated,
+        config: await service.getProjectConfig(id, user, requestMeta(request)),
+      },
       request.id,
     );
   });
 
   // 5.7 Status operations.
-  app.post(`${project}/disable`, { preHandler: auth }, async (request) => {
+  app.post(`${project}/disable`, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
-    return successEnvelope(await service.disableProject(id), request.id);
+    return successEnvelope(
+      await service.disableProject(id, userOf(request), requestMeta(request)),
+      request.id,
+    );
   });
 
-  app.post(`${project}/enable`, { preHandler: auth }, async (request) => {
+  app.post(`${project}/enable`, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
-    return successEnvelope(await service.enableProject(id), request.id);
+    return successEnvelope(
+      await service.enableProject(id, userOf(request), requestMeta(request)),
+      request.id,
+    );
   });
 
-  app.post(`${project}/archive`, { preHandler: auth }, async (request) => {
+  app.post(`${project}/archive`, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
-    return successEnvelope(await service.archiveProject(id), request.id);
+    return successEnvelope(
+      await service.archiveProject(id, userOf(request), requestMeta(request)),
+      request.id,
+    );
   });
 
-  app.post(`${project}/restore`, { preHandler: auth }, async (request) => {
+  app.post(`${project}/restore`, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
     const body = restoreBodySchema.parse(request.body ?? {});
     return successEnvelope(
-      await service.restoreProject(id, { activate: body.activate ?? false }),
+      await service.restoreProject(
+        id,
+        { activate: body.activate ?? false },
+        userOf(request),
+        requestMeta(request),
+      ),
       request.id,
     );
   });
 
   // 5.8 Tombstone deletion (If-Match guarded; physical purge is deferred).
-  app.delete(project, { preHandler: auth }, async (request) => {
+  app.delete(project, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
     return successEnvelope(
-      await service.deleteProject(id, parseIfMatch(request)),
+      await service.deleteProject(
+        id,
+        parseIfMatch(request),
+        userOf(request),
+        requestMeta(request),
+      ),
       request.id,
     );
   });
 
+  // 6.6/6.7 Membership & ownership transfer.
+  app.get(`${project}/members`, { preHandler: session }, async (request) => {
+    const { id } = request.params as { id: string };
+    return successEnvelope(await service.listMembers(id, userOf(request)), request.id);
+  });
+
+  app.post(
+    `${project}/members`,
+    { preHandler: [session, csrf] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const body = addMemberBodySchema.parse(request.body ?? {});
+      const result = await service.addMember(
+        id,
+        userOf(request),
+        body,
+        requestMeta(request),
+      );
+      return reply.code(201).send(successEnvelope(result, request.id));
+    },
+  );
+
+  app.patch(
+    `${project}/members/:userId`,
+    { preHandler: [session, csrf] },
+    async (request) => {
+      const { id, userId } = request.params as { id: string; userId: string };
+      const body = memberRoleBodySchema.parse(request.body ?? {});
+      return successEnvelope(
+        await service.updateMemberRole(
+          id,
+          userOf(request),
+          userId,
+          body.role,
+          requestMeta(request),
+        ),
+        request.id,
+      );
+    },
+  );
+
+  app.delete(
+    `${project}/members/:userId`,
+    { preHandler: [session, csrf] },
+    async (request) => {
+      const { id, userId } = request.params as { id: string; userId: string };
+      return successEnvelope(
+        await service.removeMember(id, userOf(request), userId, requestMeta(request)),
+        request.id,
+      );
+    },
+  );
+
+  app.post(
+    `${project}/transfer-ownership`,
+    { preHandler: [session, csrf] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = transferOwnershipBodySchema.parse(request.body ?? {});
+      return successEnvelope(
+        await service.transferOwnership(
+          id,
+          userOf(request),
+          body.userId,
+          requestMeta(request),
+        ),
+        request.id,
+      );
+    },
+  );
+
   // 5.9 Deployment history under the project (paths unchanged from Phase 4).
-  app.get(`${project}/deployments`, { preHandler: auth }, async (request) => {
+  app.get(`${project}/deployments`, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };
     const query = paginationQuerySchema.parse(request.query);
     const raw = request.query as { kind?: unknown; status?: unknown } | undefined;
@@ -212,27 +353,44 @@ export function registerProjectRoutes(
       query.pageSize,
       kind,
       status,
+      userOf(request),
+      requestMeta(request),
     );
     return successEnvelope(result.items, request.id);
   });
 
-  app.get(`${project}/releases`, { preHandler: auth }, async (request) => {
+  app.get(`${project}/releases`, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };
     const query = paginationQuerySchema.parse(request.query);
-    const result = await service.listReleases(id, query.page, query.pageSize);
+    const result = await service.listReleases(
+      id,
+      query.page,
+      query.pageSize,
+      userOf(request),
+      requestMeta(request),
+    );
     return successEnvelope(result.items, request.id);
   });
 
-  app.get(`${project}/releases/:releaseId`, { preHandler: auth }, async (request) => {
+  app.get(`${project}/releases/:releaseId`, { preHandler: session }, async (request) => {
     const { id, releaseId } = request.params as { id: string; releaseId: string };
-    return successEnvelope(await service.getRelease(id, releaseId), request.id);
+    return successEnvelope(
+      await service.getRelease(id, releaseId, userOf(request), requestMeta(request)),
+      request.id,
+    );
   });
 
-  app.get(`${project}/activity`, { preHandler: auth }, async (request) => {
+  app.get(`${project}/activity`, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };
     const query = paginationQuerySchema.parse(request.query);
     return successEnvelope(
-      await service.getActivity(id, query.page, query.pageSize),
+      await service.getActivity(
+        id,
+        query.page,
+        query.pageSize,
+        userOf(request),
+        requestMeta(request),
+      ),
       request.id,
     );
   });

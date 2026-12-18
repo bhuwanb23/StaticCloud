@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../app.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { buildZip } from "./fixtures.js";
 import { deploymentArchivePath } from "./service.js";
 
 let root: string;
 let app: FastifyInstance;
+let authn: TestSession;
 let projectId = "";
 let boundaryCounter = 0;
 
@@ -58,7 +60,6 @@ async function makeApp(envExtra: Record<string, string>, slug: string) {
     env: {
       NODE_ENV: "test",
       DATA_ROOT: path.join(r, "data"),
-      DEPLOY_ADMIN_TOKEN: "test-token",
       ...envExtra,
     },
   });
@@ -69,7 +70,8 @@ async function makeApp(envExtra: Record<string, string>, slug: string) {
   });
   // Keep uploads deterministic: no worker claims jobs during upload tests.
   await a.deploymentQueue.stop();
-  return { app: a, root: r, projectId: project.id };
+  const extraAuth = await superAdminAuth(a);
+  return { app: a, root: r, projectId: project.id, authn: extraAuth };
 }
 
 beforeEach(async () => {
@@ -78,9 +80,9 @@ beforeEach(async () => {
     env: {
       NODE_ENV: "test",
       DATA_ROOT: path.join(root, "data"),
-      DEPLOY_ADMIN_TOKEN: "test-token",
     },
   });
+  authn = await superAdminAuth(app);
   const { project } = await app.storage.projects.createProject({
     name: "Upload Site",
     slug: "upload-site",
@@ -100,7 +102,7 @@ describe("ZIP upload API (4.2)", () => {
   it("streams a valid archive to private staging and queues the deployment", async () => {
     const zip = simpleZip();
     const res = await upload(app, projectId, zip, {
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": "happy-1",
     });
     expect(res.statusCode).toBe(202);
@@ -122,46 +124,37 @@ describe("ZIP upload API (4.2)", () => {
     expect(staging?.status).toBe("validating");
   });
 
-  it("rejects missing/wrong admin tokens with 401", async () => {
+  it("rejects missing/invalid sessions with 401", async () => {
     const zip = simpleZip();
     const missing = await upload(app, projectId, zip, { "idempotency-key": "auth-1" });
     expect(missing.statusCode).toBe(401);
     expect(missing.json()).toMatchObject({ ok: false, error: { code: "UNAUTHORIZED" } });
 
     const wrong = await upload(app, projectId, zip, {
-      "x-admin-token": "wrong-token",
+      cookie: "sc_session=not-a-real-session-token-value",
       "idempotency-key": "auth-2",
     });
     expect(wrong.statusCode).toBe(401);
   });
 
-  it("fails closed with 503 when no admin token is configured", async () => {
-    const extra = await makeApp({ DEPLOY_ADMIN_TOKEN: "" }, "no-token-site");
-    try {
-      const res = await upload(extra.app, extra.projectId, simpleZip(), {
-        "x-admin-token": "anything",
-        "idempotency-key": "notoken-1",
-      });
-      expect(res.statusCode).toBe(503);
-      expect(res.json()).toMatchObject({
-        ok: false,
-        error: { code: "SERVICE_UNAVAILABLE" },
-      });
-    } finally {
-      await extra.app.close();
-      await rm(extra.root, { recursive: true, force: true });
-    }
+  it("rejects cookie-authenticated uploads without a CSRF token (403)", async () => {
+    const res = await upload(app, projectId, simpleZip(), {
+      ...authn.headers,
+      "idempotency-key": "nocsrf-1",
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
   });
 
   it("404s unknown and malformed project ids", async () => {
     const zip = simpleZip();
     const unknown = await upload(app, "proj_missing1", zip, {
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": "missing-1",
     });
     expect(unknown.statusCode).toBe(404);
     const malformed = await upload(app, "nope", zip, {
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": "missing-2",
     });
     expect(malformed.statusCode).toBe(404);
@@ -172,7 +165,7 @@ describe("ZIP upload API (4.2)", () => {
     try {
       const zip = buildZip([{ name: "index.html", data: "x".repeat(4096), method: 0 }]);
       const res = await upload(extra.app, extra.projectId, zip, {
-        "x-admin-token": "test-token",
+        ...extra.authn.mutationHeaders,
         "idempotency-key": "big-1",
       });
       expect(res.statusCode).toBe(413);
@@ -206,7 +199,7 @@ describe("ZIP upload API (4.2)", () => {
       url: `/api/v1/projects/${projectId}/deployments`,
       headers: {
         "content-type": `multipart/form-data; boundary=${boundary}`,
-        "x-admin-token": "test-token",
+        ...authn.mutationHeaders,
         "idempotency-key": "truncated-1",
       },
       payload: partial,
@@ -226,14 +219,14 @@ describe("ZIP upload API (4.2)", () => {
   it("idempotent retries return the same deployment; conflicting archives 409", async () => {
     const zip = simpleZip();
     const first = await upload(app, projectId, zip, {
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": "retry-1",
     });
     expect(first.statusCode).toBe(202);
     const firstId = first.json().data.id;
 
     const retry = await upload(app, projectId, zip, {
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": "retry-1",
     });
     expect(retry.statusCode).toBe(202);
@@ -246,7 +239,7 @@ describe("ZIP upload API (4.2)", () => {
 
     const different = buildZip([{ name: "index.html", data: "<html>other</html>" }]);
     const conflict = await upload(app, projectId, different, {
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": "retry-1",
     });
     expect(conflict.statusCode).toBe(409);
@@ -255,18 +248,19 @@ describe("ZIP upload API (4.2)", () => {
 
   it("requires the Idempotency-Key header", async () => {
     const res = await upload(app, projectId, simpleZip(), {
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
     });
     expect(res.statusCode).toBe(400);
   });
 
   it("serves deployment detail, status, and list endpoints; cancels queued work", async () => {
     const res = await upload(app, projectId, simpleZip(), {
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": "detail-1",
     });
     const id = res.json().data.id as string;
-    const headers = { "x-admin-token": "test-token" };
+    const headers = authn.headers;
+    const mutHeaders = authn.mutationHeaders;
 
     const detail = await app.inject({
       method: "GET",
@@ -295,7 +289,7 @@ describe("ZIP upload API (4.2)", () => {
     const cancelled = await app.inject({
       method: "POST",
       url: `/api/v1/deployments/${id}/cancel`,
-      headers,
+      headers: mutHeaders,
     });
     expect(cancelled.statusCode).toBe(200);
     expect(cancelled.json().data.status).toBe("cancelled");
@@ -303,7 +297,7 @@ describe("ZIP upload API (4.2)", () => {
     const again = await app.inject({
       method: "POST",
       url: `/api/v1/deployments/${id}/cancel`,
-      headers,
+      headers: mutHeaders,
     });
     expect(again.statusCode).toBe(409);
   });

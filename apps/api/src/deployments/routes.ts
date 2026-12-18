@@ -1,9 +1,9 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { API_PREFIX, successEnvelope } from "@staticcloud/shared";
 import { z } from "zod";
-import type { AppConfig } from "../config.js";
-import { serviceUnavailableError } from "../errors.js";
-import { deployAdminPreHandler } from "./auth.js";
+import type { AuthService } from "../auth/index.js";
+import { csrfProtection, requireAuth } from "../auth/index.js";
+import { unauthorizedError } from "../errors.js";
 import type { DeploymentPublisher } from "./publish.js";
 import type { DeploymentService } from "./service.js";
 
@@ -13,66 +13,89 @@ const rollbackBodySchema = z.object({
   releaseId: z.string().min(1).optional(),
   previous: z.boolean().optional(),
 });
+
 /**
- * Deployment management routes (Phase 4.2). All routes require the
- * temporary admin token (see auth.ts). State transitions beyond upload
- * are owned by the queue (Phase 4.6); the full status/progress API is 4.10.
+ * Deployment management routes. Phase 6.8 hard cutover: every route
+ * requires a session (401 without one) and mutations require the
+ * per-session CSRF token; per-resource permissions are enforced in
+ * the deployment service/publisher.
  */
 export function registerDeploymentRoutes(
   app: FastifyInstance,
   service: DeploymentService,
-  config: AppConfig,
-  publisher?: DeploymentPublisher,
+  publisher: DeploymentPublisher,
+  auth: AuthService,
 ): void {
-  const auth = deployAdminPreHandler(config);
+  const session = requireAuth(auth);
+  const csrf = csrfProtection(auth);
   const project = `${API_PREFIX}/projects/:id`;
   const projectDeployments = `${project}/deployments`;
   const deployment = `${API_PREFIX}/deployments/:id`;
 
-  // Project detail/releases/history moved to the projects module
-  // (Phase 5.4/5.9); paths are unchanged. Upload stays here because it
-  // is owned by the deployment engine.
-  app.post(projectDeployments, { preHandler: auth }, async (request, reply) => {
-    const { deployment: record } = await service.upload(request);
-    return reply.code(202).send(successEnvelope(record, request.id));
-  });
+  const userOf = (request: FastifyRequest) => {
+    if (!request.identity) throw unauthorizedError("Authentication required");
+    return request.identity.user;
+  };
 
-  // Rollback (Phase 4.11): reference-switch re-activation of a previously
-  // published release, journaled as a kind=rollback deployment record.
-  app.post(`${project}/rollback`, { preHandler: auth }, async (request) => {
+  // Upload stays here because it is owned by the deployment engine.
+  app.post(
+    projectDeployments,
+    { preHandler: [session, csrf] },
+    async (request, reply) => {
+      const { deployment: record } = await service.upload(request);
+      return reply.code(202).send(successEnvelope(record, request.id));
+    },
+  );
+
+  // Rollback: reference-switch re-activation of a previously published
+  // release, journaled as a kind=rollback deployment record.
+  app.post(`${project}/rollback`, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
     const body = rollbackBodySchema.parse(request.body ?? {});
-    if (!publisher) throw serviceUnavailableError("Rollback is not available");
-    const result = await publisher.rollback(id, {
-      ...(body.releaseId ? { releaseId: body.releaseId } : {}),
-      ...(body.previous ? { previous: true } : {}),
-    });
+    const result = await publisher.rollback(
+      id,
+      {
+        ...(body.releaseId ? { releaseId: body.releaseId } : {}),
+        ...(body.previous ? { previous: true } : {}),
+      },
+      userOf(request),
+    );
     return successEnvelope(result, request.id);
   });
 
-  app.get(deployment, { preHandler: auth }, async (request) => {
+  app.get(deployment, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };
-    return successEnvelope(await service.getDeployment(id), request.id);
+    return successEnvelope(await service.getDeployment(id, userOf(request)), request.id);
   });
 
-  app.get(`${deployment}/status`, { preHandler: auth }, async (request) => {
+  app.get(`${deployment}/status`, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };
-    return successEnvelope(await service.getDeploymentStatus(id), request.id);
+    return successEnvelope(
+      await service.getDeploymentStatus(id, userOf(request)),
+      request.id,
+    );
   });
 
-  app.post(`${deployment}/cancel`, { preHandler: auth }, async (request) => {
+  app.post(`${deployment}/cancel`, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
-    return successEnvelope(await service.cancelDeployment(id), request.id);
+    return successEnvelope(
+      await service.cancelDeployment(id, userOf(request)),
+      request.id,
+    );
   });
 
-  // Phase 4.8 explicit publication: the queue auto-publishes only when
-  // the captured precondition still matches; this endpoint is the
-  // operator decision point for mismatches (optionally forced).
-  app.post(`${deployment}/publish`, { preHandler: auth }, async (request) => {
+  // Explicit publication: the queue auto-publishes only when the
+  // captured precondition still matches; this endpoint is the
+  // operator decision point for mismatches (optionally forced). The
+  // publisher rechecks both the requester's and the initiator's
+  // current permission at commit time (AUTH-08).
+  app.post(`${deployment}/publish`, { preHandler: [session, csrf] }, async (request) => {
     const { id } = request.params as { id: string };
     const body = publishBodySchema.parse(request.body ?? {});
-    if (!publisher) throw serviceUnavailableError("Publishing is not available");
-    const record = await publisher.publishDeployment(id, { force: body.force ?? false });
+    const record = await publisher.publishDeployment(id, {
+      force: body.force ?? false,
+      actor: userOf(request),
+    });
     return successEnvelope(record, request.id);
   });
 }

@@ -6,6 +6,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { DeploymentMetadata, DeploymentState } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { loadConfig, type AppConfig } from "../config.js";
 import { newDeploymentId, newOperationId, newReleaseId } from "../storage/ids.js";
 import { createStorageServices, type StorageServices } from "../storage/index.js";
@@ -368,6 +369,7 @@ describe("resumable mid-stage recovery (4.13)", () => {
 
 describe("corrupt unpublished release isolation (4.13, HTTP)", () => {
   let app: FastifyInstance;
+  let authn: TestSession;
   let counter = 0;
 
   async function upload(targetProjectId: string, marker: string): Promise<string> {
@@ -379,7 +381,7 @@ describe("corrupt unpublished release isolation (4.13, HTTP)", () => {
       url: `/api/v1/projects/${targetProjectId}/deployments`,
       headers: {
         "content-type": `multipart/form-data; boundary=${boundary}`,
-        "x-admin-token": "test-token",
+        ...authn.mutationHeaders,
         "idempotency-key": `crash-http-${counter}`,
       },
       payload: Buffer.concat([
@@ -398,9 +400,9 @@ describe("corrupt unpublished release isolation (4.13, HTTP)", () => {
     const env = {
       NODE_ENV: "test",
       DATA_ROOT: dataRoot,
-      DEPLOY_ADMIN_TOKEN: "test-token",
     };
     app = await buildApp({ env });
+    authn = await superAdminAuth(app);
     const { project: good } = await app.storage.projects.createProject({
       name: "Good",
       slug: "crash-good",

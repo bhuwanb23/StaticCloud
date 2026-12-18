@@ -21,10 +21,15 @@ import {
   sendHostingUnavailable,
   sendMaintenanceIfAvailable,
   sendSiteErrorState,
+  sendSiteForbidden,
   sendSiteNotFound,
   sendSiteSuspended,
+  sendSiteUnauthorized,
   type HostingErrorServices,
 } from "./errors.js";
+import type { AuthService } from "../auth/index.js";
+import { resolveIdentity } from "../auth/index.js";
+import { isPlatformAdmin, projectRoleOf } from "../auth/index.js";
 
 /**
  * Hosting routes: algorithm H-01 pipeline with the Phase 3.11 error
@@ -55,6 +60,7 @@ async function handleSiteRequest(
   hosting: HostingServices,
   request: FastifyRequest,
   reply: FastifyReply,
+  auth?: AuthService,
 ): Promise<unknown> {
   const { slug } = request.params as { slug: string };
   const services = errorServices(app, hosting);
@@ -125,6 +131,41 @@ async function handleSiteRequest(
       status: 404,
     });
     return sendSiteNotFound(request, reply);
+  }
+
+  // Phase 6.9 website visibility (AUTH-09): enforced for every asset
+  // once the site is active, before any resolution. `public` serves
+  // anonymously; `authenticated` requires any valid session;
+  // `restricted` additionally requires membership or platform admin.
+  const visibility = entry.visibility ?? "public";
+  if (visibility !== "public" && auth) {
+    const identity = await resolveIdentity(auth, request);
+    if (!identity) {
+      logHostingFailure(request, "visibility-unauthorized", {
+        projectId: entry.projectId,
+        slug,
+        status: 401,
+      });
+      return sendSiteUnauthorized(request, reply);
+    }
+    if (visibility === "restricted" && !isPlatformAdmin(identity.user)) {
+      const ownership = await app.storage.repositories.ownership
+        .get(entry.projectId)
+        .catch(() => null);
+      const role = ownership
+        ? projectRoleOf(identity.user.id, ownership)
+        : identity.user.id === entry.ownerId
+          ? "owner"
+          : null;
+      if (role === null) {
+        logHostingFailure(request, "visibility-forbidden", {
+          projectId: entry.projectId,
+          slug,
+          status: 403,
+        });
+        return sendSiteForbidden(request, reply);
+      }
+    }
   }
 
   // Single-decode policy (3.7): decode the *raw* URL remainder exactly
@@ -208,13 +249,16 @@ async function handleSiteRequest(
     .header("Content-Type", contentType)
     .header("X-Content-Type-Options", "nosniff")
     .header("ETag", etag)
+    // Non-public sites must never enter shared caches (AUTH-09).
     .header(
       "Cache-Control",
-      cacheControlFor({
-        relativePath: resolved.relativePath,
-        isEntryPoint: isEntry,
-        preset: policy.cachePreset,
-      }),
+      visibility !== "public"
+        ? "private, no-store"
+        : cacheControlFor({
+            relativePath: resolved.relativePath,
+            isEntryPoint: isEntry,
+            preset: policy.cachePreset,
+          }),
     );
   if (mtimeMs !== null) {
     reply.header("Last-Modified", new Date(mtimeMs).toUTCString());
@@ -276,6 +320,7 @@ async function handleSiteRequest(
 export function registerHostingRoutes(
   app: FastifyInstance,
   hosting: HostingServices,
+  auth?: AuthService,
 ): void {
   // Canonical form is /sites/<slug>/ — redirect the bare slug (query kept).
   app.get(`${SITES_PREFIX}/:slug`, async (request, reply) => {
@@ -289,6 +334,6 @@ export function registerHostingRoutes(
   });
 
   app.all(`${SITES_PREFIX}/:slug/*`, async (request, reply) => {
-    return handleSiteRequest(app, hosting, request, reply);
+    return handleSiteRequest(app, hosting, request, reply, auth);
   });
 }

@@ -35,7 +35,9 @@ export type HostingErrorCategory =
   | "invalid-path"
   | "asset-not-found"
   | "integrity"
-  | "io";
+  | "io"
+  | "visibility-unauthorized"
+  | "visibility-forbidden";
 
 export function logHostingFailure(
   request: FastifyRequest,
@@ -71,6 +73,16 @@ function sendEnvelope(
 
 export function sendSiteNotFound(request: FastifyRequest, reply: FastifyReply) {
   return sendEnvelope(request, reply, 404, "NOT_FOUND", "Site not found");
+}
+
+/** Phase 6.9: non-public site requested without a valid session. */
+export function sendSiteUnauthorized(request: FastifyRequest, reply: FastifyReply) {
+  return sendEnvelope(request, reply, 401, "UNAUTHORIZED", "Authentication required");
+}
+
+/** Phase 6.9: restricted site requested by a non-member. */
+export function sendSiteForbidden(request: FastifyRequest, reply: FastifyReply) {
+  return sendEnvelope(request, reply, 403, "FORBIDDEN", "Access denied");
 }
 
 export function sendHostingUnavailable(request: FastifyRequest, reply: FastifyReply) {

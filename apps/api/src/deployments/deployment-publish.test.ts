@@ -5,6 +5,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { DeploymentState } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { buildZip } from "./fixtures.js";
 
 /**
@@ -14,6 +15,7 @@ import { buildZip } from "./fixtures.js";
  */
 let root: string;
 let app: FastifyInstance;
+let authn: TestSession;
 let projectId = "";
 let otherProjectId = "";
 const slug = "publish-site";
@@ -65,7 +67,7 @@ async function uploadZip(targetProjectId: string, marker: string): Promise<strin
     url: `/api/v1/projects/${targetProjectId}/deployments`,
     headers: {
       "content-type": `multipart/form-data; boundary=${boundary}`,
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": `publish-${counter}`,
     },
     payload: Buffer.concat([head, zip, tail]),
@@ -82,7 +84,12 @@ async function publish(
   return app.inject({
     method: "POST",
     url: `/api/v1/deployments/${deploymentId}/publish`,
-    headers: { "x-admin-token": token, "content-type": "application/json" },
+    // Phase 6.8: default is the seeded session; a non-default token
+    // exercises the unauthenticated path (401).
+    headers:
+      token === "test-token"
+        ? { ...authn.mutationHeaders, "content-type": "application/json" }
+        : { "x-admin-token": token, "content-type": "application/json" },
     payload: JSON.stringify(body),
   });
 }
@@ -99,7 +106,6 @@ beforeEach(async () => {
     env: {
       NODE_ENV: "test",
       DATA_ROOT: path.join(root, "data"),
-      DEPLOY_ADMIN_TOKEN: "test-token",
       PUBLIC_BASE_URL: "https://example.test",
     },
   });
@@ -115,6 +121,7 @@ beforeEach(async () => {
     ownerId: "user_owner",
   });
   otherProjectId = other.id;
+  authn = await superAdminAuth(app);
 });
 
 afterEach(async () => {

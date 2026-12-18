@@ -11,6 +11,7 @@ import type {
 } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
 import { loadConfig } from "../config.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { verifyReleaseManifest } from "../storage/integrity.js";
 import { newDeploymentId, newOperationId } from "../storage/ids.js";
 import { createStorageServices, type StorageServices } from "../storage/index.js";
@@ -294,6 +295,7 @@ describe("deployment queue (4.6, manual)", () => {
 
 describe("deployment queue (4.6, HTTP)", () => {
   let app: FastifyInstance;
+  let authn: TestSession;
   let appRoot: string;
   let httpProjectId = "";
   let uploadCounter = 0;
@@ -306,7 +308,7 @@ describe("deployment queue (4.6, HTTP)", () => {
       url: `/api/v1/projects/${httpProjectId}/deployments`,
       headers: {
         "content-type": contentType,
-        "x-admin-token": "test-token",
+        ...authn.mutationHeaders,
         "idempotency-key": `queue-http-${uploadCounter}`,
       },
       payload,
@@ -321,7 +323,6 @@ describe("deployment queue (4.6, HTTP)", () => {
       env: {
         NODE_ENV: "test",
         DATA_ROOT: path.join(appRoot, "data"),
-        DEPLOY_ADMIN_TOKEN: "test-token",
       },
     });
     const { project: created } = await app.storage.projects.createProject({
@@ -330,6 +331,7 @@ describe("deployment queue (4.6, HTTP)", () => {
       ownerId: "user_owner",
     });
     httpProjectId = created.id;
+    authn = await superAdminAuth(app);
   });
 
   afterEach(async () => {
@@ -373,7 +375,7 @@ describe("deployment queue (4.6, HTTP)", () => {
       url: `/api/v1/projects/${httpProjectId}/deployments`,
       headers: {
         "content-type": contentType,
-        "x-admin-token": "test-token",
+        ...authn.mutationHeaders,
         "idempotency-key": "queue-full-1",
       },
       payload,
@@ -424,7 +426,6 @@ describe("deployment queue (4.6, HTTP)", () => {
       env: {
         NODE_ENV: "test",
         DATA_ROOT: dataRoot,
-        DEPLOY_ADMIN_TOKEN: "test-token",
       },
     });
     httpProjectId = (await app.storage.repositories.projects.get(httpProjectId)).id;

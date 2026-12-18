@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import type { DeploymentMetadata } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
 import { loadConfig } from "../config.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { newDeploymentId, newOperationId } from "../storage/ids.js";
 import { createStorageServices, type StorageServices } from "../storage/index.js";
 import { StorageFilesystem } from "../storage/filesystem.js";
@@ -185,6 +186,7 @@ describe("transition validator + progress (4.10, manual)", () => {
 describe("status DTO (4.10, HTTP)", () => {
   let root: string;
   let app: FastifyInstance;
+  let authn: TestSession;
   let projectId = "";
   let counter = 0;
 
@@ -196,7 +198,7 @@ describe("status DTO (4.10, HTTP)", () => {
       url: `/api/v1/projects/${projectId}/deployments`,
       headers: {
         "content-type": `multipart/form-data; boundary=${boundary}`,
-        "x-admin-token": "test-token",
+        ...authn.mutationHeaders,
         "idempotency-key": `status-${counter}`,
       },
       payload: Buffer.concat([
@@ -215,7 +217,7 @@ describe("status DTO (4.10, HTTP)", () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/deployments/${id}/status`,
-      headers: { "x-admin-token": "test-token" },
+      headers: authn.headers,
     });
     expect(res.statusCode).toBe(200);
     return res.json().data;
@@ -227,7 +229,6 @@ describe("status DTO (4.10, HTTP)", () => {
       env: {
         NODE_ENV: "test",
         DATA_ROOT: path.join(root, "data"),
-        DEPLOY_ADMIN_TOKEN: "test-token",
         PUBLIC_BASE_URL: "https://example.test",
       },
     });
@@ -237,6 +238,7 @@ describe("status DTO (4.10, HTTP)", () => {
       ownerId: "user_owner",
     });
     projectId = project.id;
+    authn = await superAdminAuth(app);
   });
 
   afterEach(async () => {
@@ -280,7 +282,6 @@ describe("status DTO (4.10, HTTP)", () => {
       env: {
         NODE_ENV: "test",
         DATA_ROOT: dataRoot,
-        DEPLOY_ADMIN_TOKEN: "test-token",
         PUBLIC_BASE_URL: "https://example.test",
       },
     });

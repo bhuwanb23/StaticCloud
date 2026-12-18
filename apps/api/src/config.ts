@@ -20,9 +20,6 @@ const logLevelSchema = z.enum([
 ]);
 export type LogLevel = z.infer<typeof logLevelSchema>;
 
-const authModeSchema = z.enum(["none", "development-bypass", "entra-id"]);
-export type AuthMode = z.infer<typeof authModeSchema>;
-
 const configSchema = z.object({
   NODE_ENV: environmentSchema.default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -33,7 +30,6 @@ const configSchema = z.object({
   LOG_LEVEL: logLevelSchema.optional(),
   PUBLIC_BASE_URL: z.url().optional(),
   CORS_ORIGINS: z.string().optional(),
-  AUTH_MODE: authModeSchema.default("none"),
   PROJECT_QUOTA_BYTES: z.coerce
     .number()
     .int()
@@ -79,10 +75,6 @@ const configSchema = z.object({
     .int()
     .min(0)
     .default(30 * 24 * 60 * 60 * 1000),
-  // Temporary deployment admin secret (Phase 4; Entra arrives Phase 6).
-  // Never logged; an empty value is treated as unset (fail-closed routes).
-  DEPLOY_ADMIN_TOKEN: z.string().optional(),
-  DEPLOY_ACTOR_ID: z.string().min(1).max(200).default("admin_operator"),
   // Phase 6 native identity: one-time bootstrap secret (trusted server
   // configuration only; never logged, empty = unset and bootstrap closed).
   BOOTSTRAP_SECRET: z.string().optional(),
@@ -102,7 +94,6 @@ export type AppConfig = {
   logLevel: LogLevel;
   publicBaseUrl?: string;
   corsOrigins: string[];
-  authMode: AuthMode;
   projectQuotaBytes: number;
   releaseQuotaBytes: number;
   maxRetainedReleases: number;
@@ -121,9 +112,6 @@ export type AppConfig = {
   releaseRetentionMinAgeMs: number;
   stagingRetentionMs: number;
   projectDeletionRetentionMs: number;
-  /** Unset/empty = deployment routes fail closed (503). Never logged. */
-  deployAdminToken?: string;
-  deployActorId: string;
   /** Phase 6: one-time first-admin bootstrap secret. Never logged. */
   bootstrapSecret?: string;
   sessionIdleMs: number;
@@ -164,11 +152,6 @@ export function loadConfig(
   }
   const raw = parsed.data;
 
-  if (raw.NODE_ENV === "production" && raw.AUTH_MODE === "development-bypass") {
-    throw new Error(
-      "Invalid StaticCloud configuration: development authentication bypass is not allowed in production",
-    );
-  }
   if (raw.NODE_ENV === "production" && !raw.PUBLIC_BASE_URL) {
     throw new Error(
       "Invalid StaticCloud configuration: PUBLIC_BASE_URL is required in production",
@@ -208,9 +191,6 @@ export function loadConfig(
       "Invalid StaticCloud configuration: MAX_SINGLE_FILE_BYTES must not exceed MAX_EXTRACTED_BYTES",
     );
   }
-  const deployAdminToken = raw.DEPLOY_ADMIN_TOKEN?.trim()
-    ? raw.DEPLOY_ADMIN_TOKEN
-    : undefined;
   const bootstrapSecret = raw.BOOTSTRAP_SECRET?.trim() ? raw.BOOTSTRAP_SECRET : undefined;
   if (raw.SESSION_IDLE_MS >= raw.SESSION_ABSOLUTE_MS) {
     throw new Error(
@@ -228,7 +208,6 @@ export function loadConfig(
     logLevel: raw.LOG_LEVEL ?? defaultLogLevel(raw.NODE_ENV),
     ...(raw.PUBLIC_BASE_URL ? { publicBaseUrl: raw.PUBLIC_BASE_URL } : {}),
     corsOrigins,
-    authMode: raw.AUTH_MODE,
     projectQuotaBytes: raw.PROJECT_QUOTA_BYTES,
     releaseQuotaBytes: raw.RELEASE_QUOTA_BYTES,
     maxRetainedReleases: raw.MAX_RETAINED_RELEASES,
@@ -248,8 +227,6 @@ export function loadConfig(
     releaseRetentionMinAgeMs: raw.RELEASE_RETENTION_MIN_AGE_MS,
     stagingRetentionMs: raw.STAGING_RETENTION_MS,
     projectDeletionRetentionMs: raw.PROJECT_DELETION_RETENTION_MS,
-    ...(deployAdminToken ? { deployAdminToken } : {}),
-    deployActorId: raw.DEPLOY_ACTOR_ID,
     ...(bootstrapSecret ? { bootstrapSecret } : {}),
     sessionIdleMs: raw.SESSION_IDLE_MS,
     sessionAbsoluteMs: raw.SESSION_ABSOLUTE_MS,
@@ -266,12 +243,10 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     host: config.host,
     port: config.port,
     logLevel: config.logLevel,
-    authMode: config.authMode,
     dataRootConfigured: Boolean(config.dataRoot),
     webDistConfigured: Boolean(config.webDistDir),
     publicBaseUrlConfigured: Boolean(config.publicBaseUrl),
     corsOriginsCount: config.corsOrigins.length,
-    deployAdminTokenConfigured: Boolean(config.deployAdminToken),
     maxZipBytes: config.maxZipBytes,
     queueMaxJobs: config.queueMaxJobs,
     releaseRetentionMinAgeMs: config.releaseRetentionMinAgeMs,

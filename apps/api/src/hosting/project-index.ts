@@ -1,4 +1,8 @@
-import type { ProjectHostingSettings, ProjectMetadata } from "@staticcloud/shared";
+import type {
+  ProjectHostingSettings,
+  ProjectMetadata,
+  ProjectVisibility,
+} from "@staticcloud/shared";
 import type {
   JsonMetadataRepository,
   RepositoryChangeEvent,
@@ -18,9 +22,12 @@ import type {
 export interface ProjectIndexEntry {
   slug: string;
   projectId: string;
+  ownerId: string;
   status: ProjectMetadata["status"];
   activeReleaseId: string | null;
   revision: number;
+  /** Phase 6.9 website visibility; absent on legacy records = public. */
+  visibility?: ProjectVisibility;
   hosting?: ProjectHostingSettings;
 }
 
@@ -28,9 +35,11 @@ function toEntry(project: ProjectMetadata): ProjectIndexEntry {
   return {
     slug: project.slug,
     projectId: project.id,
+    ownerId: project.ownerId,
     status: project.status,
     activeReleaseId: project.activeReleaseId,
     revision: project.revision,
+    ...(project.visibility ? { visibility: project.visibility } : {}),
     ...(project.hosting ? { hosting: { ...project.hosting } } : {}),
   };
 }

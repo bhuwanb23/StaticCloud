@@ -5,6 +5,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { DeploymentMetadata, DeploymentState } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { buildZip } from "./fixtures.js";
 
 /**
@@ -15,6 +16,7 @@ import { buildZip } from "./fixtures.js";
  */
 let root: string;
 let app: FastifyInstance;
+let authn: TestSession;
 let alphaId = "";
 let betaId = "";
 let counter = 0;
@@ -22,7 +24,6 @@ const ALPHA = "alpha-site";
 const BETA = "beta-site";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const TOKEN = { "x-admin-token": "test-token" };
 
 async function waitForStatus(id: string, statuses: DeploymentState[]) {
   const deadline = Date.now() + 15_000;
@@ -50,7 +51,7 @@ async function uploadZip(
     url: `/api/v1/projects/${projectId}/deployments`,
     headers: {
       "content-type": `multipart/form-data; boundary=${boundary}`,
-      ...TOKEN,
+      ...authn.mutationHeaders,
       "idempotency-key": `validation-${counter}`,
     },
     payload: Buffer.concat([
@@ -95,7 +96,7 @@ async function timeline(projectId: string) {
   const res = await app.inject({
     method: "GET",
     url: `/api/v1/projects/${projectId}/deployments`,
-    headers: TOKEN,
+    headers: authn.headers,
   });
   expect(res.statusCode).toBe(200);
   return res.json().data as DeploymentMetadata[];
@@ -105,7 +106,6 @@ function buildEnv() {
   return {
     NODE_ENV: "test",
     DATA_ROOT: path.join(root, "data"),
-    DEPLOY_ADMIN_TOKEN: "test-token",
     PUBLIC_BASE_URL: "https://example.test",
   };
 }
@@ -126,6 +126,7 @@ beforeEach(async () => {
     ownerId: "user_owner",
   });
   betaId = beta.id;
+  authn = await superAdminAuth(app);
 });
 
 afterEach(async () => {

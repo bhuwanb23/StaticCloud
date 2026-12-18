@@ -6,6 +6,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { DeploymentState } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { verifyReleaseManifest } from "../storage/integrity.js";
 import { buildZip } from "./fixtures.js";
 
@@ -15,6 +16,7 @@ import { buildZip } from "./fixtures.js";
  */
 let root: string;
 let app: FastifyInstance;
+let authn: TestSession;
 let projectId = "";
 const slug = "versioned-site";
 let counter = 0;
@@ -47,7 +49,7 @@ async function uploadZip(zip: Buffer): Promise<string> {
     url: `/api/v1/projects/${projectId}/deployments`,
     headers: {
       "content-type": `multipart/form-data; boundary=${boundary}`,
-      "x-admin-token": "test-token",
+      ...authn.mutationHeaders,
       "idempotency-key": `versioned-${counter}`,
     },
     payload: Buffer.concat([head, zip, tail]),
@@ -79,7 +81,6 @@ beforeEach(async () => {
     env: {
       NODE_ENV: "test",
       DATA_ROOT: path.join(root, "data"),
-      DEPLOY_ADMIN_TOKEN: "test-token",
     },
   });
   const { project } = await app.storage.projects.createProject({
@@ -88,6 +89,7 @@ beforeEach(async () => {
     ownerId: "user_owner",
   });
   projectId = project.id;
+  authn = await superAdminAuth(app);
 });
 
 afterEach(async () => {

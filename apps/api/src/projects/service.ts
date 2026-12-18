@@ -897,10 +897,19 @@ export class ProjectService {
         { projectId, actor, revision: deleted.revision },
         "Project deleted (tombstone)",
       );
+      await this.#audit?.record({
+        actorUserId: actor,
+        action: "project.deleted",
+        outcome: "success",
+        targetType: "project",
+        targetId: projectId,
+        requestId: meta.requestId,
+        ip: meta.ip,
+        summary: `slug ${deleted.slug}`,
+      });
       return deleted;
     });
   }
-
   /**
    * Physically purge tombstones older than the retention window:
    * remove the project directory plus ownership/project records. Slug
@@ -1349,10 +1358,13 @@ export class ProjectService {
     projectId: string,
     page: number,
     pageSize: number,
-    kind?: DeploymentKind,
-    status?: DeploymentState,
+    kind: DeploymentKind | undefined,
+    status: DeploymentState | undefined,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
   ) {
-    await this.#projectOr404(projectId);
+    const project = await this.#projectOr404(projectId);
+    await this.#assertProjectPerm(actor, "deployment.view", project, meta);
     const result = await this.#deployments().list({
       filter: (d) =>
         d.projectId === projectId &&
@@ -1369,8 +1381,15 @@ export class ProjectService {
     };
   }
 
-  async listReleases(projectId: string, page: number, pageSize: number) {
-    await this.#projectOr404(projectId);
+  async listReleases(
+    projectId: string,
+    page: number,
+    pageSize: number,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
+  ) {
+    const project = await this.#projectOr404(projectId);
+    await this.#assertProjectPerm(actor, "release.view", project, meta);
     const result = await this.#releases().list({
       filter: (r) => r.projectId === projectId,
       page,
@@ -1384,7 +1403,12 @@ export class ProjectService {
     };
   }
 
-  async getRelease(projectId: string, releaseId: string) {
+  async getRelease(
+    projectId: string,
+    releaseId: string,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
+  ) {
     const project = await this.#projectOr404(projectId);
     if (!RELEASE_ID_RE.test(releaseId)) throw notFoundError("Release not found");
     let release: ReleaseMetadata;
@@ -1395,6 +1419,7 @@ export class ProjectService {
       throw error;
     }
     if (release.projectId !== project.id) throw notFoundError("Release not found");
+    await this.#assertProjectPerm(actor, "release.view", project, meta);
     let files: Array<{
       path: string;
       size: number;
@@ -1415,8 +1440,15 @@ export class ProjectService {
   }
 
   /** Merged deployment/release/lifecycle timeline (synthesized, no new store). */
-  async getActivity(projectId: string, page: number, pageSize: number) {
+  async getActivity(
+    projectId: string,
+    page: number,
+    pageSize: number,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
+  ) {
     const project = await this.#projectOr404(projectId, { includeDeleted: true });
+    await this.#assertProjectPerm(actor, "project.view", project, meta);
     const events: ProjectActivityEvent[] = [
       {
         id: `project-created:${project.id}`,

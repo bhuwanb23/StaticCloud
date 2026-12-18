@@ -7,16 +7,21 @@ import { pipeline } from "node:stream/promises";
 import type { FastifyRequest } from "fastify";
 import type {
   DeploymentMetadata,
+  OwnershipMetadata,
   ProjectMetadata,
   ReleaseMetadata,
+  UserMetadata,
 } from "@staticcloud/shared";
 import type { AppConfig } from "../config.js";
+import { hasProjectPermission, type ProjectPermission } from "../auth/permissions.js";
 import {
   conflictError,
+  forbiddenError,
   notFoundError,
   payloadTooLargeError,
   rateLimitedError,
   serviceUnavailableError,
+  unauthorizedError,
   validationError,
 } from "../errors.js";
 import { quotaExceededError } from "../storage/errors.js";
@@ -126,16 +131,46 @@ export class DeploymentService {
     }
   }
 
-  async getDeployment(id: string): Promise<DeploymentMetadata> {
+  async #assertPerm(
+    actor: UserMetadata,
+    permission: ProjectPermission,
+    project: ProjectMetadata,
+  ): Promise<void> {
+    let ownership: OwnershipMetadata | null = null;
+    try {
+      ownership = await this.#storage.repositories.ownership.get(project.id);
+    } catch {
+      ownership = null;
+    }
+    const effective: OwnershipMetadata = ownership ?? {
+      schemaVersion: 1,
+      projectId: project.id,
+      ownerId: project.ownerId,
+      collaborators: [],
+      revision: 1,
+      updatedAt: project.updatedAt,
+    };
+    if (!hasProjectPermission(actor, permission, effective)) {
+      throw forbiddenError("You do not have access to this project");
+    }
+  }
+
+  async getDeployment(id: string, actor?: UserMetadata): Promise<DeploymentMetadata> {
     if (!DEPLOYMENT_ID_RE.test(id)) {
       throw notFoundError("Deployment not found");
     }
+    let record: DeploymentMetadata;
     try {
-      return await this.#deployments().get(id);
+      record = await this.#deployments().get(id);
     } catch (error) {
       if (isNotFound(error)) throw notFoundError("Deployment not found");
       throw error;
     }
+    if (actor) {
+      const project = await this.#projectOr404(record.projectId);
+      await this.#assertPerm(actor, "deployment.view", project);
+    }
+    return record;
   }
 
   async listForProject(
@@ -234,8 +269,8 @@ export class DeploymentService {
    * (or was interrupted); counts summarize validation findings. A
    * committed publication is never reported as a pre-commit failure.
    */
-  async getDeploymentStatus(id: string) {
-    const record = await this.getDeployment(id);
+  async getDeploymentStatus(id: string, actor?: UserMetadata) {
+    const record = await this.getDeployment(id, actor);
     let publishedUrl: string | null = record.publishedUrl ?? null;
     if (!publishedUrl && record.status === "published") {
       try {
@@ -253,8 +288,12 @@ export class DeploymentService {
     };
   }
 
-  async cancelDeployment(id: string): Promise<DeploymentMetadata> {
-    const record = await this.getDeployment(id);
+  async cancelDeployment(id: string, actor?: UserMetadata): Promise<DeploymentMetadata> {
+    const record = await this.getDeployment(id, actor);
+    if (actor) {
+      const project = await this.#projectOr404(record.projectId);
+      await this.#assertPerm(actor, "deployment.publish", project);
+    }
     const processing = ["validating", "extracting", "verifying", "preparing"];
     if (processing.includes(record.status) && this.#queue) {
       const handled = await this.#queue.cancel(id);
@@ -329,7 +368,9 @@ export class DeploymentService {
    */
   async upload(request: FastifyRequest): Promise<UploadResult> {
     const { id: projectId } = request.params as { id: string };
-    const actor = this.#config.deployActorId;
+    const identityUser = request.identity?.user;
+    if (!identityUser) throw unauthorizedError("Authentication required");
+    const actor = identityUser.id;
     const maxZipBytes = this.#config.maxZipBytes;
 
     let part;
@@ -371,6 +412,12 @@ export class DeploymentService {
 
     try {
       const project = await this.#projectOr404(projectId);
+      try {
+        await this.#assertPerm(identityUser, "deployment.upload", project);
+      } catch (error) {
+        await drainStream(fileStream);
+        throw error;
+      }
       if (
         project.status !== "ready" &&
         project.status !== "creating" &&

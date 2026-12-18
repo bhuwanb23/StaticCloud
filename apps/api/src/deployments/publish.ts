@@ -1,6 +1,18 @@
-import type { DeploymentMetadata, ProjectMetadata } from "@staticcloud/shared";
+import type {
+  DeploymentMetadata,
+  OwnershipMetadata,
+  ProjectMetadata,
+  UserMetadata,
+} from "@staticcloud/shared";
 import type { AppConfig } from "../config.js";
-import { conflictError, notFoundError, validationError } from "../errors.js";
+import type { AuditService } from "../auth/audit.js";
+import { hasProjectPermission } from "../auth/permissions.js";
+import {
+  conflictError,
+  forbiddenError,
+  notFoundError,
+  validationError,
+} from "../errors.js";
 import { hostingPolicyFromSettings } from "../hosting/asset-resolver.js";
 import type { HostingServices } from "../hosting/routes.js";
 import { newDeploymentId, newOperationId } from "../storage/ids.js";
@@ -44,16 +56,75 @@ export class DeploymentPublisher {
   readonly #config: AppConfig;
   readonly #hosting: HostingServices | undefined;
   readonly #logger: PublishLogger | undefined;
+  readonly #audit: AuditService | undefined;
 
   constructor(
     storage: StorageServices,
     config: AppConfig,
-    options: { hosting?: HostingServices; logger?: PublishLogger } = {},
+    options: {
+      hosting?: HostingServices;
+      logger?: PublishLogger;
+      audit?: AuditService;
+    } = {},
   ) {
     this.#storage = storage;
     this.#config = config;
     this.#hosting = options.hosting;
     this.#logger = options.logger;
+    this.#audit = options.audit;
+  }
+
+  #permissionOwnership(
+    project: ProjectMetadata,
+    ownership: OwnershipMetadata | null,
+  ): OwnershipMetadata {
+    return (
+      ownership ?? {
+        schemaVersion: 1,
+        projectId: project.id,
+        ownerId: project.ownerId,
+        collaborators: [],
+        revision: 1,
+        updatedAt: project.updatedAt,
+      }
+    );
+  }
+
+  async #ownershipFor(project: ProjectMetadata): Promise<OwnershipMetadata> {
+    let ownership: OwnershipMetadata | null = null;
+    try {
+      ownership = await this.#storage.repositories.ownership.get(project.id);
+    } catch {
+      ownership = null;
+    }
+    return this.#permissionOwnership(project, ownership);
+  }
+
+  /**
+   * Phase 6.8 TOCTOU recheck: the deployment's initiator must still
+   * hold publish permission at commit time. Legacy records initiated
+   * before native identity existed (non-`user_` actors) are treated
+   * as system-initiated and pass.
+   */
+  async #initiatorBlockedReason(
+    deployment: DeploymentMetadata,
+    project: ProjectMetadata,
+  ): Promise<string | null> {
+    if (!/^user_[A-Za-z0-9_-]+$/.test(deployment.initiatedBy)) return null;
+    let user: UserMetadata;
+    try {
+      user = await this.#storage.repositories.users.get(deployment.initiatedBy);
+    } catch {
+      return "Initiating user no longer exists; publication blocked";
+    }
+    if (user.status === "disabled") {
+      return "Initiating user account is disabled; publication blocked";
+    }
+    const ownership = await this.#ownershipFor(project);
+    if (!hasProjectPermission(user, "deployment.publish", ownership)) {
+      return "Initiating user no longer has permission to publish; publication blocked";
+    }
+    return null;
   }
 
   async #getDeployment(deploymentId: string): Promise<DeploymentMetadata> {
@@ -185,7 +256,7 @@ export class DeploymentPublisher {
    */
   async attemptPublish(
     deploymentId: string,
-    options: { force?: boolean } = {},
+    options: { force?: boolean; actor?: UserMetadata } = {},
   ): Promise<PublishAttempt> {
     const force = options.force ?? false;
     const { deployments, projects, releases } = this.#storage.repositories;
@@ -213,6 +284,23 @@ export class DeploymentPublisher {
         kind: "blocked",
         reason: `Project is not deployable (status: ${project.status})`,
       };
+    }
+
+    // Phase 6.8: recheck authorization at commit time (TOCTOU). The
+    // explicit-publish requester and the original initiator must
+    // both still hold publish permission.
+    if (options.actor) {
+      const ownership = await this.#ownershipFor(project);
+      if (!hasProjectPermission(options.actor, "deployment.publish", ownership)) {
+        return {
+          kind: "blocked",
+          reason: "You no longer have permission to publish this deployment",
+        };
+      }
+    }
+    const initiatorBlocked = await this.#initiatorBlockedReason(deployment, project);
+    if (initiatorBlocked) {
+      return { kind: "blocked", reason: initiatorBlocked };
     }
 
     let releaseStatus: string;
@@ -344,11 +432,19 @@ export class DeploymentPublisher {
    */
   async publishDeployment(
     deploymentId: string,
-    options: { force?: boolean } = {},
+    options: { force?: boolean; actor?: UserMetadata } = {},
   ): Promise<DeploymentMetadata> {
     const attempt = await this.attemptPublish(deploymentId, options);
     if (attempt.kind === "blocked") throw conflictError(attempt.reason);
     if (attempt.kind === "failed") throw conflictError(attempt.reason);
+    await this.#audit?.record({
+      actorUserId: options.actor?.id ?? attempt.deployment.initiatedBy,
+      action: "deployment.published",
+      outcome: "success",
+      targetType: "project",
+      targetId: attempt.deployment.projectId,
+      summary: attempt.deployment.id,
+    });
     return attempt.deployment;
   }
 
@@ -369,6 +465,7 @@ export class DeploymentPublisher {
   async rollback(
     projectId: string,
     selector: { releaseId?: string; previous?: boolean },
+    actor: UserMetadata,
   ): Promise<{
     deployment: DeploymentMetadata;
     publishedUrl: string;
@@ -389,6 +486,10 @@ export class DeploymentPublisher {
     }
     if (!DEPLOYABLE_PROJECT_STATUSES.has(project.status)) {
       throw conflictError(`Project is not deployable (status: ${project.status})`);
+    }
+    const ownership = await this.#ownershipFor(project);
+    if (!hasProjectPermission(actor, "deployment.rollback", ownership)) {
+      throw forbiddenError("You do not have permission to roll back this project");
     }
     const activeReleaseId = project.activeReleaseId ?? null;
     if (!activeReleaseId) {
@@ -475,7 +576,7 @@ export class DeploymentPublisher {
       schemaVersion: 1,
       id: newDeploymentId(),
       projectId,
-      initiatedBy: this.#config.deployActorId,
+      initiatedBy: actor.id,
       status: "publishing",
       startedAt: new Date().toISOString(),
       completedAt: null,
@@ -514,6 +615,14 @@ export class DeploymentPublisher {
       activeReleaseId,
       targetId,
     );
+    await this.#audit?.record({
+      actorUserId: actor.id,
+      action: "deployment.rollback",
+      outcome: "success",
+      targetType: "project",
+      targetId: projectId,
+      summary: `${activeReleaseId} -> ${targetId}`,
+    });
     return {
       deployment,
       publishedUrl: publicUrlForSlug(this.#config, project.slug),

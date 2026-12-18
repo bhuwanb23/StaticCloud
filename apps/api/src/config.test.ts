@@ -8,7 +8,10 @@ describe("loadConfig", () => {
       host: "0.0.0.0",
       port: 3000,
       version: "0.1.0",
-      authMode: "none",
+      sessionIdleMs: 1_800_000,
+      sessionAbsoluteMs: 43_200_000,
+      loginMaxFailures: 5,
+      loginLockoutMs: 900_000,
     });
     expect(loadConfig({ NODE_ENV: "test" }).dataRoot).toContain(".data");
   });
@@ -19,14 +22,21 @@ describe("loadConfig", () => {
     );
   });
 
-  it("rejects production development auth bypass", () => {
+  it("treats an empty bootstrap secret as unset and validates session windows", () => {
+    expect(loadConfig({ NODE_ENV: "test" }).bootstrapSecret).toBeUndefined();
+    expect(
+      loadConfig({ NODE_ENV: "test", BOOTSTRAP_SECRET: "  " }).bootstrapSecret,
+    ).toBeUndefined();
+    expect(
+      loadConfig({ NODE_ENV: "test", BOOTSTRAP_SECRET: "s3cret" }).bootstrapSecret,
+    ).toBe("s3cret");
     expect(() =>
       loadConfig({
-        NODE_ENV: "production",
-        PUBLIC_BASE_URL: "https://example.com",
-        AUTH_MODE: "development-bypass",
+        NODE_ENV: "test",
+        SESSION_IDLE_MS: "100000",
+        SESSION_ABSOLUTE_MS: "90000",
       }),
-    ).toThrow(/development authentication bypass/);
+    ).toThrow(/SESSION_IDLE_MS/);
   });
 
   it("requires PUBLIC_BASE_URL in production", () => {
@@ -60,7 +70,7 @@ describe("loadConfig", () => {
     ).toThrow(/PLATFORM_QUOTA_BYTES/);
   });
 
-  it("loads deployment defaults and treats an empty admin token as unset", () => {
+  it("loads deployment defaults", () => {
     const defaults = loadConfig({ NODE_ENV: "test" });
     expect(defaults).toMatchObject({
       maxZipBytes: 100 * 1024 ** 2,
@@ -68,15 +78,7 @@ describe("loadConfig", () => {
       maxExtractedFiles: 5000,
       maxConcurrentUploads: 2,
       queueMaxJobs: 20,
-      deployActorId: "admin_operator",
     });
-    expect(defaults.deployAdminToken).toBeUndefined();
-    expect(
-      loadConfig({ NODE_ENV: "test", DEPLOY_ADMIN_TOKEN: "  " }).deployAdminToken,
-    ).toBeUndefined();
-    expect(
-      loadConfig({ NODE_ENV: "test", DEPLOY_ADMIN_TOKEN: "sekret" }).deployAdminToken,
-    ).toBe("sekret");
     expect(() =>
       loadConfig({
         NODE_ENV: "test",

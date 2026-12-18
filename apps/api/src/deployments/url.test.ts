@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import type { DeploymentState } from "@staticcloud/shared";
 import { buildApp } from "../app.js";
 import { loadConfig } from "../config.js";
+import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { buildZip } from "./fixtures.js";
 import { publicUrlForSlug, sitePathForSlug } from "./url.js";
 
@@ -57,6 +58,7 @@ describe("publicUrlForSlug", () => {
 describe("published URL end-to-end (4.9)", () => {
   let root: string;
   let app: FastifyInstance;
+  let authn: TestSession;
   let projectId = "";
 
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -77,7 +79,6 @@ describe("published URL end-to-end (4.9)", () => {
       env: {
         NODE_ENV: "test",
         DATA_ROOT: path.join(root, "data"),
-        DEPLOY_ADMIN_TOKEN: "test-token",
         PUBLIC_BASE_URL: "https://example.test/",
       },
     });
@@ -87,6 +88,7 @@ describe("published URL end-to-end (4.9)", () => {
       ownerId: "user_owner",
     });
     projectId = project.id;
+    authn = await superAdminAuth(app);
   });
 
   afterEach(async () => {
@@ -98,7 +100,7 @@ describe("published URL end-to-end (4.9)", () => {
     const before = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${projectId}`,
-      headers: { "x-admin-token": "test-token" },
+      headers: authn.headers,
     });
     expect(before.statusCode).toBe(200);
     expect(before.json().data.publishedUrl).toBeNull();
@@ -123,7 +125,7 @@ describe("published URL end-to-end (4.9)", () => {
       url: `/api/v1/projects/${projectId}/deployments`,
       headers: {
         "content-type": `multipart/form-data; boundary=${boundary}`,
-        "x-admin-token": "test-token",
+        ...authn.mutationHeaders,
         "idempotency-key": "url-1",
         // Spoofed Host must never leak into stored/published URLs.
         host: "evil.example.com",
@@ -144,7 +146,7 @@ describe("published URL end-to-end (4.9)", () => {
     const detail = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${projectId}`,
-      headers: { "x-admin-token": "test-token", host: "evil.example.com" },
+      headers: { ...authn.headers, host: "evil.example.com" },
     });
     expect(detail.json().data.publishedUrl).toBe("https://example.test/sites/url-site/");
     expect(detail.json().data.project.activeReleaseId).toBe(published.resultingReleaseId);
@@ -161,7 +163,7 @@ describe("published URL end-to-end (4.9)", () => {
     const list = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${projectId}/releases`,
-      headers: { "x-admin-token": "test-token" },
+      headers: authn.headers,
     });
     expect(list.statusCode).toBe(200);
     expect(list.json().data).toHaveLength(1);
@@ -170,7 +172,7 @@ describe("published URL end-to-end (4.9)", () => {
     const one = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${projectId}/releases/${published.resultingReleaseId}`,
-      headers: { "x-admin-token": "test-token" },
+      headers: authn.headers,
     });
     expect(one.statusCode).toBe(200);
     const indexFile = one
@@ -182,7 +184,7 @@ describe("published URL end-to-end (4.9)", () => {
     const cross = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${projectId}/releases/rel_notreal1`,
-      headers: { "x-admin-token": "test-token" },
+      headers: authn.headers,
     });
     expect(cross.statusCode).toBe(404);
   });
@@ -198,7 +200,7 @@ describe("published URL end-to-end (4.9)", () => {
         url: `/api/v1/projects/${projectId}/deployments`,
         headers: {
           "content-type": `multipart/form-data; boundary=${boundary}`,
-          "x-admin-token": "test-token",
+          ...authn.mutationHeaders,
           "idempotency-key": key,
         },
         payload: Buffer.concat([
@@ -222,7 +224,7 @@ describe("published URL end-to-end (4.9)", () => {
       method: "POST",
       url: `/api/v1/deployments/${b}/publish`,
       headers: {
-        "x-admin-token": "test-token",
+        ...authn.mutationHeaders,
         "content-type": "application/json",
         host: "evil.example.com",
       },

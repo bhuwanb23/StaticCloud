@@ -170,11 +170,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       );
     }
   }
-  registerHostingRoutes(app, hosting);
+  const authService = new AuthService(storage, config, app.log);
+  app.decorate("authService", authService);
+  registerAuthRoutes(app, authService, config);
+  registerHostingRoutes(app, hosting, authService);
 
   const deploymentPublisher = new DeploymentPublisher(storage, config, {
     hosting,
     logger: app.log,
+    audit: authService.audit,
   });
   const deploymentQueue = new DeploymentQueue(storage, config, {
     logger: app.log,
@@ -195,11 +199,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       parts: 16,
     },
   });
-  registerDeploymentRoutes(app, deployments, config, deploymentPublisher);
-
-  const authService = new AuthService(storage, config, app.log);
-  app.decorate("authService", authService);
-  registerAuthRoutes(app, authService, config);
+  registerDeploymentRoutes(app, deployments, deploymentPublisher, authService);
 
   const projects = new ProjectService({
     storage,
@@ -209,7 +209,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     audit: authService.audit,
   });
   app.decorate("projectService", projects);
-  registerProjectRoutes(app, projects, config);
+  registerProjectRoutes(app, projects, authService);
 
   app.addHook("onClose", async () => {
     await deploymentQueue.stop().catch(() => undefined);
