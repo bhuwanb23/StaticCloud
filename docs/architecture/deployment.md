@@ -162,6 +162,15 @@ caches may also keep serving the rolled-back-from version until its
 cache headers expire (fingerprinted assets are unaffected and stay
 addressable by URL).
 
+**Disabled projects (Phase 5.7):** publication accepts storage
+statuses `ready`, `creating`, and `disabled`. Publishing to a disabled
+project updates `activeReleaseId` (and supersedes the outgoing
+release) but deliberately preserves the `disabled` status — the
+commit in `publishRelease` maps `disabled -> disabled` instead of
+forcing `ready` — so a publish can never silently re-enable hosting.
+Archived, deleting, deleted, recovery-required, and suspended
+projects reject preparation/publication (409/blocked).
+
 ## Identifiers and limits
 
 Independent prefixed IDs (`proj_`, `dep_`, `rel_`, `op_`) from

@@ -64,8 +64,12 @@ describe("availability states (3.10)", () => {
     expect(deriveAvailability({ status: "creating", activeReleaseId: null })).toBe(
       "draft",
     );
-    expect(deriveAvailability({ status: "archived", activeReleaseId: "rel_x" })).toBe(
+    // Phase 5.7: disabled and archived are disentangled storage states.
+    expect(deriveAvailability({ status: "disabled", activeReleaseId: "rel_x" })).toBe(
       "disabled",
+    );
+    expect(deriveAvailability({ status: "archived", activeReleaseId: "rel_x" })).toBe(
+      "archived",
     );
     expect(deriveAvailability({ status: "suspended", activeReleaseId: "rel_x" })).toBe(
       "suspended",

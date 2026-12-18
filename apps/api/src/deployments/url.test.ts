@@ -102,7 +102,11 @@ describe("published URL end-to-end (4.9)", () => {
     });
     expect(before.statusCode).toBe(200);
     expect(before.json().data.publishedUrl).toBeNull();
-    expect(before.json().data.activeReleaseId).toBeNull();
+    // Phase 5.4 aggregated detail: active release lives on the project
+    // record and the activeRelease summary (null while draft).
+    expect(before.json().data.project.activeReleaseId).toBeNull();
+    expect(before.json().data.activeRelease).toBeNull();
+    expect(before.json().data.lifecycle).toBe("draft");
     expect(before.json().data.project.slug).toBe("url-site");
 
     const zip = buildZip([{ name: "index.html", data: "<html>url-marker</html>" }]);
@@ -143,7 +147,9 @@ describe("published URL end-to-end (4.9)", () => {
       headers: { "x-admin-token": "test-token", host: "evil.example.com" },
     });
     expect(detail.json().data.publishedUrl).toBe("https://example.test/sites/url-site/");
-    expect(detail.json().data.activeReleaseId).toBe(published.resultingReleaseId);
+    expect(detail.json().data.project.activeReleaseId).toBe(published.resultingReleaseId);
+    expect(detail.json().data.activeRelease.id).toBe(published.resultingReleaseId);
+    expect(detail.json().data.lifecycle).toBe("active");
 
     // The published URL's path resolves to the live site.
     const sitePath = new URL(detail.json().data.publishedUrl).pathname;

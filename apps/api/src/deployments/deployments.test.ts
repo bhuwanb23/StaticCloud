@@ -178,9 +178,15 @@ describe("release versioning (4.7/4.8)", () => {
       "version-two",
     );
     // The second publish superseded release 1 but left it retained.
+    // Superseding is post-commit bookkeeping that lands just after the
+    // deployment flips to published, so poll briefly for it.
     const projectAfter = await app.storage.repositories.projects.get(projectId);
     expect(projectAfter.activeReleaseId).toBe(rel2);
-    const release1 = await app.storage.repositories.releases.get(rel1);
+    let release1 = await app.storage.repositories.releases.get(rel1);
+    for (let i = 0; i < 100 && release1.status !== "superseded"; i++) {
+      await sleep(50);
+      release1 = await app.storage.repositories.releases.get(rel1);
+    }
     expect(release1.status).toBe("superseded");
   });
 

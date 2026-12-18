@@ -26,6 +26,7 @@ const KIND_BY_CODE: Record<ErrorCode, ApiErrorKind> = {
   FORBIDDEN: "authorization",
   NOT_FOUND: "not-found",
   CONFLICT: "conflict",
+  PRECONDITION_FAILED: "conflict",
   RATE_LIMITED: "rate-limit",
   PAYLOAD_TOO_LARGE: "validation",
   STORAGE_UNAVAILABLE: "server",
