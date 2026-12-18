@@ -8,16 +8,27 @@ import {
   type ProjectHostingSettings,
   type ProjectMetadata,
   type ProjectResources,
+  type ProjectRole,
   type ReleaseMetadata,
+  type UserMetadata,
 } from "@staticcloud/shared";
 import type { AppConfig } from "../config.js";
 import {
   AppError,
   conflictError,
+  forbiddenError,
   notFoundError,
   preconditionFailedError,
   validationError,
 } from "../errors.js";
+import type { AuditService } from "../auth/audit.js";
+import {
+  assertProjectPermission,
+  hasProjectPermission,
+  isPlatformAdmin,
+  projectRoleOf,
+  type ProjectPermission,
+} from "../auth/permissions.js";
 import { publicUrlForSlug } from "../deployments/url.js";
 import { deriveAvailability } from "../hosting/availability.js";
 import {
@@ -164,22 +175,39 @@ export interface ProjectActivityEvent {
   active?: boolean;
 }
 
+export interface MemberMeta {
+  requestId?: string;
+  ip?: string;
+}
+
+export interface MemberView {
+  userId: string;
+  role: ProjectRole;
+  status: "active" | "revoked";
+  addedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export class ProjectService {
   readonly #storage: StorageServices;
   readonly #config: AppConfig;
   readonly #resolver?: AssetResolver;
   readonly #logger?: ProjectLogger;
+  readonly #audit?: AuditService;
 
   constructor(deps: {
     storage: StorageServices;
     config: AppConfig;
     resolver?: AssetResolver;
     logger?: ProjectLogger;
+    audit?: AuditService;
   }) {
     this.#storage = deps.storage;
     this.#config = deps.config;
     this.#resolver = deps.resolver;
     this.#logger = deps.logger;
+    this.#audit = deps.audit;
   }
 
   #projects() {
@@ -239,6 +267,48 @@ export class ProjectService {
     }
   }
 
+  /** Permission gate with denial auditing (Phase 6.8). */
+  async #assertProjectPerm(
+    actor: UserMetadata,
+    permission: ProjectPermission,
+    project: ProjectMetadata,
+    meta: MemberMeta = {},
+  ): Promise<OwnershipMetadata> {
+    const ownership = this.#permissionOwnership(
+      project,
+      await this.#ownershipRecord(project.id),
+    );
+    if (!hasProjectPermission(actor, permission, ownership)) {
+      await this.#audit?.record({
+        actorUserId: actor.id,
+        action: "authz.denied",
+        outcome: "failure",
+        targetType: "project",
+        targetId: project.id,
+        requestId: meta.requestId,
+        ip: meta.ip,
+        summary: `missing ${permission}`,
+      });
+      throw forbiddenError("You do not have access to this project");
+    }
+    return ownership;
+  }
+
+  async #ownershipMap(): Promise<Map<string, OwnershipMetadata>> {
+    const map = new Map<string, OwnershipMetadata>();
+    let page = 1;
+    for (;;) {
+      const { items, pagination } = await this.#ownership().list({
+        page,
+        pageSize: 100,
+      });
+      for (const ownership of items) map.set(ownership.projectId, ownership);
+      if (page >= pagination.totalPages) break;
+      page += 1;
+    }
+    return map;
+  }
+
   async #assertNoNonTerminalDeployments(projectId: string): Promise<void> {
     const { items } = await this.#deployments().list({
       filter: (d) => d.projectId === projectId,
@@ -296,7 +366,7 @@ export class ProjectService {
 
   async createProject(
     input: CreateProjectServiceInput,
-    options: { idempotencyKey?: string } = {},
+    options: { idempotencyKey?: string; ownerId: string },
   ): Promise<CreateProjectResult> {
     const idempotencyKey = options.idempotencyKey;
     const fingerprint = idempotencyKey ? creationFingerprint(input) : undefined;
@@ -316,6 +386,7 @@ export class ProjectService {
       const project = await this.#createWithSlugStrategy(input, {
         idempotencyKey,
         fingerprint,
+        ownerId: options.ownerId,
       });
       return { project, replayed: false };
     };
@@ -338,9 +409,10 @@ export class ProjectService {
 
   async #createWithSlugStrategy(
     input: CreateProjectServiceInput,
-    idempotency: { idempotencyKey?: string; fingerprint?: string },
+    idempotency: { idempotencyKey?: string; fingerprint?: string; ownerId: string },
   ): Promise<ProjectMetadata> {
-    const ownerId = this.#config.deployActorId;
+    // Phase 6.6: the owner is always the authenticated session user.
+    const ownerId = idempotency.ownerId;
     const base = {
       name: input.name.trim(),
       ownerId,
@@ -411,10 +483,21 @@ export class ProjectService {
   // 5.3 Listing
   // ------------------------------------------------------------------
 
-  async listProjects(query: ListProjectsQuery) {
+  async listProjects(query: ListProjectsQuery, actor: UserMetadata) {
     const all = await this.#listAllProjects();
+    // Phase 6.8 scope predicate: platform admins see everything;
+    // regular users only projects they own or belong to.
+    const seeAll = isPlatformAdmin(actor);
+    const ownershipByProject = seeAll ? null : await this.#ownershipMap();
+    const visible = (project: ProjectMetadata): boolean => {
+      if (seeAll) return true;
+      const ownership = ownershipByProject?.get(project.id) ?? null;
+      const effective = this.#permissionOwnership(project, ownership);
+      return projectRoleOf(actor.id, effective) !== null;
+    };
     const wanted = query.status;
     let filtered = all.filter((project) => {
+      if (!visible(project)) return false;
       const lifecycle = deriveProjectLifecycle(project);
       if (wanted) return lifecycle === wanted;
       return project.status !== "deleted";
@@ -456,7 +539,9 @@ export class ProjectService {
   // 5.4 Details
   // ------------------------------------------------------------------
 
-  async getProjectDetail(projectId: string) {
+  async getProjectDetail(projectId: string, actor: UserMetadata, meta: MemberMeta = {}) {
+    const initial = await this.#projectOr404(projectId);
+    await this.#assertProjectPerm(actor, "project.view", initial, meta);
     // Bounded consistency: if a publish lands mid-aggregation, re-read
     // the project once and re-aggregate so activeReleaseId is authoritative.
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -555,9 +640,12 @@ export class ProjectService {
     projectId: string,
     patch: UpdateProjectPatch,
     expectedRevision: number,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
   ): Promise<ProjectMetadata> {
     return this.#storage.locks.withLocks([lockKeys.project(projectId)], async () => {
       const project = await this.#projectOr404(projectId);
+      await this.#assertProjectPerm(actor, "project.update", project, meta);
       this.#assertRevision(project, expectedRevision);
       if (project.status === "deleting" || project.status === "recovery_required") {
         throw conflictError(`Project in ${project.status} state cannot be updated`);
@@ -578,7 +666,7 @@ export class ProjectService {
       this.#logger?.info?.(
         {
           projectId: updated.id,
-          actor: this.#config.deployActorId,
+          actor: actor.id,
           fields: Object.keys(patch),
           revision: updated.revision,
         },
@@ -608,8 +696,9 @@ export class ProjectService {
     };
   }
 
-  async getProjectConfig(projectId: string) {
+  async getProjectConfig(projectId: string, actor: UserMetadata, meta: MemberMeta = {}) {
     const project = await this.#projectOr404(projectId);
+    await this.#assertProjectPerm(actor, "project.view", project, meta);
     return this.#configView(project);
   }
 
@@ -617,14 +706,18 @@ export class ProjectService {
     projectId: string,
     patch: UpdateProjectConfigPatch,
     expectedRevision: number,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
   ): Promise<ProjectMetadata> {
-    if (patch.visibility !== undefined && patch.visibility !== "public") {
-      throw unprocessable(
-        "Only public visibility is enforceable in Phase 5; refused to store an unenforced private mode",
-      );
-    }
     return this.#storage.locks.withLocks([lockKeys.project(projectId)], async () => {
       const project = await this.#projectOr404(projectId);
+      await this.#assertProjectPerm(actor, "project.config", project, meta);
+      if (patch.visibility !== undefined) {
+        await this.#assertProjectPerm(actor, "project.visibility", project, meta);
+      }
+      if (patch.resources !== undefined) {
+        await this.#assertProjectPerm(actor, "project.resources", project, meta);
+      }
       this.#assertRevision(project, expectedRevision);
       if (project.status === "deleting" || project.status === "recovery_required") {
         throw conflictError(`Project in ${project.status} state cannot be reconfigured`);
@@ -660,7 +753,7 @@ export class ProjectService {
       this.#logger?.info?.(
         {
           projectId: updated.id,
-          actor: this.#config.deployActorId,
+          actor: actor.id,
           fields: Object.keys(patch),
           revision: updated.revision,
         },
@@ -674,9 +767,14 @@ export class ProjectService {
   // 5.7 Status operations
   // ------------------------------------------------------------------
 
-  async disableProject(projectId: string): Promise<ProjectMetadata> {
+  async disableProject(
+    projectId: string,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
+  ): Promise<ProjectMetadata> {
     return this.#storage.locks.withLocks([lockKeys.project(projectId)], async () => {
       const project = await this.#projectOr404(projectId);
+      await this.#assertProjectPerm(actor, "project.update", project, meta);
       assertLifecycleOperation(deriveProjectLifecycle(project), "disable");
       return this.#projects().update(projectId, project.revision, (current) => ({
         ...current,
@@ -686,9 +784,14 @@ export class ProjectService {
     });
   }
 
-  async enableProject(projectId: string): Promise<ProjectMetadata> {
+  async enableProject(
+    projectId: string,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
+  ): Promise<ProjectMetadata> {
     return this.#storage.locks.withLocks([lockKeys.project(projectId)], async () => {
       const project = await this.#projectOr404(projectId);
+      await this.#assertProjectPerm(actor, "project.update", project, meta);
       assertLifecycleOperation(deriveProjectLifecycle(project), "enable");
       await this.#assertActiveReleaseServable(project);
       return this.#projects().update(projectId, project.revision, (current) => ({
@@ -699,9 +802,14 @@ export class ProjectService {
     });
   }
 
-  async archiveProject(projectId: string): Promise<ProjectMetadata> {
+  async archiveProject(
+    projectId: string,
+    actor: UserMetadata,
+    meta: MemberMeta = {},
+  ): Promise<ProjectMetadata> {
     return this.#storage.locks.withLocks([lockKeys.project(projectId)], async () => {
       const project = await this.#projectOr404(projectId);
+      await this.#assertProjectPerm(actor, "project.archive", project, meta);
       assertLifecycleOperation(deriveProjectLifecycle(project), "archive");
       await this.#assertNoNonTerminalDeployments(projectId);
       const now = new Date().toISOString();
@@ -716,10 +824,13 @@ export class ProjectService {
 
   async restoreProject(
     projectId: string,
-    options: { activate?: boolean } = {},
+    options: { activate?: boolean },
+    actor: UserMetadata,
+    meta: MemberMeta = {},
   ): Promise<ProjectMetadata> {
     return this.#storage.locks.withLocks([lockKeys.project(projectId)], async () => {
       const project = await this.#projectOr404(projectId);
+      await this.#assertProjectPerm(actor, "project.restore", project, meta);
       assertLifecycleOperation(deriveProjectLifecycle(project), "restore");
       let target: ProjectMetadata["status"] = "disabled";
       if (options.activate) {
@@ -747,10 +858,13 @@ export class ProjectService {
   async deleteProject(
     projectId: string,
     expectedRevision: number,
+    actorUser: UserMetadata,
+    meta: MemberMeta = {},
   ): Promise<ProjectMetadata> {
-    const actor = this.#config.deployActorId;
+    const actor = actorUser.id;
     return this.#storage.locks.withLocks([lockKeys.project(projectId)], async () => {
       const project = await this.#projectOr404(projectId, { includeDeleted: true });
+      await this.#assertProjectPerm(actorUser, "project.delete", project, meta);
       this.#assertRevision(project, expectedRevision);
       assertLifecycleOperation(deriveProjectLifecycle(project), "delete");
       await this.#assertNoNonTerminalDeployments(projectId);
@@ -885,6 +999,346 @@ export class ProjectService {
       }
     }
     return { completedDeletions, recoveredCreating };
+  }
+
+  // ------------------------------------------------------------------
+  // 6.6/6.7 Ownership & membership
+  // ------------------------------------------------------------------
+
+  async #ownershipRecord(projectId: string): Promise<OwnershipMetadata | null> {
+    try {
+      return await this.#ownership().get(projectId);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Ownership view for permission checks, synthesizing legacy shapes. */
+  #permissionOwnership(
+    project: ProjectMetadata,
+    ownership: OwnershipMetadata | null,
+  ): OwnershipMetadata {
+    return (
+      ownership ?? {
+        schemaVersion: 1,
+        projectId: project.id,
+        ownerId: project.ownerId,
+        collaborators: [],
+        revision: 1,
+        updatedAt: project.updatedAt,
+      }
+    );
+  }
+
+  async #activeUserOr404(userId: string): Promise<UserMetadata> {
+    if (!/^user_[A-Za-z0-9_-]+$/.test(userId)) {
+      throw notFoundError("User not found");
+    }
+    let user: UserMetadata;
+    try {
+      user = await this.#storage.repositories.users.get(userId);
+    } catch (error) {
+      if (isNotFound(error)) throw notFoundError("User not found");
+      throw error;
+    }
+    if (user.status === "disabled" || user.status === "locked") {
+      throw conflictError("User account is not active");
+    }
+    return user;
+  }
+
+  #memberViews(ownership: OwnershipMetadata): MemberView[] {
+    const members: MemberView[] = [
+      { userId: ownership.ownerId, role: "owner", status: "active" },
+    ];
+    for (const entry of ownership.collaborators) {
+      members.push({
+        userId: entry.userId,
+        role: entry.role,
+        status: entry.status ?? "active",
+        ...(entry.addedBy ? { addedBy: entry.addedBy } : {}),
+        ...(entry.createdAt ? { createdAt: entry.createdAt } : {}),
+        ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
+      });
+    }
+    return members;
+  }
+
+  async listMembers(
+    projectId: string,
+    actor: UserMetadata,
+  ): Promise<{ ownerId: string; members: MemberView[] }> {
+    const project = await this.#projectOr404(projectId);
+    const ownership = this.#permissionOwnership(
+      project,
+      await this.#ownershipRecord(projectId),
+    );
+    assertProjectPermission(actor, "project.view", ownership);
+    return { ownerId: ownership.ownerId, members: this.#memberViews(ownership) };
+  }
+
+  async addMember(
+    projectId: string,
+    actor: UserMetadata,
+    input: { userId: string; role: "developer" | "viewer" },
+    meta: MemberMeta = {},
+  ): Promise<{ ownerId: string; members: MemberView[] }> {
+    if (input.role !== "developer" && input.role !== "viewer") {
+      throw validationError([
+        { path: "role", message: "Collaborator role must be developer or viewer" },
+      ]);
+    }
+    const project = await this.#projectOr404(projectId);
+    const permissionOwnership = this.#permissionOwnership(
+      project,
+      await this.#ownershipRecord(projectId),
+    );
+    assertProjectPermission(actor, "project.members.manage", permissionOwnership);
+    await this.#activeUserOr404(input.userId);
+    if (input.userId === permissionOwnership.ownerId) {
+      throw conflictError("The project owner is already the owner member");
+    }
+    const updated = await this.#storage.locks.withLocks(
+      [lockKeys.project(projectId)],
+      async () => {
+        const current = this.#permissionOwnership(
+          project,
+          await this.#ownershipRecord(projectId),
+        );
+        const now = new Date().toISOString();
+        const existing = current.collaborators.find((c) => c.userId === input.userId);
+        if (existing && (existing.status ?? "active") === "active") {
+          throw conflictError("User is already a project member");
+        }
+        const collaborators = existing
+          ? current.collaborators.map((c) =>
+              c.userId === input.userId
+                ? {
+                    ...c,
+                    role: input.role,
+                    status: "active" as const,
+                    addedBy: actor.id,
+                    updatedAt: now,
+                  }
+                : c,
+            )
+          : [
+              ...current.collaborators,
+              {
+                userId: input.userId,
+                role: input.role,
+                status: "active" as const,
+                addedBy: actor.id,
+                createdAt: now,
+                updatedAt: now,
+              },
+            ];
+        const next: OwnershipMetadata = {
+          ...current,
+          collaborators,
+          updatedAt: now,
+        };
+        return current.revision >= 1 && (await this.#ownershipRecord(projectId))
+          ? this.#ownership().update(projectId, current.revision, () => next)
+          : this.#ownership().create(next);
+      },
+    );
+    await this.#audit?.record({
+      actorUserId: actor.id,
+      action: "project.member_added",
+      outcome: "success",
+      targetType: "project",
+      targetId: projectId,
+      requestId: meta.requestId,
+      ip: meta.ip,
+      summary: `${input.userId} added as ${input.role}`,
+    });
+    return { ownerId: updated.ownerId, members: this.#memberViews(updated) };
+  }
+
+  async updateMemberRole(
+    projectId: string,
+    actor: UserMetadata,
+    userId: string,
+    role: "developer" | "viewer",
+    meta: MemberMeta = {},
+  ): Promise<{ ownerId: string; members: MemberView[] }> {
+    if (role !== "developer" && role !== "viewer") {
+      throw validationError([
+        { path: "role", message: "Collaborator role must be developer or viewer" },
+      ]);
+    }
+    const project = await this.#projectOr404(projectId);
+    const permissionOwnership = this.#permissionOwnership(
+      project,
+      await this.#ownershipRecord(projectId),
+    );
+    assertProjectPermission(actor, "project.members.manage", permissionOwnership);
+    if (userId === permissionOwnership.ownerId) {
+      throw conflictError("Use ownership transfer to change the project owner");
+    }
+    const updated = await this.#storage.locks.withLocks(
+      [lockKeys.project(projectId)],
+      async () => {
+        const current = this.#permissionOwnership(
+          project,
+          await this.#ownershipRecord(projectId),
+        );
+        const entry = current.collaborators.find(
+          (c) => c.userId === userId && (c.status ?? "active") === "active",
+        );
+        if (!entry) throw notFoundError("Project member not found");
+        const now = new Date().toISOString();
+        return this.#ownership().update(projectId, current.revision, (record) => ({
+          ...record,
+          collaborators: record.collaborators.map((c) =>
+            c.userId === userId ? { ...c, role, updatedAt: now } : c,
+          ),
+          updatedAt: now,
+        }));
+      },
+    );
+    await this.#audit?.record({
+      actorUserId: actor.id,
+      action: "project.member_role_changed",
+      outcome: "success",
+      targetType: "project",
+      targetId: projectId,
+      requestId: meta.requestId,
+      ip: meta.ip,
+      summary: `${userId} role -> ${role}`,
+    });
+    return { ownerId: updated.ownerId, members: this.#memberViews(updated) };
+  }
+
+  async removeMember(
+    projectId: string,
+    actor: UserMetadata,
+    userId: string,
+    meta: MemberMeta = {},
+  ): Promise<{ ownerId: string; members: MemberView[] }> {
+    const project = await this.#projectOr404(projectId);
+    const permissionOwnership = this.#permissionOwnership(
+      project,
+      await this.#ownershipRecord(projectId),
+    );
+    assertProjectPermission(actor, "project.members.manage", permissionOwnership);
+    if (userId === permissionOwnership.ownerId) {
+      throw conflictError(
+        "The project owner cannot be removed; transfer ownership first",
+      );
+    }
+    const updated = await this.#storage.locks.withLocks(
+      [lockKeys.project(projectId)],
+      async () => {
+        const current = this.#permissionOwnership(
+          project,
+          await this.#ownershipRecord(projectId),
+        );
+        const entry = current.collaborators.find(
+          (c) => c.userId === userId && (c.status ?? "active") === "active",
+        );
+        if (!entry) throw notFoundError("Project member not found");
+        const now = new Date().toISOString();
+        return this.#ownership().update(projectId, current.revision, (record) => ({
+          ...record,
+          collaborators: record.collaborators.map((c) =>
+            c.userId === userId
+              ? { ...c, status: "revoked" as const, updatedAt: now }
+              : c,
+          ),
+          updatedAt: now,
+        }));
+      },
+    );
+    await this.#audit?.record({
+      actorUserId: actor.id,
+      action: "project.member_removed",
+      outcome: "success",
+      targetType: "project",
+      targetId: projectId,
+      requestId: meta.requestId,
+      ip: meta.ip,
+      summary: `${userId} removed`,
+    });
+    return { ownerId: updated.ownerId, members: this.#memberViews(updated) };
+  }
+
+  /** AUTH-06: atomic ownership transfer under the project lock. */
+  async transferOwnership(
+    projectId: string,
+    actor: UserMetadata,
+    newOwnerId: string,
+    meta: MemberMeta = {},
+  ): Promise<{ ownerId: string; members: MemberView[] }> {
+    const project = await this.#projectOr404(projectId);
+    const permissionOwnership = this.#permissionOwnership(
+      project,
+      await this.#ownershipRecord(projectId),
+    );
+    assertProjectPermission(actor, "project.transfer", permissionOwnership);
+    if (actor.status === "disabled") {
+      throw forbiddenError("Disabled accounts cannot transfer ownership");
+    }
+    await this.#activeUserOr404(newOwnerId);
+    const previousOwnerId = permissionOwnership.ownerId;
+    if (newOwnerId === previousOwnerId) {
+      throw conflictError("User is already the project owner");
+    }
+    const updated = await this.#storage.locks.withLocks(
+      [lockKeys.project(projectId)],
+      async () => {
+        const freshProject = await this.#projects().get(projectId);
+        const current = this.#permissionOwnership(
+          freshProject,
+          await this.#ownershipRecord(projectId),
+        );
+        const now = new Date().toISOString();
+        const previousEntry = current.collaborators.find(
+          (c) => c.userId === previousOwnerId,
+        );
+        const collaborators = [
+          ...current.collaborators.filter(
+            (c) => c.userId !== newOwnerId && c.userId !== previousOwnerId,
+          ),
+          {
+            userId: previousOwnerId,
+            role: "developer" as ProjectRole,
+            status: "active" as const,
+            addedBy: actor.id,
+            createdAt: previousEntry?.createdAt ?? now,
+            updatedAt: now,
+          },
+        ];
+        const next: OwnershipMetadata = {
+          ...current,
+          ownerId: newOwnerId,
+          collaborators,
+          updatedAt: now,
+        };
+        const stored =
+          (await this.#ownershipRecord(projectId)) !== null
+            ? await this.#ownership().update(projectId, current.revision, () => next)
+            : await this.#ownership().create(next);
+        await this.#projects().update(projectId, freshProject.revision, (record) => ({
+          ...record,
+          ownerId: newOwnerId,
+          updatedAt: now,
+        }));
+        return stored;
+      },
+    );
+    await this.#audit?.record({
+      actorUserId: actor.id,
+      action: "project.ownership_transferred",
+      outcome: "success",
+      targetType: "project",
+      targetId: projectId,
+      requestId: meta.requestId,
+      ip: meta.ip,
+      summary: `${previousOwnerId} -> ${newOwnerId}`,
+    });
+    return { ownerId: updated.ownerId, members: this.#memberViews(updated) };
   }
 
   // ------------------------------------------------------------------

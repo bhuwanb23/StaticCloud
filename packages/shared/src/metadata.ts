@@ -258,6 +258,9 @@ export type DeploymentMetadata = z.infer<typeof deploymentMetadataSchema>;
 export const projectRoleSchema = z.enum(["owner", "developer", "viewer"]);
 export type ProjectRole = z.infer<typeof projectRoleSchema>;
 
+export const membershipStatusSchema = z.enum(["active", "revoked"]);
+export type MembershipStatus = z.infer<typeof membershipStatusSchema>;
+
 export const ownershipMetadataSchema = z
   .object({
     schemaVersion: metadataSchemaVersionSchema,
@@ -267,6 +270,11 @@ export const ownershipMetadataSchema = z
       z.object({
         userId: userIdSchema,
         role: projectRoleSchema,
+        /** Phase 6.7: enriched membership lifecycle (absent = active legacy entry). */
+        status: membershipStatusSchema.optional(),
+        addedBy: userIdSchema.optional(),
+        createdAt: timestampSchema.optional(),
+        updatedAt: timestampSchema.optional(),
       }),
     ),
     revision: z.number().int().min(1),
@@ -293,6 +301,129 @@ export const ownershipMetadataSchema = z
     }
   });
 export type OwnershipMetadata = z.infer<typeof ownershipMetadataSchema>;
+
+/**
+ * Native identity records (Phase 6.1). StaticCloud owns its user
+ * directory — no external identity provider. User IDs are internal
+ * `user_...` identifiers; the generic `userIdSchema` above stays for
+ * legacy project/ownership actor strings.
+ */
+export const identityUserIdSchema = z.string().regex(/^user_[A-Za-z0-9_-]+$/);
+export type IdentityUserId = z.infer<typeof identityUserIdSchema>;
+
+export const usernameSchema = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9._-]{2,31}$/,
+    "Username must be 3-32 lowercase letters, digits, periods, underscores or hyphens",
+  );
+export type Username = z.infer<typeof usernameSchema>;
+
+/** Usernames that must never be provisioned (platform-route safety). */
+export const RESERVED_USERNAMES = [
+  "admin",
+  "administrator",
+  "api",
+  "system",
+  "support",
+  "staticcloud",
+  "root",
+  "health",
+  "login",
+  "logout",
+] as const;
+
+export function isReservedUsername(username: string): boolean {
+  return (RESERVED_USERNAMES as readonly string[]).includes(username);
+}
+
+/** Canonical login identifier form: trimmed + lowercased. */
+export function normalizeUsername(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+export const platformRoleSchema = z.enum(["super_admin", "admin", "user"]);
+export type PlatformRole = z.infer<typeof platformRoleSchema>;
+
+export const userStatusSchema = z.enum([
+  "invited",
+  "active",
+  "password_change_required",
+  "locked",
+  "disabled",
+]);
+export type UserStatus = z.infer<typeof userStatusSchema>;
+
+export const userMetadataSchema = z.object({
+  schemaVersion: metadataSchemaVersionSchema,
+  id: identityUserIdSchema,
+  username: usernameSchema,
+  displayName: z.string().min(1).max(120),
+  email: z.string().min(3).max(254).optional(),
+  /** Argon2id PHC string. Never exposed in API responses. */
+  passwordHash: z.string().min(1).max(500),
+  platformRole: platformRoleSchema,
+  status: userStatusSchema,
+  passwordChangeRequired: z.boolean(),
+  createdBy: userIdSchema.nullable(),
+  createdAt: timestampSchema,
+  lastLoginAt: timestampSchema.nullable(),
+  passwordChangedAt: timestampSchema.nullable(),
+  failedLoginAttempts: z.number().int().min(0),
+  lockedUntil: timestampSchema.nullable().optional(),
+  /** Bumped on role/status changes; sessions pinned to older versions die. */
+  authzVersion: z.number().int().min(1),
+  revision: z.number().int().min(1),
+});
+export type UserMetadata = z.infer<typeof userMetadataSchema>;
+
+export const sessionIdSchema = z.string().regex(/^sess_[A-Za-z0-9_-]+$/);
+export type SessionId = z.infer<typeof sessionIdSchema>;
+
+export const sessionMetadataSchema = z.object({
+  schemaVersion: metadataSchemaVersionSchema,
+  id: sessionIdSchema,
+  userId: identityUserIdSchema,
+  /** SHA-256 hex of the opaque cookie token; the raw token is never stored. */
+  tokenHash: sha256Schema,
+  createdAt: timestampSchema,
+  lastSeenAt: timestampSchema,
+  /** Absolute expiry (12h default). */
+  expiresAt: timestampSchema,
+  /** Sliding idle expiry (30m default). */
+  idleExpiresAt: timestampSchema,
+  revokedAt: timestampSchema.nullable().optional(),
+  /** SHA-256 hex of the per-session CSRF token, when issued. */
+  csrfTokenHash: sha256Schema.nullable().optional(),
+  authzVersion: z.number().int().min(1),
+  userAgent: z.string().max(500).optional(),
+  ip: z.string().max(100).optional(),
+  revision: z.number().int().min(1),
+});
+export type SessionMetadata = z.infer<typeof sessionMetadataSchema>;
+
+export const auditEventIdSchema = z.string().regex(/^aud_[A-Za-z0-9_-]+$/);
+export type AuditEventId = z.infer<typeof auditEventIdSchema>;
+
+export const auditOutcomeSchema = z.enum(["success", "failure"]);
+export type AuditOutcome = z.infer<typeof auditOutcomeSchema>;
+
+export const auditEventSchema = z.object({
+  schemaVersion: metadataSchemaVersionSchema,
+  id: auditEventIdSchema,
+  timestamp: timestampSchema,
+  /** Null for unauthenticated failures (e.g. unknown-username login). */
+  actorUserId: userIdSchema.nullable(),
+  action: z.string().min(1).max(100),
+  targetType: z.string().min(1).max(50).optional(),
+  targetId: z.string().min(1).max(200).optional(),
+  outcome: auditOutcomeSchema,
+  requestId: z.string().min(1).max(200).optional(),
+  ip: z.string().max(100).optional(),
+  summary: z.string().max(1000).optional(),
+  revision: z.number().int().min(1),
+});
+export type AuditEventMetadata = z.infer<typeof auditEventSchema>;
 
 export type MetadataRecords = {
   project?: ProjectMetadata;

@@ -29,6 +29,7 @@ import {
   type DeploymentService,
 } from "./deployments/index.js";
 import { ProjectService, registerProjectRoutes } from "./projects/index.js";
+import { AuthService, registerAuthRoutes } from "./auth/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -43,6 +44,7 @@ declare module "fastify" {
     hosting: HostingServices;
     deployments: DeploymentService;
     projectService: ProjectService;
+    authService: AuthService;
     deploymentQueue: DeploymentQueue;
     deploymentPublisher: DeploymentPublisher;
     deploymentCleanup: CleanupService;
@@ -195,11 +197,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
   registerDeploymentRoutes(app, deployments, config, deploymentPublisher);
 
+  const authService = new AuthService(storage, config, app.log);
+  app.decorate("authService", authService);
+  registerAuthRoutes(app, authService, config);
+
   const projects = new ProjectService({
     storage,
     config,
     resolver: hosting.resolver,
     logger: app.log,
+    audit: authService.audit,
   });
   app.decorate("projectService", projects);
   registerProjectRoutes(app, projects, config);

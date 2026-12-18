@@ -83,6 +83,13 @@ const configSchema = z.object({
   // Never logged; an empty value is treated as unset (fail-closed routes).
   DEPLOY_ADMIN_TOKEN: z.string().optional(),
   DEPLOY_ACTOR_ID: z.string().min(1).max(200).default("admin_operator"),
+  // Phase 6 native identity: one-time bootstrap secret (trusted server
+  // configuration only; never logged, empty = unset and bootstrap closed).
+  BOOTSTRAP_SECRET: z.string().optional(),
+  SESSION_IDLE_MS: z.coerce.number().int().min(60_000).default(1_800_000),
+  SESSION_ABSOLUTE_MS: z.coerce.number().int().min(300_000).default(43_200_000),
+  LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(20).default(5),
+  LOGIN_LOCKOUT_MS: z.coerce.number().int().min(0).default(900_000),
 });
 
 export type AppConfig = {
@@ -117,6 +124,12 @@ export type AppConfig = {
   /** Unset/empty = deployment routes fail closed (503). Never logged. */
   deployAdminToken?: string;
   deployActorId: string;
+  /** Phase 6: one-time first-admin bootstrap secret. Never logged. */
+  bootstrapSecret?: string;
+  sessionIdleMs: number;
+  sessionAbsoluteMs: number;
+  loginMaxFailures: number;
+  loginLockoutMs: number;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -198,6 +211,12 @@ export function loadConfig(
   const deployAdminToken = raw.DEPLOY_ADMIN_TOKEN?.trim()
     ? raw.DEPLOY_ADMIN_TOKEN
     : undefined;
+  const bootstrapSecret = raw.BOOTSTRAP_SECRET?.trim() ? raw.BOOTSTRAP_SECRET : undefined;
+  if (raw.SESSION_IDLE_MS >= raw.SESSION_ABSOLUTE_MS) {
+    throw new Error(
+      "Invalid StaticCloud configuration: SESSION_IDLE_MS must be less than SESSION_ABSOLUTE_MS",
+    );
+  }
 
   return {
     environment: raw.NODE_ENV,
@@ -231,6 +250,11 @@ export function loadConfig(
     projectDeletionRetentionMs: raw.PROJECT_DELETION_RETENTION_MS,
     ...(deployAdminToken ? { deployAdminToken } : {}),
     deployActorId: raw.DEPLOY_ACTOR_ID,
+    ...(bootstrapSecret ? { bootstrapSecret } : {}),
+    sessionIdleMs: raw.SESSION_IDLE_MS,
+    sessionAbsoluteMs: raw.SESSION_ABSOLUTE_MS,
+    loginMaxFailures: raw.LOGIN_MAX_FAILURES,
+    loginLockoutMs: raw.LOGIN_LOCKOUT_MS,
   };
 }
 
@@ -253,5 +277,8 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     releaseRetentionMinAgeMs: config.releaseRetentionMinAgeMs,
     stagingRetentionMs: config.stagingRetentionMs,
     projectDeletionRetentionMs: config.projectDeletionRetentionMs,
+    bootstrapSecretConfigured: Boolean(config.bootstrapSecret),
+    sessionIdleMs: config.sessionIdleMs,
+    sessionAbsoluteMs: config.sessionAbsoluteMs,
   };
 }

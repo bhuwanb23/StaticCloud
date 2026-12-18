@@ -1,16 +1,22 @@
 import type { z } from "zod";
 import {
+  auditEventSchema,
   deploymentMetadataSchema,
   METADATA_SCHEMA_VERSION,
   ownershipMetadataSchema,
   projectMetadataSchema,
   releaseMetadataSchema,
+  sessionMetadataSchema,
+  userMetadataSchema,
   validateMetadataRelationships,
+  type AuditEventMetadata,
   type DeploymentMetadata,
   type OwnershipMetadata,
   type PaginationMeta,
   type ProjectMetadata,
   type ReleaseMetadata,
+  type SessionMetadata,
+  type UserMetadata,
 } from "@staticcloud/shared";
 import { validationError } from "../errors.js";
 import { StorageFilesystem } from "./filesystem.js";
@@ -284,11 +290,17 @@ export type MetadataRepositories = {
   releases: JsonMetadataRepository<ReleaseMetadata>;
   deployments: JsonMetadataRepository<DeploymentMetadata>;
   ownership: JsonMetadataRepository<OwnershipMetadata>;
+  users: JsonMetadataRepository<UserMetadata>;
+  sessions: JsonMetadataRepository<SessionMetadata>;
+  auditEvents: JsonMetadataRepository<AuditEventMetadata>;
 };
 
 const isProjectId = (id: string) => /^proj_[A-Za-z0-9_-]+$/.test(id);
 const isReleaseId = (id: string) => /^rel_[A-Za-z0-9_-]+$/.test(id);
 const isDeploymentId = (id: string) => /^dep_[A-Za-z0-9_-]+$/.test(id);
+const isUserId = (id: string) => /^user_[A-Za-z0-9_-]+$/.test(id);
+const isSessionId = (id: string) => /^sess_[A-Za-z0-9_-]+$/.test(id);
+const isAuditEventId = (id: string) => /^aud_[A-Za-z0-9_-]+$/.test(id);
 
 export function createMetadataRepositories(
   fs: StorageFilesystem,
@@ -340,6 +352,42 @@ export function createMetadataRepositories(
         idOf: (r) => r.projectId,
         validateId: isProjectId,
         createdAtOf: (r) => r.updatedAt,
+      },
+      locks,
+    ),
+    users: new JsonMetadataRepository<UserMetadata>(
+      fs,
+      {
+        kind: "user",
+        directory: ["metadata", "users"],
+        schema: userMetadataSchema,
+        idOf: (r) => r.id,
+        validateId: isUserId,
+        createdAtOf: (r) => r.createdAt,
+      },
+      locks,
+    ),
+    sessions: new JsonMetadataRepository<SessionMetadata>(
+      fs,
+      {
+        kind: "session",
+        directory: ["metadata", "sessions"],
+        schema: sessionMetadataSchema,
+        idOf: (r) => r.id,
+        validateId: isSessionId,
+        createdAtOf: (r) => r.createdAt,
+      },
+      locks,
+    ),
+    auditEvents: new JsonMetadataRepository<AuditEventMetadata>(
+      fs,
+      {
+        kind: "audit-event",
+        directory: ["metadata", "audit-events"],
+        schema: auditEventSchema,
+        idOf: (r) => r.id,
+        validateId: isAuditEventId,
+        createdAtOf: (r) => r.timestamp,
       },
       locks,
     ),
