@@ -82,6 +82,12 @@ const configSchema = z.object({
   SESSION_ABSOLUTE_MS: z.coerce.number().int().min(300_000).default(43_200_000),
   LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(20).default(5),
   LOGIN_LOCKOUT_MS: z.coerce.number().int().min(0).default(900_000),
+  // Phase 8 resource monitoring: sampler period and bounded ring size.
+  PERF_SAMPLE_MS: z.coerce.number().int().min(100).max(60_000).default(1000),
+  PERF_RING_SAMPLES: z.coerce.number().int().min(60).max(86_400).default(900),
+  // Phase 8 admission control (weighted in-flight slots; tuned in 8.12).
+  ADMISSION_GLOBAL_MAX: z.coerce.number().int().min(1).max(100_000).default(250),
+  ADMISSION_PROJECT_MAX: z.coerce.number().int().min(1).max(100_000).default(50),
 });
 
 export type AppConfig = {
@@ -118,6 +124,14 @@ export type AppConfig = {
   sessionAbsoluteMs: number;
   loginMaxFailures: number;
   loginLockoutMs: number;
+  /** Phase 8: resource sampler period (ms). */
+  perfSampleMs: number;
+  /** Phase 8: bounded monitor ring-buffer capacity (samples). */
+  perfRingSamples: number;
+  /** Phase 8: global weighted admission ceiling. */
+  admissionGlobalMax: number;
+  /** Phase 8: per-project weighted admission ceiling. */
+  admissionProjectMax: number;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -232,6 +246,10 @@ export function loadConfig(
     sessionAbsoluteMs: raw.SESSION_ABSOLUTE_MS,
     loginMaxFailures: raw.LOGIN_MAX_FAILURES,
     loginLockoutMs: raw.LOGIN_LOCKOUT_MS,
+    perfSampleMs: raw.PERF_SAMPLE_MS,
+    perfRingSamples: raw.PERF_RING_SAMPLES,
+    admissionGlobalMax: raw.ADMISSION_GLOBAL_MAX,
+    admissionProjectMax: raw.ADMISSION_PROJECT_MAX,
   };
 }
 
@@ -255,5 +273,9 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     bootstrapSecretConfigured: Boolean(config.bootstrapSecret),
     sessionIdleMs: config.sessionIdleMs,
     sessionAbsoluteMs: config.sessionAbsoluteMs,
+    perfSampleMs: config.perfSampleMs,
+    perfRingSamples: config.perfRingSamples,
+    admissionGlobalMax: config.admissionGlobalMax,
+    admissionProjectMax: config.admissionProjectMax,
   };
 }

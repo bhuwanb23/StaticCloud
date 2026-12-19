@@ -1,0 +1,227 @@
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { errorEnvelope } from "@staticcloud/shared";
+
+/**
+ * Weighted request admission control (Phase 8.2, PERF-02). Bounds
+ * simultaneously admitted work globally and per project so one busy
+ * site (or an upload burst) cannot exhaust the single Node process.
+ * Slots are weighted by request class, acquired in an `onRequest`
+ * hook, and released exactly once when the response finishes, the
+ * client disconnects, or the stream errors — a forgotten release
+ * would otherwise leak capacity for the life of the process.
+ */
+
+export type AdmissionClass =
+  "hosting" | "api-read" | "api-mutation" | "upload" | "exempt";
+
+export interface AdmissionRequestInfo {
+  admissionClass: AdmissionClass;
+  /** Weighted slots consumed while in flight (0 = exempt). */
+  weight: number;
+  /** Project bucket when known (hosting slug or /projects/:id path). */
+  projectId: string | null;
+}
+
+export type AcquireResult = { accepted: true; release: () => void } | { accepted: false };
+
+export interface AdmissionSnapshot {
+  globalMax: number;
+  effectiveGlobalMax: number;
+  projectMax: number;
+  capacityScale: number;
+  inFlight: number;
+  totals: { admitted: number; rejected: number };
+  perProject: Array<{
+    projectId: string;
+    inFlight: number;
+    admitted: number;
+    rejected: number;
+  }>;
+}
+
+const UPLOAD_WEIGHT = 8;
+const MUTATION_WEIGHT = 2;
+
+export function classifyRequest(method: string, url: string): AdmissionRequestInfo {
+  const path = url.split("?")[0] ?? "";
+  const upper = method.toUpperCase();
+
+  if (path.startsWith("/api/v1/health/")) {
+    return { admissionClass: "exempt", weight: 0, projectId: null };
+  }
+
+  if (path.startsWith("/sites/")) {
+    return { admissionClass: "hosting", weight: 1, projectId: null };
+  }
+
+  if (path.startsWith("/api/v1/")) {
+    const projectMatch = /^\/api\/v1\/projects\/([^/]+)/.exec(path);
+    const projectId = projectMatch ? decodeURIComponent(projectMatch[1]!) : null;
+    const isUpload =
+      upper === "POST" && /^\/api\/v1\/projects\/[^/]+\/deployments\/?$/.test(path);
+    if (isUpload) {
+      return { admissionClass: "upload", weight: UPLOAD_WEIGHT, projectId };
+    }
+    if (upper === "GET" || upper === "HEAD" || upper === "OPTIONS") {
+      return { admissionClass: "api-read", weight: 1, projectId };
+    }
+    return { admissionClass: "api-mutation", weight: MUTATION_WEIGHT, projectId };
+  }
+
+  // Dashboard shell / static web assets: cheap, global budget only.
+  return { admissionClass: "api-read", weight: 1, projectId: null };
+}
+
+export class AdmissionController {
+  readonly #globalMax: number;
+  readonly #projectMax: number;
+  #capacityScale = 1;
+  #globalInFlight = 0;
+  #perProjectInFlight = new Map<string, number>();
+  #perProjectCounters = new Map<string, { admitted: number; rejected: number }>();
+  #totals = { admitted: 0, rejected: 0 };
+
+  constructor(options: { globalMax: number; projectMax: number }) {
+    this.#globalMax = options.globalMax;
+    this.#projectMax = options.projectMax;
+  }
+
+  /** Multiplicative tightening used by the overload controller (8.11). */
+  setCapacityScale(scale: number): void {
+    this.#capacityScale = Math.min(1, Math.max(0.05, scale));
+  }
+
+  get effectiveGlobalMax(): number {
+    return Math.max(1, Math.floor(this.#globalMax * this.#capacityScale));
+  }
+
+  tryAcquire(info: AdmissionRequestInfo): AcquireResult {
+    if (info.weight <= 0) {
+      return { accepted: true, release: () => undefined };
+    }
+    const counters = this.#counterFor(info.projectId);
+    if (
+      this.#globalInFlight + info.weight > this.effectiveGlobalMax ||
+      (info.projectId !== null &&
+        (this.#perProjectInFlight.get(info.projectId) ?? 0) + info.weight >
+          this.#projectMax)
+    ) {
+      this.#totals.rejected += 1;
+      counters.rejected += 1;
+      return { accepted: false };
+    }
+    this.#globalInFlight += info.weight;
+    if (info.projectId !== null) {
+      this.#perProjectInFlight.set(
+        info.projectId,
+        (this.#perProjectInFlight.get(info.projectId) ?? 0) + info.weight,
+      );
+    }
+    this.#totals.admitted += 1;
+    counters.admitted += 1;
+
+    let released = false;
+    return {
+      accepted: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        this.#globalInFlight = Math.max(0, this.#globalInFlight - info.weight);
+        if (info.projectId !== null) {
+          const next = (this.#perProjectInFlight.get(info.projectId) ?? 0) - info.weight;
+          if (next <= 0) this.#perProjectInFlight.delete(info.projectId);
+          else this.#perProjectInFlight.set(info.projectId, next);
+        }
+      },
+    };
+  }
+
+  inFlight(): number {
+    return this.#globalInFlight;
+  }
+
+  snapshot(): AdmissionSnapshot {
+    const perProject = [...this.#perProjectCounters.entries()]
+      .map(([projectId, c]) => ({
+        projectId,
+        inFlight: this.#perProjectInFlight.get(projectId) ?? 0,
+        admitted: c.admitted,
+        rejected: c.rejected,
+      }))
+      .sort((a, b) => b.inFlight - a.inFlight || b.admitted - a.admitted)
+      .slice(0, 100);
+    return {
+      globalMax: this.#globalMax,
+      effectiveGlobalMax: this.effectiveGlobalMax,
+      projectMax: this.#projectMax,
+      capacityScale: this.#capacityScale,
+      inFlight: this.#globalInFlight,
+      totals: { ...this.#totals },
+      perProject,
+    };
+  }
+
+  #counterFor(projectId: string | null): { admitted: number; rejected: number } {
+    if (projectId === null) {
+      // Non-project traffic shares the synthetic global bucket.
+      let existing = this.#perProjectCounters.get("");
+      if (!existing) {
+        existing = { admitted: 0, rejected: 0 };
+        this.#perProjectCounters.set("", existing);
+      }
+      return existing;
+    }
+    let existing = this.#perProjectCounters.get(projectId);
+    if (!existing) {
+      existing = { admitted: 0, rejected: 0 };
+      this.#perProjectCounters.set(projectId, existing);
+    }
+    return existing;
+  }
+}
+
+/**
+ * Fastify `onRequest` hook: classify, acquire, and guarantee release.
+ * `resolveHostingProjectId` maps a /sites slug to its project id
+ * (null when unknown — the global budget still applies).
+ */
+export function admissionHook(
+  controller: AdmissionController,
+  resolveHostingProjectId: (slug: string) => Promise<string | null>,
+) {
+  return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    const info = classifyRequest(request.method, request.url);
+    if (info.admissionClass === "hosting") {
+      const slug = request.url.split("?")[0]?.split("/")[2];
+      if (slug) {
+        try {
+          info.projectId = await resolveHostingProjectId(decodeURIComponent(slug));
+        } catch {
+          info.projectId = null;
+        }
+      }
+    }
+    const result = controller.tryAcquire(info);
+    if (!result.accepted) {
+      reply
+        .code(503)
+        .header("Retry-After", "1")
+        .header("Cache-Control", "no-store")
+        .type("application/json; charset=utf-8")
+        .send(
+          errorEnvelope(
+            "SERVICE_UNAVAILABLE",
+            "Server is busy; please retry shortly",
+            request.id,
+          ),
+        );
+      return;
+    }
+    if (info.weight > 0) {
+      const release = result.release;
+      reply.raw.once("finish", release);
+      reply.raw.once("close", release);
+      request.raw.once("close", release);
+    }
+  };
+}

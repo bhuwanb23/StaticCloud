@@ -30,6 +30,7 @@ import {
 } from "./deployments/index.js";
 import { ProjectService, registerProjectRoutes } from "./projects/index.js";
 import { AuthService, registerAuthRoutes } from "./auth/index.js";
+import { admissionHook, registerPerfRoutes, ResourceService } from "./resources/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -45,6 +46,7 @@ declare module "fastify" {
     deployments: DeploymentService;
     projectService: ProjectService;
     authService: AuthService;
+    resources: ResourceService;
     deploymentQueue: DeploymentQueue;
     deploymentPublisher: DeploymentPublisher;
     deploymentCleanup: CleanupService;
@@ -172,7 +174,24 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   }
   const authService = new AuthService(storage, config, app.log);
   app.decorate("authService", authService);
+
+  // Phase 8 resource governance: constructed and hooked before every
+  // route registration so admission covers all surfaces (8.2).
+  const resources = new ResourceService(config);
+  app.decorate("resources", resources);
+  resources.start();
+  app.addHook("onClose", async () => {
+    resources.stop();
+  });
+  app.addHook(
+    "onRequest",
+    admissionHook(resources.admission, async (slug) => {
+      const entry = await hosting.index.resolve(slug).catch(() => null);
+      return entry?.projectId ?? null;
+    }),
+  );
   registerAuthRoutes(app, authService, config);
+  registerPerfRoutes(app, resources, authService);
   registerHostingRoutes(app, hosting, authService);
 
   const deploymentPublisher = new DeploymentPublisher(storage, config, {
@@ -184,6 +203,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     logger: app.log,
     publisher: deploymentPublisher,
   });
+  resources.setFairnessProvider(() => deploymentQueue.fairnessSnapshot());
   const deployments = createDeploymentService(storage, config, deploymentQueue);
   app.decorate("deployments", deployments);
   app.decorate("deploymentQueue", deploymentQueue);
