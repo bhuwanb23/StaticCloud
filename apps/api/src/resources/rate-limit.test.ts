@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,8 +14,6 @@ import { TokenBucketLimiter } from "./rate-limit.js";
  * mutation and hourly deployment buckets, per-IP+project hosting
  * bucket with disable switch).
  */
-
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 describe("TokenBucketLimiter", () => {
   it("allows bursts to capacity, denies with Retry-After, refills over time", () => {
@@ -211,20 +209,32 @@ describe("route-level rate limiting (8.9)", () => {
       operationId: "op_rlhostpub1",
     });
 
-    for (let i = 0; i < 3; i += 1) {
+    // Deterministic clock: the hosting bucket refills at 50ms/token
+    // (RATE_LIMIT_REFILL_MS.hosting), so under parallel test-file load
+    // each inject can take >50ms of wall time and the bucket refills
+    // between burst requests — the 4th request then legitimately
+    // succeeds (200) instead of throttling (429). Freeze Date.now
+    // for the burst and advance it explicitly to test refill.
+    let nowMs = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        expect(
+          (await app.inject({ method: "GET", url: "/sites/rl-host/" })).statusCode,
+        ).toBe(200);
+      }
+      const limited = await app.inject({ method: "GET", url: "/sites/rl-host/" });
+      expect(limited.statusCode).toBe(429);
+      expect(limited.headers["retry-after"]).toBeTruthy();
+      expect(limited.headers["cache-control"]).toBe("no-store");
+
+      nowMs += 150; // hosting refill: 1 token / 50ms -> 3 tokens
       expect(
         (await app.inject({ method: "GET", url: "/sites/rl-host/" })).statusCode,
       ).toBe(200);
+    } finally {
+      nowSpy.mockRestore();
     }
-    const limited = await app.inject({ method: "GET", url: "/sites/rl-host/" });
-    expect(limited.statusCode).toBe(429);
-    expect(limited.headers["retry-after"]).toBeTruthy();
-    expect(limited.headers["cache-control"]).toBe("no-store");
-
-    await sleep(150); // hosting refill: 1 token / 100ms
-    expect((await app.inject({ method: "GET", url: "/sites/rl-host/" })).statusCode).toBe(
-      200,
-    );
 
     const snapshot = await app.inject({
       method: "GET",
