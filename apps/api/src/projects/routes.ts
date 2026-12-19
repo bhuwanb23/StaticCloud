@@ -12,6 +12,10 @@ import { z } from "zod";
 import type { AuthService } from "../auth/index.js";
 import { csrfProtection, requireAuth, requestMeta } from "../auth/index.js";
 import { unauthorizedError, validationError } from "../errors.js";
+import {
+  mutationRateLimitPreHandler,
+  type RateLimitService,
+} from "../resources/rate-limit.js";
 import type { ProjectService } from "./service.js";
 
 /**
@@ -119,9 +123,12 @@ export function registerProjectRoutes(
   app: FastifyInstance,
   service: ProjectService,
   auth: AuthService,
+  rateLimit?: RateLimitService,
 ): void {
   const session = requireAuth(auth);
   const csrf = csrfProtection(auth);
+  // Phase 8.9: per-user mutation bucket after session+CSRF.
+  const mutation = mutationRateLimitPreHandler(rateLimit);
   const projects = `${API_PREFIX}/projects`;
   const project = `${projects}/:id`;
 
@@ -131,21 +138,25 @@ export function registerProjectRoutes(
   };
 
   // 5.2 Creation (owner = session user).
-  app.post(projects, { preHandler: [session, csrf] }, async (request, reply) => {
-    const body = createProjectBodySchema.parse(request.body ?? {});
-    const result = await service.createProject(body, {
-      idempotencyKey: idempotencyKeyOf(request),
-      ownerId: userOf(request).id,
-    });
-    return reply
-      .code(result.replayed ? 200 : 201)
-      .send(
-        successEnvelope(
-          { project: result.project, replayed: result.replayed },
-          request.id,
-        ),
-      );
-  });
+  app.post(
+    projects,
+    { preHandler: [session, csrf, mutation] },
+    async (request, reply) => {
+      const body = createProjectBodySchema.parse(request.body ?? {});
+      const result = await service.createProject(body, {
+        idempotencyKey: idempotencyKeyOf(request),
+        ownerId: userOf(request).id,
+      });
+      return reply
+        .code(result.replayed ? 200 : 201)
+        .send(
+          successEnvelope(
+            { project: result.project, replayed: result.replayed },
+            request.id,
+          ),
+        );
+    },
+  );
 
   // 5.3 Listing (scoped to memberships for regular users).
   app.get(projects, { preHandler: session }, async (request) => {
@@ -174,7 +185,7 @@ export function registerProjectRoutes(
   });
 
   // 5.5 Restricted updates (name/description only, If-Match guarded).
-  app.patch(project, { preHandler: [session, csrf] }, async (request) => {
+  app.patch(project, { preHandler: [session, csrf, mutation] }, async (request) => {
     const { id } = request.params as { id: string };
     const body = updateProjectBodySchema.parse(request.body ?? {});
     const updated = await service.updateProject(
@@ -196,67 +207,87 @@ export function registerProjectRoutes(
     );
   });
 
-  app.patch(`${project}/config`, { preHandler: [session, csrf] }, async (request) => {
-    const { id } = request.params as { id: string };
-    const body = updateConfigBodySchema.parse(request.body ?? {});
-    const user = userOf(request);
-    const updated = await service.updateProjectConfig(
-      id,
-      body,
-      parseIfMatch(request),
-      user,
-      requestMeta(request),
-    );
-    return successEnvelope(
-      {
-        project: updated,
-        config: await service.getProjectConfig(id, user, requestMeta(request)),
-      },
-      request.id,
-    );
-  });
+  app.patch(
+    `${project}/config`,
+    { preHandler: [session, csrf, mutation] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = updateConfigBodySchema.parse(request.body ?? {});
+      const user = userOf(request);
+      const updated = await service.updateProjectConfig(
+        id,
+        body,
+        parseIfMatch(request),
+        user,
+        requestMeta(request),
+      );
+      return successEnvelope(
+        {
+          project: updated,
+          config: await service.getProjectConfig(id, user, requestMeta(request)),
+        },
+        request.id,
+      );
+    },
+  );
 
   // 5.7 Status operations.
-  app.post(`${project}/disable`, { preHandler: [session, csrf] }, async (request) => {
-    const { id } = request.params as { id: string };
-    return successEnvelope(
-      await service.disableProject(id, userOf(request), requestMeta(request)),
-      request.id,
-    );
-  });
+  app.post(
+    `${project}/disable`,
+    { preHandler: [session, csrf, mutation] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return successEnvelope(
+        await service.disableProject(id, userOf(request), requestMeta(request)),
+        request.id,
+      );
+    },
+  );
 
-  app.post(`${project}/enable`, { preHandler: [session, csrf] }, async (request) => {
-    const { id } = request.params as { id: string };
-    return successEnvelope(
-      await service.enableProject(id, userOf(request), requestMeta(request)),
-      request.id,
-    );
-  });
+  app.post(
+    `${project}/enable`,
+    { preHandler: [session, csrf, mutation] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return successEnvelope(
+        await service.enableProject(id, userOf(request), requestMeta(request)),
+        request.id,
+      );
+    },
+  );
 
-  app.post(`${project}/archive`, { preHandler: [session, csrf] }, async (request) => {
-    const { id } = request.params as { id: string };
-    return successEnvelope(
-      await service.archiveProject(id, userOf(request), requestMeta(request)),
-      request.id,
-    );
-  });
+  app.post(
+    `${project}/archive`,
+    { preHandler: [session, csrf, mutation] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return successEnvelope(
+        await service.archiveProject(id, userOf(request), requestMeta(request)),
+        request.id,
+      );
+    },
+  );
 
-  app.post(`${project}/restore`, { preHandler: [session, csrf] }, async (request) => {
-    const { id } = request.params as { id: string };
-    const body = restoreBodySchema.parse(request.body ?? {});
-    return successEnvelope(
-      await service.restoreProject(
-        id,
-        { activate: body.activate ?? false },
-        userOf(request),
-        requestMeta(request),
-      ),
-      request.id,
-    );
-  });
+  app.post(
+    `${project}/restore`,
+    { preHandler: [session, csrf, mutation] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = restoreBodySchema.parse(request.body ?? {});
+      return successEnvelope(
+        await service.restoreProject(
+          id,
+          { activate: body.activate ?? false },
+          userOf(request),
+          requestMeta(request),
+        ),
+        request.id,
+      );
+    },
+  );
 
   // 5.8 Tombstone deletion (If-Match guarded; physical purge is deferred).
-  app.delete(project, { preHandler: [session, csrf] }, async (request) => {
+  app.delete(project, { preHandler: [session, csrf, mutation] }, async (request) => {
     const { id } = request.params as { id: string };
     return successEnvelope(
       await service.deleteProject(
@@ -277,7 +308,7 @@ export function registerProjectRoutes(
 
   app.post(
     `${project}/members`,
-    { preHandler: [session, csrf] },
+    { preHandler: [session, csrf, mutation] },
     async (request, reply) => {
       const { id } = request.params as { id: string };
       const body = addMemberBodySchema.parse(request.body ?? {});
@@ -293,7 +324,7 @@ export function registerProjectRoutes(
 
   app.patch(
     `${project}/members/:userId`,
-    { preHandler: [session, csrf] },
+    { preHandler: [session, csrf, mutation] },
     async (request) => {
       const { id, userId } = request.params as { id: string; userId: string };
       const body = memberRoleBodySchema.parse(request.body ?? {});
@@ -312,7 +343,7 @@ export function registerProjectRoutes(
 
   app.delete(
     `${project}/members/:userId`,
-    { preHandler: [session, csrf] },
+    { preHandler: [session, csrf, mutation] },
     async (request) => {
       const { id, userId } = request.params as { id: string; userId: string };
       return successEnvelope(
@@ -324,7 +355,7 @@ export function registerProjectRoutes(
 
   app.post(
     `${project}/transfer-ownership`,
-    { preHandler: [session, csrf] },
+    { preHandler: [session, csrf, mutation] },
     async (request) => {
       const { id } = request.params as { id: string };
       const body = transferOwnershipBodySchema.parse(request.body ?? {});

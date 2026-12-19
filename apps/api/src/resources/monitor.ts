@@ -88,6 +88,7 @@ export class ResourceMonitor {
   #windowMaxElMs = 0;
   #firstSample: { atMs: number; cpuUserMs: number; cpuSystemMs: number } | null = null;
   #startedAtMs = Date.now();
+  readonly #listeners = new Set<(sample: ResourceSample) => void>();
 
   constructor(options: ResourceMonitorOptions = {}) {
     this.#sampleMs = options.sampleMs ?? 1000;
@@ -182,7 +183,29 @@ export class ResourceMonitor {
         cpuSystemMs: sample.cpuSystemMs,
       };
     }
+    for (const listener of this.#listeners) {
+      try {
+        listener(sample);
+      } catch (error) {
+        this.#logger?.warn?.(
+          { err: error, module: "resources", operation: "sample-listener" },
+          "Resource sample listener failed",
+        );
+      }
+    }
     return sample;
+  }
+
+  /**
+   * Subscribe to each new sample (Phase 8.11 overload control).
+   * Listener failures are logged and never break sampling.
+   * Returns an unsubscribe function.
+   */
+  onSample(listener: (sample: ResourceSample) => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
   }
 
   latest(): ResourceSample | null {

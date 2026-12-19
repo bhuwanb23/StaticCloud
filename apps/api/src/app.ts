@@ -193,7 +193,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       return entry?.projectId ?? null;
     }),
   );
-  registerAuthRoutes(app, authService, config);
+  registerAuthRoutes(app, authService, config, resources.rateLimit);
   registerPerfRoutes(app, resources, authService);
   registerHostingRoutes(app, hosting, authService);
 
@@ -205,6 +205,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const deploymentQueue = new DeploymentQueue(storage, config, {
     logger: app.log,
     publisher: deploymentPublisher,
+    // Phase 8.11: pause new claims while Constrained/Critical; an
+    // in-flight job (incl. publication commit) is never interrupted.
+    pressureGate: () => resources.overload.isDeploymentPaused(),
   });
   resources.setFairnessProvider(() => deploymentQueue.fairnessSnapshot());
   const deployments = createDeploymentService(storage, config, deploymentQueue);
@@ -222,7 +225,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       parts: 16,
     },
   });
-  registerDeploymentRoutes(app, deployments, deploymentPublisher, authService);
+  registerDeploymentRoutes(
+    app,
+    deployments,
+    deploymentPublisher,
+    authService,
+    resources.rateLimit,
+  );
 
   const projects = new ProjectService({
     storage,
@@ -232,7 +241,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     audit: authService.audit,
   });
   app.decorate("projectService", projects);
-  registerProjectRoutes(app, projects, authService);
+  registerProjectRoutes(app, projects, authService, resources.rateLimit);
 
   app.addHook("onClose", async () => {
     await deploymentQueue.stop().catch(() => undefined);

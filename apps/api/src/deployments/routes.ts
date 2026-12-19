@@ -4,6 +4,11 @@ import { z } from "zod";
 import type { AuthService } from "../auth/index.js";
 import { csrfProtection, requireAuth } from "../auth/index.js";
 import { unauthorizedError } from "../errors.js";
+import {
+  deploymentCreateRateLimitPreHandler,
+  mutationRateLimitPreHandler,
+  type RateLimitService,
+} from "../resources/rate-limit.js";
 import type { DeploymentPublisher } from "./publish.js";
 import type { DeploymentService } from "./service.js";
 
@@ -25,9 +30,14 @@ export function registerDeploymentRoutes(
   service: DeploymentService,
   publisher: DeploymentPublisher,
   auth: AuthService,
+  rateLimit?: RateLimitService,
 ): void {
   const session = requireAuth(auth);
   const csrf = csrfProtection(auth);
+  // Phase 8.9: per-user mutation bucket on all mutations; deployment
+  // creation additionally draws on the hourly deployment bucket.
+  const mutation = mutationRateLimitPreHandler(rateLimit);
+  const deploymentCreate = deploymentCreateRateLimitPreHandler(rateLimit);
   const project = `${API_PREFIX}/projects/:id`;
   const projectDeployments = `${project}/deployments`;
   const deployment = `${API_PREFIX}/deployments/:id`;
@@ -40,7 +50,7 @@ export function registerDeploymentRoutes(
   // Upload stays here because it is owned by the deployment engine.
   app.post(
     projectDeployments,
-    { preHandler: [session, csrf] },
+    { preHandler: [session, csrf, mutation, deploymentCreate] },
     async (request, reply) => {
       const { deployment: record } = await service.upload(request);
       return reply.code(202).send(successEnvelope(record, request.id));
@@ -49,19 +59,23 @@ export function registerDeploymentRoutes(
 
   // Rollback: reference-switch re-activation of a previously published
   // release, journaled as a kind=rollback deployment record.
-  app.post(`${project}/rollback`, { preHandler: [session, csrf] }, async (request) => {
-    const { id } = request.params as { id: string };
-    const body = rollbackBodySchema.parse(request.body ?? {});
-    const result = await publisher.rollback(
-      id,
-      {
-        ...(body.releaseId ? { releaseId: body.releaseId } : {}),
-        ...(body.previous ? { previous: true } : {}),
-      },
-      userOf(request),
-    );
-    return successEnvelope(result, request.id);
-  });
+  app.post(
+    `${project}/rollback`,
+    { preHandler: [session, csrf, mutation] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = rollbackBodySchema.parse(request.body ?? {});
+      const result = await publisher.rollback(
+        id,
+        {
+          ...(body.releaseId ? { releaseId: body.releaseId } : {}),
+          ...(body.previous ? { previous: true } : {}),
+        },
+        userOf(request),
+      );
+      return successEnvelope(result, request.id);
+    },
+  );
 
   app.get(deployment, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };
@@ -76,26 +90,34 @@ export function registerDeploymentRoutes(
     );
   });
 
-  app.post(`${deployment}/cancel`, { preHandler: [session, csrf] }, async (request) => {
-    const { id } = request.params as { id: string };
-    return successEnvelope(
-      await service.cancelDeployment(id, userOf(request)),
-      request.id,
-    );
-  });
+  app.post(
+    `${deployment}/cancel`,
+    { preHandler: [session, csrf, mutation] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return successEnvelope(
+        await service.cancelDeployment(id, userOf(request)),
+        request.id,
+      );
+    },
+  );
 
   // Explicit publication: the queue auto-publishes only when the
   // captured precondition still matches; this endpoint is the
   // operator decision point for mismatches (optionally forced). The
   // publisher rechecks both the requester's and the initiator's
   // current permission at commit time (AUTH-08).
-  app.post(`${deployment}/publish`, { preHandler: [session, csrf] }, async (request) => {
-    const { id } = request.params as { id: string };
-    const body = publishBodySchema.parse(request.body ?? {});
-    const record = await publisher.publishDeployment(id, {
-      force: body.force ?? false,
-      actor: userOf(request),
-    });
-    return successEnvelope(record, request.id);
-  });
+  app.post(
+    `${deployment}/publish`,
+    { preHandler: [session, csrf, mutation] },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = publishBodySchema.parse(request.body ?? {});
+      const record = await publisher.publishDeployment(id, {
+        force: body.force ?? false,
+        actor: userOf(request),
+      });
+      return successEnvelope(record, request.id);
+    },
+  );
 }

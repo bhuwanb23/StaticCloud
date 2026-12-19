@@ -2,6 +2,11 @@ import type { AppConfig } from "../config.js";
 import { AdmissionController, type AdmissionSnapshot } from "./admission.js";
 import { ResourceMonitor, type ResourceSnapshot } from "./monitor.js";
 import { RateLimitService, type RateLimitSnapshot } from "./rate-limit.js";
+import {
+  OverloadController,
+  type OverloadSnapshot,
+  type OverloadState,
+} from "./overload.js";
 
 /**
  * Resource governance facade (Phase 8). Owns the process monitor and,
@@ -14,7 +19,7 @@ export interface ResourcesSnapshot {
   generatedAt: string;
   monitor: ResourceSnapshot;
   admission: AdmissionSnapshot;
-  overload: unknown;
+  overload: OverloadSnapshot;
   rateLimit: RateLimitSnapshot;
   fairness: unknown;
 }
@@ -23,9 +28,8 @@ export class ResourceService {
   readonly monitor: ResourceMonitor;
   readonly admission: AdmissionController;
   readonly rateLimit: RateLimitService;
-  // Populated by later Phase 8 subphases (8.11 overload) and
-  // composed into `snapshot()` there.
-  overload: unknown = null;
+  readonly overload: OverloadController;
+  #unsubscribeSamples: (() => void) | null = null;
   #fairnessProvider: (() => unknown) | null = null;
   #started = false;
 
@@ -51,17 +55,41 @@ export class ResourceService {
       deploymentMax: config.rateLimitDeploymentMax,
       hostingMax: config.rateLimitHostingMax,
     });
+    this.overload = new OverloadController(
+      {
+        elP95ElevatedMs: config.overloadElP95ElevatedMs,
+        elP95ConstrainedMs: config.overloadElP95ConstrainedMs,
+        elP95CriticalMs: config.overloadElP95CriticalMs,
+        rssBudgetBytes: config.overloadRssBudgetBytes,
+        enterSamples: config.overloadEnterSamples,
+        exitSamples: config.overloadExitSamples,
+      },
+      (state: OverloadState, previous: OverloadState) => {
+        // Actions take effect on transitions only (hysteresis lives
+        // in the controller): tighten/relax admission to the state's
+        // scale. The queue pressure gate reads isDeploymentPaused()
+        // live; in-flight publication commits are never interrupted.
+        this.admission.setCapacityScale(this.overload.admissionScale());
+        void previous;
+        void state;
+      },
+    );
   }
 
   start(): void {
     if (this.#started) return;
     this.#started = true;
+    this.#unsubscribeSamples = this.monitor.onSample((sample) => {
+      this.overload.evaluate(sample);
+    });
     this.monitor.start();
   }
 
   stop(): void {
     if (!this.#started) return;
     this.#started = false;
+    this.#unsubscribeSamples?.();
+    this.#unsubscribeSamples = null;
     this.monitor.stop();
   }
 
@@ -70,7 +98,7 @@ export class ResourceService {
       generatedAt: new Date().toISOString(),
       monitor: this.monitor.snapshot(),
       admission: this.admission.snapshot(),
-      overload: this.overload,
+      overload: this.overload.snapshot(),
       rateLimit: this.rateLimit.snapshot(),
       fairness: this.#fairnessProvider ? this.#fairnessProvider() : null,
     };

@@ -116,13 +116,31 @@ export class AdmissionController {
     return Math.max(1, Math.floor(this.#globalMax * this.#capacityScale));
   }
 
+  /**
+   * Weighted slots reserved for uploads above the global ceiling
+   * (Phase 8.12 tuning): under saturating read traffic, uploads
+   * otherwise starve completely — every publish attempt 503s while
+   * hosting keeps its full share (measured in harness scenario E).
+   * The reserve (~10% of the effective ceiling, min 8) admits a few
+   * concurrent uploads — aligned with MAX_CONCURRENT_UPLOADS — while
+   * per-project caps still apply to uploads in full.
+   */
+  get uploadReserveSlots(): number {
+    return Math.max(8, Math.floor(this.effectiveGlobalMax * 0.1));
+  }
+
   tryAcquire(info: AdmissionRequestInfo): AcquireResult {
     if (info.weight <= 0) {
       return { accepted: true, release: () => undefined };
     }
     const counters = this.#counterFor(info.projectId);
+    const overGlobal = this.#globalInFlight + info.weight > this.effectiveGlobalMax;
+    const uploadReserveOk =
+      info.admissionClass === "upload" &&
+      this.#globalInFlight + info.weight <=
+        this.effectiveGlobalMax + this.uploadReserveSlots;
     if (
-      this.#globalInFlight + info.weight > this.effectiveGlobalMax ||
+      (overGlobal && !uploadReserveOk) ||
       (info.projectId !== null &&
         (this.#perProjectInFlight.get(info.projectId) ?? 0) + info.weight >
           this.#projectMax)

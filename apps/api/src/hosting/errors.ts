@@ -37,7 +37,8 @@ export type HostingErrorCategory =
   | "integrity"
   | "io"
   | "visibility-unauthorized"
-  | "visibility-forbidden";
+  | "visibility-forbidden"
+  | "rate-limited";
 
 export function logHostingFailure(
   request: FastifyRequest,

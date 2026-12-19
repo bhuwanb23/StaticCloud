@@ -109,7 +109,19 @@ const configSchema = z.object({
   RATE_LIMIT_LOGIN_IP_USER_MAX: z.coerce.number().int().min(0).max(100_000).default(10),
   RATE_LIMIT_MUTATION_MAX: z.coerce.number().int().min(0).max(100_000).default(120),
   RATE_LIMIT_DEPLOYMENT_MAX: z.coerce.number().int().min(0).max(100_000).default(10),
-  RATE_LIMIT_HOSTING_MAX: z.coerce.number().int().min(0).max(1_000_000).default(600),
+  RATE_LIMIT_HOSTING_MAX: z.coerce.number().int().min(0).max(1_000_000).default(1800),
+  // Phase 8.11 overload state machine thresholds (event-loop p95 ms
+  // per monitor sample window; RSS budget the ratio bands apply to).
+  OVERLOAD_EL_P95_ELEVATED_MS: z.coerce.number().int().min(1).max(60_000).default(30),
+  OVERLOAD_EL_P95_CONSTRAINED_MS: z.coerce.number().int().min(1).max(60_000).default(75),
+  OVERLOAD_EL_P95_CRITICAL_MS: z.coerce.number().int().min(1).max(60_000).default(150),
+  OVERLOAD_RSS_BUDGET_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024 * 1024)
+    .default(1024 * 1024 * 1024),
+  OVERLOAD_ENTER_SAMPLES: z.coerce.number().int().min(1).max(1000).default(5),
+  OVERLOAD_EXIT_SAMPLES: z.coerce.number().int().min(1).max(1000).default(10),
 });
 
 export type AppConfig = {
@@ -165,6 +177,13 @@ export type AppConfig = {
   rateLimitMutationMax: number;
   rateLimitDeploymentMax: number;
   rateLimitHostingMax: number;
+  /** Phase 8.11 overload thresholds. */
+  overloadElP95ElevatedMs: number;
+  overloadElP95ConstrainedMs: number;
+  overloadElP95CriticalMs: number;
+  overloadRssBudgetBytes: number;
+  overloadEnterSamples: number;
+  overloadExitSamples: number;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -228,6 +247,14 @@ export function loadConfig(
   if (raw.STORAGE_EMERGENCY_PERCENT <= raw.STORAGE_RESTRICTION_PERCENT) {
     throw new Error(
       "Invalid StaticCloud configuration: STORAGE_EMERGENCY_PERCENT must exceed STORAGE_RESTRICTION_PERCENT",
+    );
+  }
+  if (!(
+    raw.OVERLOAD_EL_P95_ELEVATED_MS < raw.OVERLOAD_EL_P95_CONSTRAINED_MS &&
+    raw.OVERLOAD_EL_P95_CONSTRAINED_MS < raw.OVERLOAD_EL_P95_CRITICAL_MS
+  )) {
+    throw new Error(
+      "Invalid StaticCloud configuration: OVERLOAD_EL_P95 thresholds must satisfy elevated < constrained < critical",
     );
   }
   if (
@@ -296,6 +323,12 @@ export function loadConfig(
     rateLimitMutationMax: raw.RATE_LIMIT_MUTATION_MAX,
     rateLimitDeploymentMax: raw.RATE_LIMIT_DEPLOYMENT_MAX,
     rateLimitHostingMax: raw.RATE_LIMIT_HOSTING_MAX,
+    overloadElP95ElevatedMs: raw.OVERLOAD_EL_P95_ELEVATED_MS,
+    overloadElP95ConstrainedMs: raw.OVERLOAD_EL_P95_CONSTRAINED_MS,
+    overloadElP95CriticalMs: raw.OVERLOAD_EL_P95_CRITICAL_MS,
+    overloadRssBudgetBytes: raw.OVERLOAD_RSS_BUDGET_BYTES,
+    overloadEnterSamples: raw.OVERLOAD_ENTER_SAMPLES,
+    overloadExitSamples: raw.OVERLOAD_EXIT_SAMPLES,
   };
 }
 

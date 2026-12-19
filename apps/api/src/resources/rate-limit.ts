@@ -154,7 +154,10 @@ export const RATE_LIMIT_REFILL_MS = {
   loginIpUser: 6_000,
   mutation: 500,
   deploymentCreate: 360_000,
-  hosting: 100,
+  // 50ms/token = 1_200/min sustained per IP+project. Sized for NAT
+  // egress aggregates (many legitimate users share one IP), not just
+  // single browsers; capacity burst default is 1_800 (config).
+  hosting: 50,
 } as const;
 
 export interface RateLimitSettings {

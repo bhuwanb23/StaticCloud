@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { createBrotliCompress, createGzip } from "node:zlib";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  errorEnvelope,
   isReservedProjectSlug,
   projectSlugSchema,
   SITES_PREFIX,
@@ -139,12 +140,9 @@ async function handleSiteRequest(
   // Phase 8.9: per-IP+project hosting token bucket (generous;
   // disable-able). Runs before visibility so floods against gated
   // sites are throttled too; keyed on socket IP + resolved project.
-  const hostingLimit = app.resources?.rateLimit.checkHosting(
-    request.ip,
-    entry.projectId,
-  );
+  const hostingLimit = app.resources?.rateLimit.checkHosting(request.ip, entry.projectId);
   if (hostingLimit && !hostingLimit.allowed) {
-    logHostingFailure(request, "visibility-unauthorized", {
+    logHostingFailure(request, "rate-limited", {
       projectId: entry.projectId,
       slug,
       status: 429,

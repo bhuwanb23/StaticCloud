@@ -74,6 +74,62 @@ describe("AdmissionController (8.2)", () => {
     expect(projA?.inFlight).toBe(0);
   });
 
+  it("upload reserve admits uploads above the global ceiling but respects per-project caps (8.12)", () => {
+    const controller = new AdmissionController({ globalMax: 16, projectMax: 100 });
+    // Saturate the global ceiling with hosting traffic.
+    const holders: Array<() => void> = [];
+    for (let i = 0; i < 16; i += 1) {
+      const r = controller.tryAcquire({
+        admissionClass: "hosting",
+        weight: 1,
+        projectId: `proj_${i}`,
+      });
+      expect(r.accepted).toBe(true);
+      if (r.accepted) holders.push(r.release);
+    }
+    // Reserve = max(8, 10% of 16) = 8 slots: one weight-8 upload fits.
+    const up1 = controller.tryAcquire({
+      admissionClass: "upload",
+      weight: 8,
+      projectId: "proj_up",
+    });
+    expect(up1.accepted).toBe(true);
+    // A second upload exceeds ceiling+reserve.
+    const up2 = controller.tryAcquire({
+      admissionClass: "upload",
+      weight: 8,
+      projectId: "proj_up",
+    });
+    expect(up2.accepted).toBe(false);
+    // Reads get no reserve.
+    const read = controller.tryAcquire({
+      admissionClass: "hosting",
+      weight: 1,
+      projectId: "proj_x",
+    });
+    expect(read.accepted).toBe(false);
+
+    if (up1.accepted) up1.release();
+    for (const release of holders) release();
+    expect(controller.inFlight()).toBe(0);
+
+    // Per-project cap still binds uploads even with reserve available.
+    const tight = new AdmissionController({ globalMax: 1000, projectMax: 8 });
+    const heldU = tight.tryAcquire({
+      admissionClass: "upload",
+      weight: 8,
+      projectId: "proj_busy",
+    });
+    expect(heldU.accepted).toBe(true);
+    const blockedU = tight.tryAcquire({
+      admissionClass: "upload",
+      weight: 8,
+      projectId: "proj_busy",
+    });
+    expect(blockedU.accepted).toBe(false);
+    if (heldU.accepted) heldU.release();
+  });
+
   it("capacity scale tightens and restores the effective global ceiling", () => {
     const controller = new AdmissionController({ globalMax: 100, projectMax: 50 });
     controller.setCapacityScale(0.5);

@@ -222,6 +222,13 @@ async function startServer() {
     LOG_LEVEL: "warn",
     PERF_SAMPLE_MS: "250",
   };
+  // Phase 8.9 limiters keyed by IP/user collapse under a single-IP load
+  // generator (all VUs share 127.0.0.1 and one admin user): they would
+  // measure the limiter, not server capacity. Disable hosting and
+  // deployment-create buckets for capacity runs (both are covered by
+  // unit/integration tests); override by exporting the env vars.
+  if (env.RATE_LIMIT_HOSTING_MAX === undefined) env.RATE_LIMIT_HOSTING_MAX = "0";
+  if (env.RATE_LIMIT_DEPLOYMENT_MAX === undefined) env.RATE_LIMIT_DEPLOYMENT_MAX = "0";
   if (args.scenario === "G") {
     // Tight quotas (platform >= project is config-validated): seeds fit,
     // pressure uploads must eventually be rejected. Retention raised so
