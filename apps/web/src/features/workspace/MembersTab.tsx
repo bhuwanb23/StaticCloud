@@ -1,0 +1,531 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Crown, UserPlus, UserX } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import type { MemberView, ProjectDetail, ProjectRole } from "@staticcloud/shared";
+import { useAuth } from "../../app/auth.js";
+import { friendlyErrorMessage } from "../../components/feedback/error-state.js";
+import { ErrorState } from "../../components/feedback/error-state.js";
+import { useToast } from "../../components/feedback/toast.js";
+import { Badge } from "../../components/ui/badge.js";
+import { Button } from "../../components/ui/button.js";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog.js";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../components/ui/dialog.js";
+import { Field } from "../../components/ui/field.js";
+import { Input, NativeSelect } from "../../components/ui/input.js";
+import { Skeleton } from "../../components/ui/skeleton.js";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../../components/ui/table.js";
+import { hasProjectPermission, isPlatformAdmin } from "../../lib/permissions.js";
+import { formatRelativeTime, shortId } from "../../lib/utils.js";
+import { queryKeys, useMembers, useUsers } from "../../services/hooks.js";
+import {
+  addMember,
+  removeMember,
+  transferOwnership,
+  updateMemberRole,
+} from "../../services/projects.js";
+
+const ROLE_LABEL: Record<ProjectRole, string> = {
+  owner: "Owner",
+  developer: "Developer",
+  viewer: "Viewer",
+};
+
+export function MembersTab({ detail }: { detail: ProjectDetail }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const projectId = detail.project.id;
+  const membersQuery = useMembers(projectId);
+  const canManage = hasProjectPermission(
+    user,
+    "project.members.manage",
+    detail.ownership,
+  );
+  const canTransfer = hasProjectPermission(user, "project.transfer", detail.ownership);
+  const isPlatform = isPlatformAdmin(user);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<MemberView | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.members(projectId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
+  };
+
+  const onError = (error: unknown) =>
+    toast.error("Couldn't save changes", friendlyErrorMessage(error));
+
+  const roleMutation = useMutation({
+    mutationFn: (args: { userId: string; role: "developer" | "viewer" }) =>
+      updateMemberRole(projectId, args.userId, args.role),
+    onSuccess: () => {
+      toast.success("Role updated");
+      invalidate();
+    },
+    onError,
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: (userId: string) => removeMember(projectId, userId),
+    onSuccess: () => {
+      toast.success("Member removed");
+      setRemoveTarget(null);
+      invalidate();
+    },
+    onError: (error) => {
+      onError(error);
+      setRemoveTarget(null);
+    },
+  });
+
+  if (membersQuery.isLoading) {
+    return (
+      <div className="space-y-2" aria-label="Loading members">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-14 w-full" />
+        ))}
+      </div>
+    );
+  }
+  if (membersQuery.isError) {
+    return (
+      <ErrorState
+        error={membersQuery.error}
+        onRetry={() => void membersQuery.refetch()}
+      />
+    );
+  }
+
+  const data = membersQuery.data;
+  const ownerId = data?.ownerId ?? detail.ownership.ownerId;
+  const members = data?.members ?? [];
+  const activeMembers = members.filter((m) => m.status === "active");
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-xl text-sm text-ink-muted">
+          Owners manage everything; developers deploy and configure; viewers can only
+          look. Changes take effect immediately.
+        </p>
+        <div className="flex gap-2">
+          {canTransfer && (
+            <Button variant="secondary" size="sm" onClick={() => setTransferOpen(true)}>
+              <Crown aria-hidden="true" /> Transfer ownership
+            </Button>
+          )}
+          {canManage && (
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <UserPlus aria-hidden="true" /> Add member
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>User</TableHead>
+            <TableHead>Role</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="hidden md:table-cell">Added</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell>
+              <span className="flex items-center gap-2">
+                <span className="font-mono text-[13px] text-ink" title={ownerId}>
+                  {shortId(ownerId, 16, 6)}
+                </span>
+                {ownerId === user?.id && <Badge tone="accent">You</Badge>}
+              </span>
+            </TableCell>
+            <TableCell>
+              <Badge tone="accent">
+                <Crown className="size-3" aria-hidden="true" /> Owner
+              </Badge>
+            </TableCell>
+            <TableCell>
+              <Badge tone="success" dot>
+                Active
+              </Badge>
+            </TableCell>
+            <TableCell className="hidden text-ink-muted md:table-cell">—</TableCell>
+            <TableCell className="text-right text-xs text-ink-faint">
+              Project owner
+            </TableCell>
+          </TableRow>
+          {members.map((member) => (
+            <TableRow key={member.userId}>
+              <TableCell>
+                <span className="flex items-center gap-2">
+                  <span className="font-mono text-[13px] text-ink" title={member.userId}>
+                    {shortId(member.userId, 16, 6)}
+                  </span>
+                  {member.userId === user?.id && <Badge tone="accent">You</Badge>}
+                </span>
+              </TableCell>
+              <TableCell>
+                {canManage && member.status === "active" ? (
+                  <NativeSelect
+                    aria-label={`Role for ${member.userId}`}
+                    value={member.role}
+                    disabled={roleMutation.isPending}
+                    onChange={(event) =>
+                      roleMutation.mutate({
+                        userId: member.userId,
+                        role: event.target.value as "developer" | "viewer",
+                      })
+                    }
+                    className="h-8 w-36"
+                  >
+                    <option value="developer">Developer</option>
+                    <option value="viewer">Viewer</option>
+                  </NativeSelect>
+                ) : (
+                  <span className="text-sm text-ink-muted">
+                    {ROLE_LABEL[member.role]}
+                  </span>
+                )}
+              </TableCell>
+              <TableCell>
+                {member.status === "active" ? (
+                  <Badge tone="success" dot>
+                    Active
+                  </Badge>
+                ) : (
+                  <Badge tone="neutral">Revoked</Badge>
+                )}
+              </TableCell>
+              <TableCell className="hidden text-ink-muted md:table-cell">
+                {member.createdAt ? formatRelativeTime(member.createdAt) : "—"}
+              </TableCell>
+              <TableCell className="text-right">
+                {canManage && member.status === "active" && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-danger hover:bg-danger-soft hover:text-danger"
+                    onClick={() => setRemoveTarget(member)}
+                    aria-label={`Revoke access for ${member.userId}`}
+                  >
+                    <UserX aria-hidden="true" /> Revoke
+                  </Button>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+
+      {members.length === 0 && (
+        <p className="text-sm text-ink-muted">
+          No collaborators yet —{" "}
+          {canManage
+            ? "add people by their StaticCloud user ID."
+            : "only the owner has access."}
+        </p>
+      )}
+      {!canManage && (
+        <p className="text-xs text-ink-faint">
+          You can view members, but only the project owner can change access.
+        </p>
+      )}
+
+      <AddMemberDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        projectId={projectId}
+        isPlatform={isPlatform}
+        onAdded={() => {
+          setAddOpen(false);
+          invalidate();
+        }}
+      />
+      <TransferOwnershipDialog
+        open={transferOpen}
+        onOpenChange={setTransferOpen}
+        projectId={projectId}
+        candidates={activeMembers}
+        onDone={() => {
+          setTransferOpen(false);
+          invalidate();
+        }}
+      />
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoveTarget(null);
+        }}
+        title="Revoke this member's access?"
+        description={
+          <p>
+            <span className="font-mono text-[13px]">
+              {removeTarget ? shortId(removeTarget.userId, 18, 6) : ""}
+            </span>{" "}
+            immediately loses access to this project, and their existing sessions for it
+            stop working. Their past deployments stay attributed to them.
+          </p>
+        }
+        confirmLabel="Revoke access"
+        loading={removeMutation.isPending}
+        onConfirm={() => removeTarget && removeMutation.mutate(removeTarget.userId)}
+      />
+    </div>
+  );
+}
+
+function AddMemberDialog({
+  open,
+  onOpenChange,
+  projectId,
+  isPlatform,
+  onAdded,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  projectId: string;
+  isPlatform: boolean;
+  onAdded: () => void;
+}) {
+  const toast = useToast();
+  const [userId, setUserId] = useState("");
+  const [role, setRole] = useState<"developer" | "viewer">("developer");
+  const [error, setError] = useState<string | null>(null);
+  const usersQuery = useUsers(1, 100, open && isPlatform);
+
+  const mutation = useMutation({
+    mutationFn: () => addMember(projectId, { userId: userId.trim(), role }),
+    onSuccess: () => {
+      toast.success(
+        "Member added",
+        `${shortId(userId.trim(), 14, 4)} joined as ${ROLE_LABEL[role]}.`,
+      );
+      setUserId("");
+      setError(null);
+      onAdded();
+    },
+    onError: (caught) =>
+      setError(
+        friendlyErrorMessage(
+          caught,
+          "Could not add this user — check the ID and try again.",
+        ),
+      ),
+  });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!userId.trim()) {
+      setError("Enter the user's StaticCloud ID (or pick one from the list).");
+      return;
+    }
+    mutation.mutate();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <form onSubmit={submit} noValidate>
+          <DialogHeader>
+            <DialogTitle>Add member</DialogTitle>
+            <DialogDescription>
+              Grant project access by StaticCloud user ID. Developers can deploy and
+              change hosting settings; viewers are read-only.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+              >
+                {error}
+              </p>
+            )}
+            {isPlatform && usersQuery.data && usersQuery.data.items.length > 0 ? (
+              <Field
+                label="Platform user"
+                htmlFor="member-user-picker"
+                hint="Platform admins can pick from all accounts."
+              >
+                <NativeSelect
+                  id="member-user-picker"
+                  value={userId}
+                  onChange={(event) => setUserId(event.target.value)}
+                >
+                  <option value="">Choose a user…</option>
+                  {usersQuery.data.items.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.displayName} (@{account.username})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            ) : (
+              <Field
+                label="User ID"
+                htmlFor="member-user-id"
+                hint="Looks like user_… — ask them from their account page or an administrator."
+              >
+                <Input
+                  id="member-user-id"
+                  value={userId}
+                  onChange={(event) => setUserId(event.target.value)}
+                  placeholder="user_…"
+                  className="font-mono"
+                  autoFocus
+                />
+              </Field>
+            )}
+            <Field label="Role" htmlFor="member-role">
+              <NativeSelect
+                id="member-role"
+                value={role}
+                onChange={(event) =>
+                  setRole(event.target.value as "developer" | "viewer")
+                }
+              >
+                <option value="developer">Developer — deploy &amp; configure</option>
+                <option value="viewer">Viewer — read-only</option>
+              </NativeSelect>
+            </Field>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={mutation.isPending}>
+              Add member
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TransferOwnershipDialog({
+  open,
+  onOpenChange,
+  projectId,
+  candidates,
+  onDone,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  projectId: string;
+  candidates: MemberView[];
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const [targetId, setTargetId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: () => transferOwnership(projectId, targetId),
+    onSuccess: () => {
+      toast.success(
+        "Ownership transferred",
+        "The new owner has full control of this project.",
+      );
+      setTargetId("");
+      setError(null);
+      onDone();
+    },
+    onError: (caught) =>
+      setError(
+        friendlyErrorMessage(
+          caught,
+          "Transfer failed — the selected user may no longer be active.",
+        ),
+      ),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!targetId) {
+              setError("Choose the member who should own this project.");
+              return;
+            }
+            mutation.mutate();
+          }}
+          noValidate
+        >
+          <DialogHeader>
+            <DialogTitle>Transfer ownership</DialogTitle>
+            <DialogDescription>
+              The selected member becomes the owner and you become a developer. This takes
+              effect immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+              >
+                {error}
+              </p>
+            )}
+            {candidates.length === 0 ? (
+              <p className="text-sm text-ink-muted">
+                Add a collaborator first — ownership can only move to an existing active
+                member.
+              </p>
+            ) : (
+              <Field label="New owner" htmlFor="transfer-target">
+                <NativeSelect
+                  id="transfer-target"
+                  value={targetId}
+                  onChange={(event) => setTargetId(event.target.value)}
+                >
+                  <option value="">Choose a member…</option>
+                  {candidates.map((member) => (
+                    <option key={member.userId} value={member.userId}>
+                      {shortId(member.userId, 16, 6)} · {ROLE_LABEL[member.role]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              loading={mutation.isPending}
+              disabled={candidates.length === 0}
+            >
+              Transfer ownership
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

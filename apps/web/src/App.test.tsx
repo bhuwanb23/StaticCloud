@@ -1,46 +1,74 @@
-import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import App from "./App";
+import { screen } from "@testing-library/react";
+import { http } from "msw";
+import { describe, expect, it } from "vitest";
+import { server } from "./test/server.js";
+import {
+  makeDeployment,
+  makeProjectSummary,
+  makeUser,
+  ok,
+  paginated,
+  sessionHandlers,
+} from "./test/fixtures.js";
+import { renderApp } from "./test/render.js";
 
-describe("StaticCloud admin shell", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+describe("StaticCloud console shell", () => {
+  it("redirects anonymous users from /admin to the login page", async () => {
+    renderApp("/admin");
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome back" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/username/i)).toBeInTheDocument();
   });
 
-  it("renders the overview and reports API readiness", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            ok: true,
-            requestId: "req-test",
-            data: {
-              status: "ok",
-              service: "staticcloud-api",
-              version: "0.1.0",
-              timestamp: new Date().toISOString(),
-            },
+  it("renders the permission-scoped overview for an authenticated user", async () => {
+    const user = makeUser();
+    const summary = makeProjectSummary();
+    server.use(
+      ...sessionHandlers(user, true),
+      http.get("*/api/v1/projects", ({ request }) => {
+        const url = new URL(request.url);
+        const status = url.searchParams.get("status");
+        const total = status === "draft" ? 0 : 1;
+        return ok({
+          items: total ? [summary] : [],
+          pagination: { page: 1, pageSize: 1, total, totalPages: total },
+        });
+      }),
+      http.get("*/api/v1/projects/:id/deployments", () =>
+        ok([
+          makeDeployment({
+            status: "published",
+            completedAt: "2026-12-19T09:00:00.000Z",
+            resultingReleaseId: "rel_alpha0001",
           }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
+        ]),
       ),
     );
 
-    render(<App />);
+    renderApp("/admin");
 
-    expect(
-      screen.getByRole("heading", { name: "Build your hosting platform" }),
-    ).toBeInTheDocument();
-    expect(await screen.findByText("staticcloud-api is ok.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Alice/ })).toBeInTheDocument();
+    expect(await screen.findAllByText("Alpha Site")).not.toHaveLength(0);
+    expect(await screen.findByText(/API operational/)).toBeInTheDocument();
   });
 
-  it("renders a placeholder page for a management route", () => {
-    window.history.pushState({}, "", "/admin/projects");
+  it("sends signed-in users away from the login page to the overview", async () => {
+    const user = makeUser();
+    server.use(
+      ...sessionHandlers(user, true),
+      http.get("*/api/v1/projects", () =>
+        ok({ items: [], pagination: { page: 1, pageSize: 1, total: 0, totalPages: 0 } }),
+      ),
+    );
 
-    render(<App />);
+    renderApp("/admin/login");
 
-    expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
-    expect(screen.getByText(/workspace is reserved/i)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Alice/ })).toBeInTheDocument();
+  });
+
+  it("keeps paginated() fixtures honest (sanity)", () => {
+    expect(paginated([1, 2, 3], 1, 2).pagination.totalPages).toBe(2);
   });
 });

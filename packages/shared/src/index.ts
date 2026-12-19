@@ -130,3 +130,6 @@ export const paginatedResponseSchema = <T extends z.ZodTypeAny>(item: T) =>
 
 /** Metadata contracts (identifiers, project/release/deployment/ownership records). */
 export * from "./metadata.js";
+
+/** Dashboard-facing API contracts (Phase 7): users, projects, perf snapshot. */
+export * from "./dashboard.js";
