@@ -185,3 +185,122 @@ describe("QuotaManager (2.8)", () => {
     ).rejects.toMatchObject({ category: "quota-exceeded" });
   });
 });
+
+describe("platform pressure bands (8.8)", () => {
+  function platformServices(): StorageServices {
+    const fs = new StorageFilesystem(dataRoot);
+    return createStorageServices(fs, {
+      quotaConfig: {
+        projectQuotaBytes: 1_000_000,
+        releaseQuotaBytes: 500_000,
+        maxRetainedReleases: 5,
+        storageWarningPercent: 70,
+        storageRestrictionPercent: 85,
+        storageEmergencyPercent: 95,
+        platformQuotaBytes: 1000,
+      },
+    });
+  }
+
+  /** Seed platform usage with a raw padding file (disk-walk counted). */
+  async function padPlatform(bytes: number): Promise<void> {
+    const dir = path.join(dataRoot, "projects", "proj_pad");
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "pad.bin"), Buffer.alloc(bytes));
+  }
+
+  it("warns at 70%, restricts at 85%, emergency-reserves at 95%, hard-caps at 100%", async () => {
+    const svc = platformServices();
+
+    await padPlatform(700);
+    const warned = await svc.quota.checkQuota(projectId, 50); // 75% projected
+    expect(warned.warning).toBe(true);
+    expect(warned.allowed).toBe(true);
+
+    await padPlatform(860);
+    const restricted = await svc.quota.checkQuota(projectId, 10); // 87%
+    expect(restricted.allowed).toBe(false);
+    expect(restricted.reason).toContain("restriction");
+
+    await padPlatform(960);
+    const emergency = await svc.quota.checkQuota(projectId, 10); // 97%
+    expect(emergency.allowed).toBe(false);
+    expect(emergency.reason).toContain("emergency");
+
+    await padPlatform(1005);
+    const capped = await svc.quota.checkQuota(projectId, 10); // >100%
+    expect(capped.allowed).toBe(false);
+    expect(capped.reason).toContain("Platform quota exceeded");
+  });
+
+  it("parallel reservations against a tiny platform quota cannot overcommit", async () => {
+    const svc = platformServices();
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 20 }, (_, i) =>
+        svc.quota.reserve(`op_plat${i}`, projectId, 200),
+      ),
+    );
+    const granted = attempts
+      .filter((a) => a.status === "fulfilled")
+      .reduce(
+        (sum, a) =>
+          sum +
+          (a as PromiseFulfilledResult<{ reservedBytes: number }>).value.reservedBytes,
+        0,
+      );
+    // 85% restriction band stops grants at 800 of 1000 before the cap.
+    expect(granted).toBeLessThanOrEqual(800);
+    expect(await svc.quota.activeReservedBytes()).toBe(granted);
+  });
+
+  it("reconciliation stays exact when precompressed variants are on disk (8.7/8.8)", async () => {
+    const fs = new StorageFilesystem(dataRoot);
+    const svc = createStorageServices(fs, {
+      precompressedVariants: true,
+      quotaConfig: {
+        projectQuotaBytes: 1_000_000,
+        releaseQuotaBytes: 500_000,
+        maxRetainedReleases: 5,
+        storageWarningPercent: 70,
+        storageRestrictionPercent: 85,
+      },
+    });
+    const { project } = await svc.projects.createProject({
+      name: "Variant Site",
+      slug: "variant-site",
+      ownerId: "user_owner",
+    });
+    const staging = await svc.staging.allocate({
+      projectId: project.id,
+      workerId: "w1",
+      operationId: "op_varstage1",
+    });
+    const workDir = svc.staging.workDirFor(staging.operationId);
+    await mkdir(workDir, { recursive: true });
+    await writeFile(path.join(workDir, "index.html"), "<html>variant</html>", "utf8");
+    await writeFile(
+      path.join(workDir, "app.js"),
+      "console.log('variant');".repeat(200),
+      "utf8",
+    );
+    const { release } = await svc.releases.finalizeRelease({
+      projectId: project.id,
+      stagingOperationId: staging.operationId,
+      createdBy: "user_owner",
+      releaseId: "rel_var1",
+    });
+    await svc.releases.publishRelease({
+      projectId: project.id,
+      releaseId: "rel_var1",
+      operationId: "op_varpub1",
+    });
+
+    // Variant siblings are real disk bytes beyond metadata totalBytes…
+    const diskBytes = await svc.quota.projectDiskBytes(project.id);
+    expect(diskBytes).toBeGreaterThan(release.totalBytes);
+    // …but reconciliation accounts for them and stays consistent.
+    const reconciliation = await svc.quota.reconcileProjectUsage(project.id);
+    expect(reconciliation.metadataBytes).toBe(release.totalBytes);
+    expect(reconciliation.consistent).toBe(true);
+  });
+});

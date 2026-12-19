@@ -107,6 +107,11 @@ function buildEnv() {
     NODE_ENV: "test",
     DATA_ROOT: path.join(root, "data"),
     PUBLIC_BASE_URL: "https://example.test",
+    // Test H bursts 120 parallel reads at one project; raise Phase 8
+    // admission ceilings so this suite measures processing integrity,
+    // not admission shedding (covered in resources/admission.test.ts).
+    ADMISSION_GLOBAL_MAX: "1000",
+    ADMISSION_PROJECT_MAX: "1000",
   };
 }
 

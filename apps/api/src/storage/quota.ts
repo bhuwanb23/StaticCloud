@@ -25,6 +25,8 @@ export interface QuotaConfig {
   maxRetainedReleases: number;
   storageWarningPercent: number;
   storageRestrictionPercent: number;
+  /** Phase 8.8 emergency platform band (%); default 95 when omitted. */
+  storageEmergencyPercent?: number;
   platformQuotaBytes?: number;
 }
 
@@ -79,7 +81,10 @@ export class QuotaManager {
   ) {
     this.#filesystem = filesystem;
     this.#locks = locks;
-    this.#config = config;
+    this.#config = {
+      ...config,
+      storageEmergencyPercent: config.storageEmergencyPercent ?? 95,
+    };
     this.#projects = repositories.projects;
     this.#releases = repositories.releases;
     this.#projectDirectories = projectDirectories;
@@ -193,15 +198,35 @@ export class QuotaManager {
       allowed = false;
       reason = `Storage restriction threshold reached (${percent.toFixed(1)}% of project quota); new reservations rejected`;
     }
-    const warning = percent >= this.#config.storageWarningPercent;
+    let warning = percent >= this.#config.storageWarningPercent;
 
     let platformQuotaBytes: number | null = null;
     if (this.#config.platformQuotaBytes !== undefined) {
       platformQuotaBytes = this.#config.platformQuotaBytes;
       const platformProjected = platformUsage + platformReserved + additionalBytes;
+      // Phase 8.8 platform-pressure bands (blueprint 70/85/95) on the
+      // projected platform usage: warning ≥70%, restrict ≥85%,
+      // emergency reserve ≥95%, hard cap at 100%. Rejection here
+      // affects only new storage-intensive work (uploads/reserves);
+      // hosting reads and cleanup are not gated by checkQuota.
+      const platformPercent =
+        platformQuotaBytes > 0 ? (platformProjected / platformQuotaBytes) * 100 : 0;
       if (platformProjected > platformQuotaBytes) {
         allowed = false;
         reason = `Platform quota exceeded: projected ${platformProjected} of ${platformQuotaBytes} bytes`;
+      } else if (platformPercent >= (this.#config.storageEmergencyPercent ?? 95)) {
+        allowed = false;
+        reason = `Platform storage emergency threshold reached (${platformPercent.toFixed(1)}% of platform quota); new storage work rejected to preserve operational reserve`;
+      } else if (platformPercent >= this.#config.storageRestrictionPercent) {
+        allowed = false;
+        reason = `Platform storage restriction threshold reached (${platformPercent.toFixed(1)}% of platform quota); new storage work rejected`;
+      } else if (platformPercent >= this.#config.storageWarningPercent) {
+        if (allowed) {
+          reason = `Platform storage warning (${platformPercent.toFixed(1)}% of platform quota)`;
+        }
+      }
+      if (platformPercent >= this.#config.storageWarningPercent) {
+        warning = true;
       }
     }
 
@@ -314,8 +339,10 @@ export class QuotaManager {
       this.projectDiskBytes(projectId),
     ]);
     // A published/ready release's manifest file itself lives on disk but is
-    // not counted in release totalBytes; account for that known overhead so
-    // healthy projects reconcile clean.
+    // not counted in release totalBytes; likewise Phase 8.7 precompressed
+    // variant siblings are real disk bytes excluded from totalBytes.
+    // Account for both known overheads so healthy projects reconcile
+    // clean (variant bytes remain counted by disk-walk usage checks).
     let manifestOverhead = 0;
     try {
       const { items } = await this.#releases.list({
@@ -323,11 +350,24 @@ export class QuotaManager {
         pageSize: 100,
       });
       for (const release of items) {
-        const dir = this.#projectDirectories.releaseDir(projectId, release.id);
-        const manifestPath = `${dir}/.staticcloud-manifest.json`;
-        if (await this.#filesystem.exists(manifestPath)) {
-          const text = await this.#filesystem.readText(manifestPath);
-          manifestOverhead += Buffer.byteLength(text, "utf8");
+        try {
+          const dir = this.#projectDirectories.releaseDir(projectId, release.id);
+          const manifestPath = `${dir}/.staticcloud-manifest.json`;
+          if (await this.#filesystem.exists(manifestPath)) {
+            const text = await this.#filesystem.readText(manifestPath);
+            manifestOverhead += Buffer.byteLength(text, "utf8");
+            const parsed = JSON.parse(text) as {
+              files?: Array<{
+                variants?: { gzip?: { size?: number }; brotli?: { size?: number } };
+              }>;
+            };
+            for (const file of parsed.files ?? []) {
+              manifestOverhead += file.variants?.gzip?.size ?? 0;
+              manifestOverhead += file.variants?.brotli?.size ?? 0;
+            }
+          }
+        } catch {
+          // Per-release gaps are reported by recovery/orphan scans.
         }
       }
     } catch {

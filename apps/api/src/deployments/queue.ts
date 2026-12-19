@@ -13,6 +13,8 @@ import type { DeploymentPublisher } from "./publish.js";
 import { publicUrlForSlug } from "./url.js";
 import { validateWebsite, validationFailureCode } from "./website-validation.js";
 import { newReleaseId } from "../storage/ids.js";
+import { contentTypeFor } from "../hosting/mime.js";
+import { COMPRESSION_MIN_BYTES, isCompressibleType } from "../hosting/compression.js";
 
 /**
  * Deployment queue + preparation orchestrator (DEP-06, Phase 4.6;
@@ -693,6 +695,7 @@ export class DeploymentQueue {
       progress: { stage: "verifying", done: null, total: null, unit: "files" },
     });
     let totalBytes = 0;
+    let eligibleBytes = 0;
     await this.#stage(
       "verifying",
       record.id,
@@ -715,6 +718,17 @@ export class DeploymentQueue {
           rejectSymlinks: true,
         });
         totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+        // Phase 8.7: bytes eligible for precompressed variants
+        // (same predicate finalize uses) — feeds the quota overhead
+        // allowance below.
+        eligibleBytes = files.reduce(
+          (sum, f) =>
+            f.size >= COMPRESSION_MIN_BYTES &&
+            isCompressibleType(contentTypeFor(f.relativePath))
+              ? sum + f.size
+              : sum,
+          0,
+        );
         if (report.errors.length > 0) {
           await updateDeploymentRecord(repo, record.id, (c) => ({
             ...c,
@@ -735,7 +749,18 @@ export class DeploymentQueue {
       { retries: 1 },
     );
 
-    const quotaCheck = await this.#storage.quota.checkQuota(record.projectId, totalBytes);
+    // Phase 8.7: when precompression is on, reserve headroom for the
+    // .gz/.br siblings finalize will write. Worst case for text-like
+    // payloads is ≈60% of eligible bytes (gzip ≈35% + brotli ≈25%);
+    // this is a planning allowance — disk-walk reconciliation owns
+    // the exact actuals after finalize.
+    const variantAllowance = this.#config.precompressVariants
+      ? Math.ceil(eligibleBytes * 0.6)
+      : 0;
+    const quotaCheck = await this.#storage.quota.checkQuota(
+      record.projectId,
+      totalBytes + variantAllowance,
+    );
     if (!quotaCheck.allowed) {
       throw deploymentError("quota_exceeded", quotaCheck.reason);
     }

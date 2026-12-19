@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createBrotliCompress, createGzip } from "node:zlib";
 import mime from "mime";
 import { z } from "zod";
+import { COMPRESSION_MIN_BYTES, isCompressibleType } from "../hosting/compression.js";
 import type { StorageFilesystem } from "./filesystem.js";
 
 /**
@@ -16,6 +21,11 @@ import type { StorageFilesystem } from "./filesystem.js";
 
 export const RELEASE_MANIFEST_FILENAME = ".staticcloud-manifest.json";
 
+const manifestVariantSchema = z.object({
+  size: z.number().int().nonnegative(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
 const manifestFileSchema = z.object({
   path: z.string().min(1),
   size: z.number().int().nonnegative(),
@@ -29,6 +39,20 @@ const manifestFileSchema = z.object({
    * Absent on legacy manifests (serving falls back to stat).
    */
   mtimeMs: z.number().int().nonnegative().optional(),
+  /**
+   * Precompressed siblings (Phase 8.7): sibling files `<path>.gz` /
+   * `<path>.br` written at finalize; never served as assets. Unlike
+   * mimeType/mtimeMs these ARE covered by manifestHash canonical
+   * lines (one appended line per covered variant), so tampering with
+   * a variant or its recorded hash is detectable. Absent entirely on
+   * legacy manifests and when precompression is disabled.
+   */
+  variants: z
+    .object({
+      gzip: manifestVariantSchema.optional(),
+      brotli: manifestVariantSchema.optional(),
+    })
+    .optional(),
 });
 
 export const releaseManifestSchema = z.object({
@@ -51,7 +75,22 @@ function canonicalLines(
   files: ManifestFileEntry[],
 ): string {
   const header = `v1\n${projectId}\n${releaseId}`;
-  const lines = files.map((file) => `${file.path}\n${file.size}\n${file.sha256}`);
+  const lines: string[] = [];
+  for (const file of files) {
+    lines.push(`${file.path}\n${file.size}\n${file.sha256}`);
+    // Variant lines append after their base line; manifests without
+    // variants produce the exact legacy canonical string.
+    if (file.variants?.gzip) {
+      lines.push(
+        `${file.path}\n${file.variants.gzip.size}\n${file.variants.gzip.sha256}\ngzip`,
+      );
+    }
+    if (file.variants?.brotli) {
+      lines.push(
+        `${file.path}\n${file.variants.brotli.size}\n${file.variants.brotli.sha256}\nbrotli`,
+      );
+    }
+  }
   return [header, ...lines].join("\n");
 }
 
@@ -65,30 +104,95 @@ export function computeManifestHash(
     .digest("hex");
 }
 
+/** Stream-compress one file to its `.gz`/`.br` sibling, hashing output. */
+async function compressToSibling(
+  filesystem: StorageFilesystem,
+  sourcePath: string,
+  destPath: string,
+  encoding: "gzip" | "brotli",
+): Promise<{ size: number; sha256: string }> {
+  const hash = createHash("sha256");
+  let size = 0;
+  const tap = new Transform({
+    transform(
+      chunk: Buffer,
+      _encoding: string,
+      callback: (err?: Error | null, data?: Buffer) => void,
+    ) {
+      size += chunk.length;
+      hash.update(chunk);
+      callback(null, chunk);
+    },
+  });
+  const read = await filesystem.createReadStream(sourcePath, { rejectSymlinks: true });
+  await pipeline(
+    read,
+    encoding === "gzip" ? createGzip() : createBrotliCompress(),
+    tap,
+    createWriteStream(destPath),
+  );
+  return { size, sha256: hash.digest("hex") };
+}
+
 /**
  * Build a manifest for a directory tree. The manifest file itself is
  * excluded from the listing (it cannot hash itself), and the returned
  * `manifestHash` covers every other file.
+ *
+ * With `precompressedVariants` (Phase 8.7), eligible files (compressible
+ * type, ≥ COMPRESSION_MIN_BYTES) get `.gz`/`.br` siblings written into
+ * the same tree and recorded under `variants`. The entry list is taken
+ * before any sibling is written, so siblings are never listed as
+ * servable files; a sibling path that already exists as real content
+ * is never overwritten — that encoding is skipped for the file.
  */
 export async function buildReleaseManifest(
   filesystem: StorageFilesystem,
   directory: string,
   projectId: string,
   releaseId: string,
+  options: { precompressedVariants?: boolean } = {},
 ): Promise<ReleaseManifest> {
   const entries = await filesystem.listFilesRecursive(directory, {
     rejectSymlinks: true,
   });
+  const knownPaths = new Set(entries.map((e) => e.relativePath));
   const files: ManifestFileEntry[] = [];
   for (const entry of entries) {
     if (entry.relativePath === RELEASE_MANIFEST_FILENAME) continue;
-    files.push({
+    const mimeType = mime.getType(entry.relativePath) ?? "application/octet-stream";
+    const file: ManifestFileEntry = {
       path: entry.relativePath,
       size: entry.size,
       sha256: await filesystem.sha256File(entry.absolutePath),
-      mimeType: mime.getType(entry.relativePath) ?? "application/octet-stream",
+      mimeType,
       mtimeMs: Math.round(entry.mtimeMs),
-    });
+    };
+    if (
+      options.precompressedVariants &&
+      entry.size >= COMPRESSION_MIN_BYTES &&
+      isCompressibleType(mimeType)
+    ) {
+      const variants: NonNullable<ManifestFileEntry["variants"]> = {};
+      if (!knownPaths.has(`${entry.relativePath}.gz`)) {
+        variants.gzip = await compressToSibling(
+          filesystem,
+          entry.absolutePath,
+          `${entry.absolutePath}.gz`,
+          "gzip",
+        );
+      }
+      if (!knownPaths.has(`${entry.relativePath}.br`)) {
+        variants.brotli = await compressToSibling(
+          filesystem,
+          entry.absolutePath,
+          `${entry.absolutePath}.br`,
+          "brotli",
+        );
+      }
+      if (variants.gzip || variants.brotli) file.variants = variants;
+    }
+    files.push(file);
   }
   const manifestHash = computeManifestHash(projectId, releaseId, files);
   return releaseManifestSchema.parse({
@@ -171,6 +275,26 @@ export async function verifyReleaseManifest(
   );
   const inManifest = new Set(manifest.files.map((file) => file.path));
 
+  const verifyVariant = async (
+    variantPath: string,
+    declared: { size: number; sha256: string },
+  ): Promise<void> => {
+    const diskEntry = onDisk.get(variantPath);
+    if (!diskEntry) {
+      mismatches.push(`Missing precompressed variant in release: ${variantPath}`);
+      return;
+    }
+    if (diskEntry.size !== declared.size) {
+      mismatches.push(`Size mismatch for ${variantPath}`);
+    } else {
+      const actual = await filesystem.sha256File(diskEntry.absolutePath);
+      if (actual !== declared.sha256) {
+        mismatches.push(`SHA-256 mismatch for ${variantPath}`);
+      }
+    }
+    onDisk.delete(variantPath);
+  };
+
   for (const file of manifest.files) {
     const diskEntry = onDisk.get(file.path);
     if (!diskEntry) {
@@ -186,6 +310,16 @@ export async function verifyReleaseManifest(
       mismatches.push(`SHA-256 mismatch for ${file.path}`);
     }
     onDisk.delete(file.path);
+
+    // Declared precompressed variants (8.7) must exist with the
+    // recorded size/hash; undeclared siblings stay in onDisk and are
+    // reported as unexpected below.
+    if (file.variants?.gzip) {
+      await verifyVariant(`${file.path}.gz`, file.variants.gzip);
+    }
+    if (file.variants?.brotli) {
+      await verifyVariant(`${file.path}.br`, file.variants.brotli);
+    }
   }
   for (const unexpected of onDisk.keys()) {
     if (!inManifest.has(unexpected)) {

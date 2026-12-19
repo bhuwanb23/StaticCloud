@@ -114,7 +114,15 @@ let resumeId = "";
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), "staticcloud-hosting-val-"));
   app = await buildApp({
-    env: { NODE_ENV: "test", DATA_ROOT: path.join(root, "data") },
+    env: {
+      NODE_ENV: "test",
+      DATA_ROOT: path.join(root, "data"),
+      // Test G bursts ~90 concurrent requests per project; raise the
+      // Phase 8 admission ceilings so this suite measures integrity,
+      // not admission shedding (covered in resources/admission.test.ts).
+      ADMISSION_GLOBAL_MAX: "1000",
+      ADMISSION_PROJECT_MAX: "1000",
+    },
   });
   sophieId = (await seedProject("sophie", SOPHIE_V1)).projectId;
   salesId = (await seedProject("sales", SALES_FILES)).projectId;

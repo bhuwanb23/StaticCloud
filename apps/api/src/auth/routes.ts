@@ -17,6 +17,10 @@ import {
   requirePlatformPermission,
   requestMeta,
 } from "./hooks.js";
+import {
+  loginRateLimitPreHandler,
+  type RateLimitService,
+} from "../resources/rate-limit.js";
 
 /**
  * Authentication, profile, user-administration and audit routes
@@ -124,6 +128,7 @@ export function registerAuthRoutes(
   app: FastifyInstance,
   auth: AuthService,
   config: AppConfig,
+  rateLimit?: RateLimitService,
 ): void {
   const authBase = `${API_PREFIX}/auth`;
   const adminBase = `${API_PREFIX}/admin`;
@@ -140,12 +145,18 @@ export function registerAuthRoutes(
     return reply.code(201).send(successEnvelope({ user }, request.id));
   });
 
-  app.post(`${authBase}/login`, async (request, reply) => {
-    const body = loginBodySchema.parse(request.body ?? {});
-    const result = await auth.login(body.username, body.password, requestMeta(request));
-    reply.header("set-cookie", serializeSessionCookie(result.token, config));
-    return successEnvelope({ user: result.user }, request.id);
-  });
+  // Phase 8.9: per-IP and per-IP+username token buckets consume on
+  // every attempt, complementing the durable account lockout.
+  app.post(
+    `${authBase}/login`,
+    { preHandler: loginRateLimitPreHandler(rateLimit) },
+    async (request, reply) => {
+      const body = loginBodySchema.parse(request.body ?? {});
+      const result = await auth.login(body.username, body.password, requestMeta(request));
+      reply.header("set-cookie", serializeSessionCookie(result.token, config));
+      return successEnvelope({ user: result.user }, request.id);
+    },
+  );
 
   // ---- Self-service session routes ----------------------------------
   app.post(

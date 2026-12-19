@@ -43,6 +43,11 @@ const configSchema = z.object({
   MAX_RETAINED_RELEASES: z.coerce.number().int().min(1).default(5),
   STORAGE_WARNING_PERCENT: z.coerce.number().int().min(1).max(99).default(70),
   STORAGE_RESTRICTION_PERCENT: z.coerce.number().int().min(1).max(100).default(85),
+  // Phase 8.8 emergency platform band (blueprint 70/85/95): at/above
+  // this projected platform usage, new storage work is rejected to
+  // preserve an operational reserve. Applies only when
+  // PLATFORM_QUOTA_BYTES is configured.
+  STORAGE_EMERGENCY_PERCENT: z.coerce.number().int().min(1).max(100).default(95),
   PLATFORM_QUOTA_BYTES: z.coerce.number().int().positive().optional(),
   // Deployment limits (Phase 4.2/4.6 blueprint defaults; configurable).
   MAX_ZIP_BYTES: z.coerce
@@ -92,6 +97,19 @@ const configSchema = z.object({
   // chunk buffers — never whole files. See docs/architecture/performance.md.
   ADMISSION_GLOBAL_MAX: z.coerce.number().int().min(1).max(100_000).default(250),
   ADMISSION_PROJECT_MAX: z.coerce.number().int().min(1).max(100_000).default(50),
+  // Phase 8.7: precompressed gzip/brotli variants at release finalize.
+  // Default kept ON only while the 8.12 benchmark gate shows a win;
+  // "false" restores purely dynamic compression.
+  PRECOMPRESS_VARIANTS: z.enum(["true", "false"]).default("true"),
+  // Phase 8.9 token-bucket rate limits. Capacities are burst sizes;
+  // sustained refill rates are code constants (RATE_LIMIT_REFILL_MS).
+  // A capacity of 0 disables that category.
+  RATE_LIMIT_ENABLED: z.enum(["true", "false"]).default("true"),
+  RATE_LIMIT_LOGIN_IP_MAX: z.coerce.number().int().min(0).max(100_000).default(30),
+  RATE_LIMIT_LOGIN_IP_USER_MAX: z.coerce.number().int().min(0).max(100_000).default(10),
+  RATE_LIMIT_MUTATION_MAX: z.coerce.number().int().min(0).max(100_000).default(120),
+  RATE_LIMIT_DEPLOYMENT_MAX: z.coerce.number().int().min(0).max(100_000).default(10),
+  RATE_LIMIT_HOSTING_MAX: z.coerce.number().int().min(0).max(1_000_000).default(600),
 });
 
 export type AppConfig = {
@@ -109,6 +127,8 @@ export type AppConfig = {
   maxRetainedReleases: number;
   storageWarningPercent: number;
   storageRestrictionPercent: number;
+  /** Phase 8.8: emergency platform reserve band (%). */
+  storageEmergencyPercent: number;
   /** Unset = platform quota unknown (Phase 0 gate); platform check skipped. */
   platformQuotaBytes?: number;
   maxZipBytes: number;
@@ -136,6 +156,15 @@ export type AppConfig = {
   admissionGlobalMax: number;
   /** Phase 8: per-project weighted admission ceiling. */
   admissionProjectMax: number;
+  /** Phase 8.7: generate precompressed variants at finalize. */
+  precompressVariants: boolean;
+  /** Phase 8.9: token-bucket rate limiting master switch. */
+  rateLimitEnabled: boolean;
+  rateLimitLoginIpMax: number;
+  rateLimitLoginIpUserMax: number;
+  rateLimitMutationMax: number;
+  rateLimitDeploymentMax: number;
+  rateLimitHostingMax: number;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -196,6 +225,11 @@ export function loadConfig(
       "Invalid StaticCloud configuration: STORAGE_RESTRICTION_PERCENT must exceed STORAGE_WARNING_PERCENT",
     );
   }
+  if (raw.STORAGE_EMERGENCY_PERCENT <= raw.STORAGE_RESTRICTION_PERCENT) {
+    throw new Error(
+      "Invalid StaticCloud configuration: STORAGE_EMERGENCY_PERCENT must exceed STORAGE_RESTRICTION_PERCENT",
+    );
+  }
   if (
     raw.PLATFORM_QUOTA_BYTES !== undefined &&
     raw.PLATFORM_QUOTA_BYTES < raw.PROJECT_QUOTA_BYTES
@@ -231,6 +265,7 @@ export function loadConfig(
     maxRetainedReleases: raw.MAX_RETAINED_RELEASES,
     storageWarningPercent: raw.STORAGE_WARNING_PERCENT,
     storageRestrictionPercent: raw.STORAGE_RESTRICTION_PERCENT,
+    storageEmergencyPercent: raw.STORAGE_EMERGENCY_PERCENT,
     ...(raw.PLATFORM_QUOTA_BYTES !== undefined
       ? { platformQuotaBytes: raw.PLATFORM_QUOTA_BYTES }
       : {}),
@@ -254,6 +289,13 @@ export function loadConfig(
     perfRingSamples: raw.PERF_RING_SAMPLES,
     admissionGlobalMax: raw.ADMISSION_GLOBAL_MAX,
     admissionProjectMax: raw.ADMISSION_PROJECT_MAX,
+    precompressVariants: raw.PRECOMPRESS_VARIANTS === "true",
+    rateLimitEnabled: raw.RATE_LIMIT_ENABLED === "true",
+    rateLimitLoginIpMax: raw.RATE_LIMIT_LOGIN_IP_MAX,
+    rateLimitLoginIpUserMax: raw.RATE_LIMIT_LOGIN_IP_USER_MAX,
+    rateLimitMutationMax: raw.RATE_LIMIT_MUTATION_MAX,
+    rateLimitDeploymentMax: raw.RATE_LIMIT_DEPLOYMENT_MAX,
+    rateLimitHostingMax: raw.RATE_LIMIT_HOSTING_MAX,
   };
 }
 
@@ -281,5 +323,9 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     perfRingSamples: config.perfRingSamples,
     admissionGlobalMax: config.admissionGlobalMax,
     admissionProjectMax: config.admissionProjectMax,
+    precompressVariants: config.precompressVariants,
+    rateLimitEnabled: config.rateLimitEnabled,
+    rateLimitMutationMax: config.rateLimitMutationMax,
+    rateLimitHostingMax: config.rateLimitHostingMax,
   };
 }

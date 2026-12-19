@@ -136,6 +136,34 @@ async function handleSiteRequest(
     return sendSiteNotFound(request, reply);
   }
 
+  // Phase 8.9: per-IP+project hosting token bucket (generous;
+  // disable-able). Runs before visibility so floods against gated
+  // sites are throttled too; keyed on socket IP + resolved project.
+  const hostingLimit = app.resources?.rateLimit.checkHosting(
+    request.ip,
+    entry.projectId,
+  );
+  if (hostingLimit && !hostingLimit.allowed) {
+    logHostingFailure(request, "visibility-unauthorized", {
+      projectId: entry.projectId,
+      slug,
+      status: 429,
+    });
+    const retryAfterSec = Math.max(1, Math.ceil(hostingLimit.retryAfterMs / 1000));
+    return reply
+      .code(429)
+      .header("Retry-After", String(retryAfterSec))
+      .header("Cache-Control", "no-store")
+      .type("application/json; charset=utf-8")
+      .send(
+        errorEnvelope(
+          "RATE_LIMITED",
+          "Too many requests; please retry later",
+          request.id,
+        ),
+      );
+  }
+
   // Phase 6.9 website visibility (AUTH-09): enforced for every asset
   // once the site is active, before any resolution. `public` serves
   // anonymously; `authenticated` requires any valid session;
@@ -294,6 +322,50 @@ async function handleSiteRequest(
   if (request.method === "HEAD") {
     return reply.send();
   }
+
+  // Phase 8.7: when the manifest recorded a precompressed variant for
+  // the negotiated encoding, stream the sibling directly (no per-
+  // request compression CPU). Dynamic transform below remains the
+  // fallback for older releases and unreadable variants. The
+  // variant's Content-Length is set only after a successful open, so
+  // the fallback never inherits a wrong length.
+  const variant =
+    encoding === "gzip"
+      ? resolved.entry.variants?.gzip
+      : encoding === "br"
+        ? resolved.entry.variants?.brotli
+        : undefined;
+  if (variant && encoding !== "identity") {
+    const suffix = encoding === "gzip" ? ".gz" : ".br";
+    const variantPath = `${resolved.absolutePath}${suffix}`;
+    // createReadStream opens lazily, so a missing variant would only
+    // fail mid-send (after headers) — check existence first and fall
+    // back to dynamic compression when the sibling is absent.
+    let variantExists = false;
+    try {
+      variantExists = await app.storage.filesystem.exists(variantPath);
+    } catch {
+      variantExists = false;
+    }
+    if (variantExists) {
+      try {
+        const variantStream = await app.storage.filesystem.createReadStream(variantPath, {
+          rejectSymlinks: true,
+        });
+        variantStream.on("error", (error) => {
+          request.log.error(
+            { err: error, module: "hosting", operation: "stream" },
+            "Hosting file stream failed",
+          );
+        });
+        reply.header("Content-Length", variant.size);
+        return reply.send(variantStream);
+      } catch {
+        // Fall through to dynamic compression of the base file.
+      }
+    }
+  }
+
   let stream;
   try {
     stream = await app.storage.filesystem.createReadStream(resolved.absolutePath, {

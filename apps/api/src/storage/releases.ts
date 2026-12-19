@@ -79,11 +79,14 @@ export class ReleaseManager {
   readonly #projectDirectories: ProjectDirectoryManager;
   readonly #staging: StagingManager;
   readonly #quota: QuotaManager;
+  readonly #precompressedVariants: boolean;
 
   constructor(deps: {
     filesystem: StorageFilesystem;
     locks: LockManager;
     transactions: TransactionCoordinator;
+    /** Phase 8.7: write precompressed variants at finalize (default false). */
+    precompressedVariants?: boolean;
     repositories: {
       projects: JsonMetadataRepository<ProjectMetadata>;
       releases: JsonMetadataRepository<ReleaseMetadata>;
@@ -102,6 +105,7 @@ export class ReleaseManager {
     this.#projectDirectories = deps.projectDirectories;
     this.#staging = deps.staging;
     this.#quota = deps.quota;
+    this.#precompressedVariants = deps.precompressedVariants ?? false;
   }
 
   async finalizeRelease(input: FinalizeReleaseInput): Promise<FinalizeReleaseResult> {
@@ -164,6 +168,7 @@ export class ReleaseManager {
       workDir,
       input.projectId,
       releaseId,
+      { precompressedVariants: this.#precompressedVariants },
     );
     await input.faultHook?.("after-manifest", ctx);
 
@@ -182,6 +187,20 @@ export class ReleaseManager {
         const target = path.join(tempDir, file.relativePath);
         await mkdir(path.dirname(target), { recursive: true });
         await copyFile(file.absolutePath, target);
+      }
+      // Phase 8.7: precompressed siblings were written into workDir
+      // during manifest build (after `files` was listed) — copy the
+      // declared ones explicitly so the release is self-contained.
+      for (const entry of manifest.files) {
+        const suffixes: string[] = [];
+        if (entry.variants?.gzip) suffixes.push(".gz");
+        if (entry.variants?.brotli) suffixes.push(".br");
+        for (const suffix of suffixes) {
+          const rel = `${entry.path}${suffix}`;
+          const target = path.join(tempDir, ...rel.split("/"));
+          await mkdir(path.dirname(target), { recursive: true });
+          await copyFile(path.join(workDir, ...rel.split("/")), target);
+        }
       }
       await this.#filesystem.writeTextExclusive(
         path.join(tempDir, RELEASE_MANIFEST_FILENAME),

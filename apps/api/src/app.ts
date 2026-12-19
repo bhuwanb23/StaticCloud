@@ -106,12 +106,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       maxRetainedReleases: config.maxRetainedReleases,
       storageWarningPercent: config.storageWarningPercent,
       storageRestrictionPercent: config.storageRestrictionPercent,
+      storageEmergencyPercent: config.storageEmergencyPercent,
       ...(config.platformQuotaBytes !== undefined
         ? { platformQuotaBytes: config.platformQuotaBytes }
         : {}),
     },
     // Phase 4.12: staging retention window from config (24 h default).
     staging: { retentionMs: config.stagingRetentionMs },
+    // Phase 8.7: precompressed variants at finalize (benchmark-gated).
+    precompressedVariants: config.precompressVariants,
   });
   app.decorate("storage", storage);
   const storageCritical: string[] = [];

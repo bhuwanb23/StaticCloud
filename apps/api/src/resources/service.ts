@@ -1,6 +1,7 @@
 import type { AppConfig } from "../config.js";
 import { AdmissionController, type AdmissionSnapshot } from "./admission.js";
 import { ResourceMonitor, type ResourceSnapshot } from "./monitor.js";
+import { RateLimitService, type RateLimitSnapshot } from "./rate-limit.js";
 
 /**
  * Resource governance facade (Phase 8). Owns the process monitor and,
@@ -14,17 +15,17 @@ export interface ResourcesSnapshot {
   monitor: ResourceSnapshot;
   admission: AdmissionSnapshot;
   overload: unknown;
-  rateLimit: unknown;
+  rateLimit: RateLimitSnapshot;
   fairness: unknown;
 }
 
 export class ResourceService {
   readonly monitor: ResourceMonitor;
   readonly admission: AdmissionController;
-  // Populated by later Phase 8 subphases (8.9 rate limiting,
-  // 8.11 overload) and composed into `snapshot()` there.
+  readonly rateLimit: RateLimitService;
+  // Populated by later Phase 8 subphases (8.11 overload) and
+  // composed into `snapshot()` there.
   overload: unknown = null;
-  rateLimit: unknown = null;
   #fairnessProvider: (() => unknown) | null = null;
   #started = false;
 
@@ -41,6 +42,14 @@ export class ResourceService {
     this.admission = new AdmissionController({
       globalMax: config.admissionGlobalMax,
       projectMax: config.admissionProjectMax,
+    });
+    this.rateLimit = new RateLimitService({
+      enabled: config.rateLimitEnabled,
+      loginIpMax: config.rateLimitLoginIpMax,
+      loginIpUserMax: config.rateLimitLoginIpUserMax,
+      mutationMax: config.rateLimitMutationMax,
+      deploymentMax: config.rateLimitDeploymentMax,
+      hostingMax: config.rateLimitHostingMax,
     });
   }
 
@@ -62,7 +71,7 @@ export class ResourceService {
       monitor: this.monitor.snapshot(),
       admission: this.admission.snapshot(),
       overload: this.overload,
-      rateLimit: this.rateLimit,
+      rateLimit: this.rateLimit.snapshot(),
       fairness: this.#fairnessProvider ? this.#fairnessProvider() : null,
     };
   }

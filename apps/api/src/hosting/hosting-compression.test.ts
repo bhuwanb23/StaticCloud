@@ -17,7 +17,14 @@ const PNG_BYTES = Buffer.from(Array.from({ length: 4096 }, (_, i) => i % 251));
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), "staticcloud-hosting-comp-"));
   app = await buildApp({
-    env: { NODE_ENV: "test", DATA_ROOT: path.join(root, "data") },
+    env: {
+      NODE_ENV: "test",
+      DATA_ROOT: path.join(root, "data"),
+      // This suite pins Phase 3.9 dynamic-delivery semantics (incl.
+      // no Content-Length on transformed streams); precompressed
+      // variant serving is covered by precompression.test.ts.
+      PRECOMPRESS_VARIANTS: "false",
+    },
   });
   const { project } = await app.storage.projects.createProject({
     name: "Compression Site",

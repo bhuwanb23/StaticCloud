@@ -35,6 +35,7 @@ export const DEFAULT_QUOTA_CONFIG: QuotaConfig = {
   maxRetainedReleases: 5,
   storageWarningPercent: 70,
   storageRestrictionPercent: 85,
+  storageEmergencyPercent: 95,
 };
 
 export type StorageServices = {
@@ -55,6 +56,8 @@ export interface CreateStorageServicesOptions {
   quotaConfig?: QuotaConfig;
   transactionFaultHook?: TransactionCoordinatorOptions["faultHook"];
   staging?: ConstructorParameters<typeof StagingManager>[2];
+  /** Phase 8.7: precompressed variants at finalize (default false). */
+  precompressedVariants?: boolean;
 }
 
 export function createStorageServices(
@@ -79,6 +82,7 @@ export function createStorageServices(
     filesystem,
     locks,
     transactions,
+    precompressedVariants: options.precompressedVariants ?? false,
     repositories,
     projectDirectories,
     staging,
