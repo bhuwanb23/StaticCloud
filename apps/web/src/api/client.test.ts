@@ -78,9 +78,11 @@ describe("session client extensions (Phase 7 §3)", () => {
   const dataSchema = z.object({ value: z.string() });
 
   it("sends credentials and the CSRF token on mutations only", async () => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve(jsonResponse(okEnvelope({ value: "ok" }))),
-    );
+    const inits: Array<RequestInit | undefined> = [];
+    const fetchMock = vi.fn((_input: unknown, init?: RequestInit) => {
+      inits.push(init);
+      return Promise.resolve(jsonResponse(okEnvelope({ value: "ok" })));
+    });
     vi.stubGlobal("fetch", fetchMock);
     setCsrfToken("csrf-123");
 
@@ -88,12 +90,12 @@ describe("session client extensions (Phase 7 §3)", () => {
       method: "PATCH",
       body: { displayName: "A" },
     });
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const init = inits[0] as RequestInit;
     expect(init.credentials).toBe("include");
     expect((init.headers as Record<string, string>)["x-csrf-token"]).toBe("csrf-123");
 
     await requestJson("/api/v1/projects", dataSchema);
-    const getInit = fetchMock.mock.calls[1]?.[1] as RequestInit;
+    const getInit = inits[1] as RequestInit;
     expect((getInit.headers as Record<string, string>)["x-csrf-token"]).toBeUndefined();
   });
 
@@ -124,13 +126,11 @@ describe("session client extensions (Phase 7 §3)", () => {
   it("parses the Retry-After header on 429 responses", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          jsonResponse(errEnvelope("RATE_LIMITED", "Too many attempts"), 429, {
-            "retry-after": "30",
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        jsonResponse(errEnvelope("RATE_LIMITED", "Too many attempts"), 429, {
+          "retry-after": "30",
+        }),
+      ),
     );
     await expect(
       requestJson("/api/v1/auth/login", dataSchema, { method: "POST", body: {} }),

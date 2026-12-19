@@ -41,7 +41,7 @@ export function sessionHandlers(
 }
 
 /** Success-envelope MSW response. */
-export function ok(data: unknown, status = 200): HttpResponse {
+export function ok(data: unknown, status = 200): ReturnType<typeof HttpResponse.json> {
   return HttpResponse.json({ ok: true, data, requestId: "req-test" }, { status });
 }
 
@@ -51,7 +51,7 @@ export function err(
   message: string,
   status: number,
   headers?: Record<string, string>,
-): HttpResponse {
+): ReturnType<typeof HttpResponse.json> {
   return HttpResponse.json(
     { ok: false, error: { code, message, requestId: "req-test" } },
     { status, headers },

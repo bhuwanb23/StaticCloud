@@ -49,7 +49,7 @@ if (typeof window !== "undefined") {
 // --- MSW lifecycle ---------------------------------------------------------
 
 beforeAll(() => {
-  server.listen({ onUnhandledRequest: "error" });
+  server.listen({ onUnhandledRequest: "error" } as Parameters<typeof server.listen>[0]);
 });
 
 afterEach(() => {
