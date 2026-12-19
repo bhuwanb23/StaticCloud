@@ -350,9 +350,16 @@ export class StorageFilesystem {
   async listFilesRecursive(
     candidate: string,
     options: { rejectSymlinks?: boolean } = {},
-  ): Promise<Array<{ relativePath: string; absolutePath: string; size: number }>> {
+  ): Promise<
+    Array<{ relativePath: string; absolutePath: string; size: number; mtimeMs: number }>
+  > {
     const safe = this.assertWithinRoot(candidate);
-    const found: Array<{ relativePath: string; absolutePath: string; size: number }> = [];
+    const found: Array<{
+      relativePath: string;
+      absolutePath: string;
+      size: number;
+      mtimeMs: number;
+    }> = [];
     const walk = async (dir: string): Promise<void> => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
@@ -373,6 +380,7 @@ export class StorageFilesystem {
             relativePath: path.relative(safe, full).split(path.sep).join("/"),
             absolutePath: full,
             size: stats.size,
+            mtimeMs: stats.mtimeMs,
           });
         }
       }

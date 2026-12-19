@@ -75,15 +75,36 @@ export function classifyRequest(method: string, url: string): AdmissionRequestIn
 export class AdmissionController {
   readonly #globalMax: number;
   readonly #projectMax: number;
+  readonly #countersMax: number;
   #capacityScale = 1;
   #globalInFlight = 0;
   #perProjectInFlight = new Map<string, number>();
   #perProjectCounters = new Map<string, { admitted: number; rejected: number }>();
   #totals = { admitted: 0, rejected: 0 };
 
-  constructor(options: { globalMax: number; projectMax: number }) {
+  constructor(options: { globalMax: number; projectMax: number; countersMax?: number }) {
     this.#globalMax = options.globalMax;
     this.#projectMax = options.projectMax;
+    // The counters map is keyed by project id taken from request URLs,
+    // so its size is traffic-controlled, not project-count-controlled.
+    // Bound it (8.4): idle counters are evicted oldest-first; only
+    // metrics are lost, never admission correctness.
+    this.#countersMax = options.countersMax ?? 4096;
+  }
+
+  #pruneCounters(): void {
+    while (this.#perProjectCounters.size > this.#countersMax) {
+      let evicted = false;
+      for (const projectId of this.#perProjectCounters.keys()) {
+        if (projectId === "") continue;
+        if ((this.#perProjectInFlight.get(projectId) ?? 0) === 0) {
+          this.#perProjectCounters.delete(projectId);
+          evicted = true;
+          break;
+        }
+      }
+      if (!evicted) return; // everything busy: allow temporary growth
+    }
   }
 
   /** Multiplicative tightening used by the overload controller (8.11). */
@@ -129,8 +150,12 @@ export class AdmissionController {
         this.#globalInFlight = Math.max(0, this.#globalInFlight - info.weight);
         if (info.projectId !== null) {
           const next = (this.#perProjectInFlight.get(info.projectId) ?? 0) - info.weight;
-          if (next <= 0) this.#perProjectInFlight.delete(info.projectId);
-          else this.#perProjectInFlight.set(info.projectId, next);
+          if (next <= 0) {
+            this.#perProjectInFlight.delete(info.projectId);
+            if (this.#perProjectCounters.size > this.#countersMax) {
+              this.#perProjectCounters.delete(info.projectId);
+            }
+          } else this.#perProjectInFlight.set(info.projectId, next);
         }
       },
     };
@@ -175,6 +200,7 @@ export class AdmissionController {
     if (!existing) {
       existing = { admitted: 0, rejected: 0 };
       this.#perProjectCounters.set(projectId, existing);
+      this.#pruneCounters();
     }
     return existing;
   }

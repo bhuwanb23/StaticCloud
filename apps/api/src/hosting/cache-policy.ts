@@ -66,11 +66,15 @@ function unquote(tag: string): string {
     : tag;
 }
 
-/** Weak comparison of an If-None-Match header against the current ETag. */
+/**
+ * Weak comparison of an If-None-Match header against the current ETag.
+ * Representation-strict (Phase 8.6): identity/gzip/brotli ETags are
+ * distinct opaque tags, so a tag minted for one representation never
+ * matches another — only the exact current tag (or `*`) satisfies.
+ */
 export function ifNoneMatchMatches(
   header: string | undefined,
   currentEtag: string,
-  baseSha256: string,
 ): boolean {
   if (!header) return false;
   const current = unquote(stripWeak(currentEtag));
@@ -78,7 +82,7 @@ export function ifNoneMatchMatches(
     const token = part.trim();
     if (token === "*") return true;
     const value = unquote(stripWeak(token));
-    if (value === current || value === baseSha256) return true;
+    if (value === current) return true;
   }
   return false;
 }
@@ -98,11 +102,10 @@ export function isNotModified(input: {
   ifNoneMatch?: string;
   ifModifiedSince?: string;
   etag: string;
-  baseSha256: string;
   mtimeMs: number | null;
 }): boolean {
   if (input.ifNoneMatch !== undefined && input.ifNoneMatch.trim() !== "") {
-    return ifNoneMatchMatches(input.ifNoneMatch, input.etag, input.baseSha256);
+    return ifNoneMatchMatches(input.ifNoneMatch, input.etag);
   }
   if (input.mtimeMs === null) return false;
   return ifModifiedSinceSatisfied(input.ifModifiedSince, input.mtimeMs);

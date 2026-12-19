@@ -22,6 +22,13 @@ const manifestFileSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   /** Informational (Phase 4.7); excluded from manifestHash canonical lines. */
   mimeType: z.string().min(1).optional(),
+  /**
+   * File mtime at finalize (Phase 8.5), epoch ms. Informational like
+   * mimeType — excluded from manifestHash canonical lines; serving
+   * Last-Modified from the manifest avoids a per-request stat.
+   * Absent on legacy manifests (serving falls back to stat).
+   */
+  mtimeMs: z.number().int().nonnegative().optional(),
 });
 
 export const releaseManifestSchema = z.object({
@@ -80,6 +87,7 @@ export async function buildReleaseManifest(
       size: entry.size,
       sha256: await filesystem.sha256File(entry.absolutePath),
       mimeType: mime.getType(entry.relativePath) ?? "application/octet-stream",
+      mtimeMs: Math.round(entry.mtimeMs),
     });
   }
   const manifestHash = computeManifestHash(projectId, releaseId, files);

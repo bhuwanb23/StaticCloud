@@ -15,17 +15,24 @@ import { validateWebsite, validationFailureCode } from "./website-validation.js"
 import { newReleaseId } from "../storage/ids.js";
 
 /**
- * Deployment queue + preparation orchestrator (DEP-06, Phase 4.6).
+ * Deployment queue + preparation orchestrator (DEP-06, Phase 4.6;
+ * fair scheduling Phase 8.3/8.10).
  *
  * The persistent job registry is the deployment metadata records; this
- * in-process scheduler is a single FIFO worker (extraction concurrency 1)
- * for the supported single-instance model. Jobs are claimed with a
- * revision-checked `queued → validating` transition under the queue lock,
- * so two scheduler instances sharing one storage cannot process the same
- * job twice. When a publisher is wired (Phase 4.8) a finished job then
- * auto-publishes if its captured precondition still matches; otherwise
- * it ends `ready` awaiting an explicit publish. Without a publisher
- * (unit contexts) jobs end `ready`.
+ * in-process scheduler is a single worker (extraction concurrency 1)
+ * for the supported single-instance model. Claims are per-project
+ * round-robin: the least-recently-claimed project goes first (oldest
+ * job within the project), so one project flooding the queue cannot
+ * starve others. Jobs are claimed with a revision-checked
+ * `queued → validating` transition under the queue lock, so two
+ * scheduler instances sharing one storage cannot process the same
+ * job twice. An optional pressure gate (wired to the Phase 8.11
+ * overload controller) pauses new claims while the process is
+ * saturated; in-flight jobs are never interrupted by the gate. When
+ * a publisher is wired (Phase 4.8) a finished job then auto-publishes
+ * if its captured precondition still matches; otherwise it ends
+ * `ready` awaiting an explicit publish. Without a publisher (unit
+ * contexts) jobs end `ready`.
  */
 export interface DeploymentQueueHooks {
   onStageStart?: (stage: string, deploymentId: string) => void | Promise<void>;
@@ -41,6 +48,11 @@ export interface DeploymentQueueOptions {
   hooks?: DeploymentQueueHooks;
   logger?: QueueLogger;
   publisher?: DeploymentPublisher;
+  /**
+   * Phase 8.11 overload gate: when it returns true, the scheduler
+   * pauses claiming new jobs (running jobs finish normally).
+   */
+  pressureGate?: () => boolean;
   /** Test-only crash simulation forwarded to finalizeRelease (Phase 4.13). */
   faultHook?: (
     point: string,
@@ -56,11 +68,20 @@ export class DeploymentQueue {
   readonly #hooks: DeploymentQueueHooks;
   readonly #logger?: QueueLogger;
   readonly #publisher?: DeploymentPublisher;
+  readonly #pressureGate?: () => boolean;
   readonly #faultHook?: DeploymentQueueOptions["faultHook"];
   #running: { deploymentId: string; controller: AbortController } | null = null;
   #loopPromise: Promise<void> | null = null;
   #stopped = true;
   #wakeResolvers = new Set<() => void>();
+  // Phase 8.10 fairness accounting (bounded by project count).
+  #lastClaimedAtByProject = new Map<string, number>();
+  #fairness = new Map<
+    string,
+    { claims: number; totalWaitMs: number; maxWaitMs: number }
+  >();
+  #totalClaims = 0;
+  #pressurePauses = 0;
 
   constructor(
     storage: StorageServices,
@@ -72,7 +93,56 @@ export class DeploymentQueue {
     this.#hooks = options.hooks ?? {};
     this.#logger = options.logger;
     this.#publisher = options.publisher;
+    this.#pressureGate = options.pressureGate;
     this.#faultHook = options.faultHook;
+  }
+
+  /** Fairness/pressure counters for the perf snapshot (Phase 8.10). */
+  fairnessSnapshot(): {
+    strategy: string;
+    workers: number;
+    totalClaims: number;
+    pressurePauses: number;
+    pressureGateWired: boolean;
+    projects: Array<{
+      projectId: string;
+      claims: number;
+      avgWaitMs: number;
+      maxWaitMs: number;
+    }>;
+  } {
+    return {
+      strategy: "per-project-round-robin",
+      workers: 1,
+      totalClaims: this.#totalClaims,
+      pressurePauses: this.#pressurePauses,
+      pressureGateWired: this.#pressureGate !== undefined,
+      projects: [...this.#fairness.entries()]
+        .map(([projectId, c]) => ({
+          projectId,
+          claims: c.claims,
+          avgWaitMs: c.claims > 0 ? Math.round(c.totalWaitMs / c.claims) : 0,
+          maxWaitMs: c.maxWaitMs,
+        }))
+        .sort((a, b) => b.claims - a.claims)
+        .slice(0, 100),
+    };
+  }
+
+  #recordClaim(record: DeploymentMetadata): void {
+    const now = Date.now();
+    this.#lastClaimedAtByProject.set(record.projectId, now);
+    this.#totalClaims += 1;
+    const startedMs = Date.parse(record.startedAt);
+    const waitMs = Number.isFinite(startedMs) ? Math.max(0, now - startedMs) : 0;
+    let counters = this.#fairness.get(record.projectId);
+    if (!counters) {
+      counters = { claims: 0, totalWaitMs: 0, maxWaitMs: 0 };
+      this.#fairness.set(record.projectId, counters);
+    }
+    counters.claims += 1;
+    counters.totalWaitMs += waitMs;
+    if (waitMs > counters.maxWaitMs) counters.maxWaitMs = waitMs;
   }
 
   #deployments() {
@@ -323,6 +393,11 @@ export class DeploymentQueue {
 
   async #loop(): Promise<void> {
     while (!this.#stopped) {
+      if (this.#pressureGate?.()) {
+        this.#pressurePauses += 1;
+        await this.#wait();
+        continue;
+      }
       let record: DeploymentMetadata | null = null;
       try {
         record = await this.#claimNext();
@@ -358,17 +433,51 @@ export class DeploymentQueue {
         filter: (d) => d.status === "queued",
         pageSize: 100,
       });
-      for (const candidate of items) {
+      if (items.length === 0) return null;
+
+      // Phase 8.10: per-project round-robin. Projects are ordered by
+      // least-recently-claimed (never-claimed = epoch, ties broken by
+      // the project's oldest queued job); within a project, oldest
+      // first. The flattened order is tried in sequence so a lost
+      // revision race falls through to the next candidate.
+      const byProject = new Map<string, DeploymentMetadata[]>();
+      for (const item of items) {
+        const list = byProject.get(item.projectId);
+        if (list) list.push(item);
+        else byProject.set(item.projectId, [item]);
+      }
+      const startedOf = (d: DeploymentMetadata): number => {
+        const parsed = Date.parse(d.startedAt);
+        return Number.isFinite(parsed) ? parsed : 0;
+      };
+      for (const list of byProject.values()) {
+        list.sort((a, b) => startedOf(a) - startedOf(b) || a.id.localeCompare(b.id));
+      }
+      const projectOrder = [...byProject.keys()].sort((a, b) => {
+        const lastA = this.#lastClaimedAtByProject.get(a) ?? 0;
+        const lastB = this.#lastClaimedAtByProject.get(b) ?? 0;
+        if (lastA !== lastB) return lastA - lastB;
+        return startedOf(byProject.get(a)![0]!) - startedOf(byProject.get(b)![0]!);
+      });
+      const ordered = projectOrder.flatMap((projectId) => byProject.get(projectId)!);
+
+      for (const candidate of ordered) {
         const fresh = await this.#deployments()
           .get(candidate.id)
           .catch(() => null);
         if (!fresh || fresh.status !== "queued") continue;
         try {
-          return await this.#deployments().update(fresh.id, fresh.revision, (c) => ({
-            ...c,
-            status: "validating",
-            progress: { stage: "validating", done: null, total: null, unit: "entries" },
-          }));
+          const claimed = await this.#deployments().update(
+            fresh.id,
+            fresh.revision,
+            (c) => ({
+              ...c,
+              status: "validating",
+              progress: { stage: "validating", done: null, total: null, unit: "entries" },
+            }),
+          );
+          this.#recordClaim(claimed);
+          return claimed;
         } catch {
           continue; // lost a revision race (e.g. concurrent cancel); try next
         }

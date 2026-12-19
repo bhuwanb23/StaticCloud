@@ -13,6 +13,13 @@ import type { StorageServices } from "../storage/index.js";
  * die when the user's `authzVersion` moves (role/status change).
  * Lookup uses an in-memory tokenHash index rebuilt from the
  * repository, falling back to a scan (Phase 3 index pattern).
+ *
+ * The index is bounded (Phase 8.4): entries carry the session's
+ * effective expiry, an opportunistic sweep drops expired entries,
+ * and a hard cap evicts least-recently-used entries. Eviction is
+ * performance-only — validate() always falls back to an
+ * authoritative repository scan on a miss, so a bounded index can
+ * never reject a live session.
  */
 
 export const SESSION_COOKIE = "sc_session";
@@ -66,14 +73,78 @@ export interface ValidatedSession {
   user: UserMetadata;
 }
 
+interface SessionIndexEntry {
+  sessionId: string;
+  /** min(expiresAt, idleExpiresAt) as epoch ms, refreshed on validate/slide. */
+  expiresAtMs: number;
+}
+
+export interface SessionServiceOptions {
+  /** Hard cap on index entries; LRU eviction beyond it (default 10_000). */
+  sessionIndexMax?: number;
+  /** Minimum interval between expiry sweeps (default 60_000). */
+  sessionIndexSweepMs?: number;
+}
+
 export class SessionService {
   readonly #storage: StorageServices;
   readonly #config: AppConfig;
-  #byTokenHash: Map<string, string> | null = null;
+  readonly #indexMax: number;
+  readonly #indexSweepMs: number;
+  #byTokenHash: Map<string, SessionIndexEntry> | null = null;
+  #lastSweepAt = 0;
 
-  constructor(storage: StorageServices, config: AppConfig) {
+  constructor(
+    storage: StorageServices,
+    config: AppConfig,
+    options: SessionServiceOptions = {},
+  ) {
     this.#storage = storage;
     this.#config = config;
+    this.#indexMax = options.sessionIndexMax ?? 10_000;
+    this.#indexSweepMs = options.sessionIndexSweepMs ?? 60_000;
+  }
+
+  /** Current index size (0 until first use); diagnostics/tests. */
+  sessionIndexSize(): number {
+    return this.#byTokenHash?.size ?? 0;
+  }
+
+  static #entryExpiryMs(session: SessionMetadata): number {
+    return Math.min(Date.parse(session.expiresAt), Date.parse(session.idleExpiresAt));
+  }
+
+  #sweepIndex(now: number): void {
+    if (!this.#byTokenHash) return;
+    for (const [tokenHash, entry] of this.#byTokenHash) {
+      if (entry.expiresAtMs <= now) this.#byTokenHash.delete(tokenHash);
+    }
+  }
+
+  /** Insert/refresh an entry (moved to the MRU end), enforcing bounds. */
+  #indexSet(tokenHash: string, session: SessionMetadata): void {
+    const index = this.#byTokenHash;
+    if (!index) return;
+    index.delete(tokenHash);
+    index.set(tokenHash, {
+      sessionId: session.id,
+      expiresAtMs: SessionService.#entryExpiryMs(session),
+    });
+    const now = Date.now();
+    if (now - this.#lastSweepAt >= this.#indexSweepMs) {
+      this.#lastSweepAt = now;
+      this.#sweepIndex(now);
+    }
+    if (index.size > this.#indexMax) {
+      this.#sweepIndex(now);
+      // Map iteration order is insertion order; refreshes re-insert,
+      // so the front is least-recently-used.
+      while (index.size > this.#indexMax) {
+        const oldest = index.keys().next().value as string | undefined;
+        if (oldest === undefined) break;
+        index.delete(oldest);
+      }
+    }
   }
 
   #sessions() {
@@ -84,9 +155,10 @@ export class SessionService {
     return this.#storage.repositories.users;
   }
 
-  async #index(): Promise<Map<string, string>> {
+  async #index(): Promise<Map<string, SessionIndexEntry>> {
     if (this.#byTokenHash) return this.#byTokenHash;
-    const map = new Map<string, string>();
+    const map = new Map<string, SessionIndexEntry>();
+    const now = Date.now();
     let page = 1;
     for (;;) {
       const { items, pagination } = await this.#sessions().list({
@@ -94,11 +166,17 @@ export class SessionService {
         page,
         pageSize: 100,
       });
-      for (const session of items) map.set(session.tokenHash, session.id);
+      for (const session of items) {
+        const expiresAtMs = SessionService.#entryExpiryMs(session);
+        if (expiresAtMs > now) {
+          map.set(session.tokenHash, { sessionId: session.id, expiresAtMs });
+        }
+      }
       if (page >= pagination.totalPages) break;
       page += 1;
     }
     this.#byTokenHash = map;
+    this.#lastSweepAt = now;
     return map;
   }
 
@@ -123,8 +201,8 @@ export class SessionService {
       revision: 1,
     };
     const created = await this.#sessions().create(session);
-    const index = await this.#index();
-    index.set(created.tokenHash, created.id);
+    await this.#index();
+    this.#indexSet(created.tokenHash, created);
     return { session: created, token };
   }
 
@@ -133,24 +211,35 @@ export class SessionService {
     if (!token || token.length < 32 || token.length > 200) return null;
     const tokenHash = hashToken(token);
     const index = await this.#index();
-    const sessionId = index.get(tokenHash);
+    const entry = index.get(tokenHash);
     let session: SessionMetadata | null = null;
-    if (sessionId) {
+    if (entry && entry.expiresAtMs > Date.now()) {
       try {
-        session = await this.#sessions().get(sessionId);
+        session = await this.#sessions().get(entry.sessionId);
       } catch {
         session = null;
       }
+      if (session) {
+        // Keep the cached expiry truthful (records change via slides,
+        // revocation, or administrative edits) so sweeps stay exact.
+        const fresh = SessionService.#entryExpiryMs(session);
+        if (fresh !== entry.expiresAtMs) {
+          index.set(tokenHash, { sessionId: session.id, expiresAtMs: fresh });
+        }
+      }
+    } else if (entry) {
+      index.delete(tokenHash);
     }
     if (!session || !tokensEqual(session.tokenHash, tokenHash)) {
       // Index miss: one authoritative scan (covers records created
-      // before this index existed or in another process lifetime).
+      // before this index existed or in another process lifetime,
+      // and entries evicted by the 8.4 bound).
       const { items } = await this.#sessions().list({
         filter: (s) => s.tokenHash === tokenHash && !s.revokedAt,
         pageSize: 100,
       });
       session = items[0] ?? null;
-      if (session) index.set(session.tokenHash, session.id);
+      if (session) this.#indexSet(session.tokenHash, session);
     }
     if (!session || session.revokedAt) return null;
 
@@ -184,6 +273,7 @@ export class SessionService {
           }),
         );
         session = updated;
+        this.#indexSet(session.tokenHash, session);
       } catch {
         // Concurrent revocation/update: fall back to the pre-slide read;
         // the next validation re-checks revocation and expiry.

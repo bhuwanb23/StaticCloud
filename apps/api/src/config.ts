@@ -86,6 +86,10 @@ const configSchema = z.object({
   PERF_SAMPLE_MS: z.coerce.number().int().min(100).max(60_000).default(1000),
   PERF_RING_SAMPLES: z.coerce.number().int().min(60).max(86_400).default(900),
   // Phase 8 admission control (weighted in-flight slots; tuned in 8.12).
+  // Buffer budget (8.4): streams use fixed ~64KiB read buffers and uploads
+  // spool to disk, so worst-case transient buffering is roughly
+  // ADMISSION_GLOBAL_MAX x 64KiB (~16MiB at the default 250) plus zlib
+  // chunk buffers — never whole files. See docs/architecture/performance.md.
   ADMISSION_GLOBAL_MAX: z.coerce.number().int().min(1).max(100_000).default(250),
   ADMISSION_PROJECT_MAX: z.coerce.number().int().min(1).max(100_000).default(50),
 });

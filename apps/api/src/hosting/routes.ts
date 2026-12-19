@@ -12,6 +12,7 @@ import { cacheControlFor, etagFor, isNotModified } from "./cache-policy.js";
 import { isCompressibleType, negotiateEncoding } from "./compression.js";
 import type { ProjectIndex } from "./project-index.js";
 import { deriveAvailability, type AvailabilityService } from "./availability.js";
+import type { OwnershipCache } from "./ownership-cache.js";
 import {
   logHostingFailure,
   sendAssetNotFound,
@@ -42,6 +43,8 @@ export interface HostingServices {
   index: ProjectIndex;
   resolver: AssetResolver;
   availability: AvailabilityService;
+  /** Bounded ownership cache for the visibility gate (Phase 8.5). */
+  ownership: OwnershipCache;
 }
 
 function isServableSlug(slug: string): boolean {
@@ -149,9 +152,7 @@ async function handleSiteRequest(
       return sendSiteUnauthorized(request, reply);
     }
     if (visibility === "restricted" && !isPlatformAdmin(identity.user)) {
-      const ownership = await app.storage.repositories.ownership
-        .get(entry.projectId)
-        .catch(() => null);
+      const ownership = await hosting.ownership.get(entry.projectId);
       const role = ownership
         ? projectRoleOf(identity.user.id, ownership)
         : identity.user.id === entry.ownerId
@@ -238,11 +239,16 @@ async function handleSiteRequest(
         })
       : "identity";
   const etag = etagFor(resolved.entry, encoding);
-  let mtimeMs: number | null = null;
-  try {
-    mtimeMs = (await stat(resolved.absolutePath)).mtimeMs;
-  } catch {
-    mtimeMs = null;
+  // Phase 8.5: mtime comes from the release manifest (recorded at
+  // finalize) — no per-request stat. Legacy manifests without the
+  // field fall back to one stat, preserving Last-Modified.
+  let mtimeMs: number | null = resolved.entry.mtimeMs ?? null;
+  if (mtimeMs === null) {
+    try {
+      mtimeMs = (await stat(resolved.absolutePath)).mtimeMs;
+    } catch {
+      mtimeMs = null;
+    }
   }
 
   reply
@@ -275,7 +281,6 @@ async function handleSiteRequest(
       ifNoneMatch: request.headers["if-none-match"],
       ifModifiedSince: request.headers["if-modified-since"],
       etag,
-      baseSha256: resolved.entry.sha256,
       mtimeMs,
     })
   ) {
