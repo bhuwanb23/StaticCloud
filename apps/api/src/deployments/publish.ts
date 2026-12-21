@@ -162,6 +162,32 @@ export class DeploymentPublisher {
     }
   }
 
+  /**
+   * Phase 11.5: persist the activation-boundary integrity outcome on
+   * the release record (best-effort bookkeeping; the reliability
+   * service owns the field but activation checks refresh it).
+   */
+  async #recordIntegrityState(
+    releaseId: string,
+    state: "verified" | "corrupted",
+  ): Promise<void> {
+    try {
+      const release = await this.#storage.repositories.releases.get(releaseId);
+      if (release.integrityState === state && release.lastVerifiedAt) return;
+      await this.#storage.repositories.releases.update(
+        release.id,
+        release.revision,
+        (current) => ({
+          ...current,
+          integrityState: state,
+          lastVerifiedAt: new Date().toISOString(),
+        }),
+      );
+    } catch {
+      /* bookkeeping must never fail publication */
+    }
+  }
+
   /** Mark the previously active release superseded (idempotent, retried). */
   async #supersedeRelease(releaseId: string): Promise<void> {
     const releases = this.#storage.repositories.releases;
@@ -336,6 +362,7 @@ export class DeploymentPublisher {
       releaseId,
     );
     if (!verification.ok) {
+      await this.#recordIntegrityState(releaseId, "corrupted");
       const failed = await this.#markDeploymentFailed(deploymentId, "integrity_failed");
       return {
         kind: "failed",
@@ -343,6 +370,7 @@ export class DeploymentPublisher {
         reason: "Release failed integrity verification",
       };
     }
+    await this.#recordIntegrityState(releaseId, "verified");
 
     const previousActiveReleaseId = project.activeReleaseId ?? null;
     if (!force && previousActiveReleaseId !== (deployment.baseActiveReleaseId ?? null)) {
@@ -568,8 +596,10 @@ export class DeploymentPublisher {
       targetId,
     );
     if (!verification.ok) {
+      await this.#recordIntegrityState(targetId, "corrupted");
       throw conflictError("Rollback target failed integrity verification");
     }
+    await this.#recordIntegrityState(targetId, "verified");
 
     // Phase 10.4 commit-time recheck: target resolution and manifest
     // verification above are asynchronous, so membership may have

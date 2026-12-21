@@ -163,6 +163,25 @@ export class CleanupService {
         }
         for (const id of journalReleaseIds) protectedIds.add(id);
 
+        // Phase 11.9 protection pins (REL-09): backup/export/restore
+        // references block deletion in both eligibility paths below.
+        // Fail closed when the registry is unreadable (§11.9.3).
+        let pinAll = false;
+        const pinIds = new Set<string>();
+        try {
+          const pins = await this.#storage.protection.protectedReleaseIds(projectId);
+          pinAll = pins.all;
+          for (const id of pins.ids) pinIds.add(id);
+        } catch (error) {
+          this.#logger?.warn?.(
+            { err: String(error), projectId, module: "deployments" },
+            "Protection pins unreadable; treating all releases as protected",
+          );
+          pinAll = true;
+        }
+        const pinProtected = (releaseId: string): boolean =>
+          pinAll || pinIds.has(releaseId);
+
         // Keep window: newest retained releases, floored at active + 2.
         const live = releases
           .filter((r) => r.status !== "deleted")
@@ -185,6 +204,7 @@ export class CleanupService {
 
           // Idempotent retry: deleted record with a leftover directory.
           if (release.status === "deleted") {
+            if (pinProtected(release.id)) continue;
             try {
               if (await this.#storage.filesystem.exists(dir)) {
                 await this.#storage.filesystem.remove(dir, { recursive: true });
@@ -201,6 +221,7 @@ export class CleanupService {
           }
 
           if (protectedIds.has(release.id)) continue;
+          if (pinProtected(release.id)) continue;
           if (keepWindow.has(release.id)) continue;
           const eligibleStatus =
             release.status === "superseded" ||

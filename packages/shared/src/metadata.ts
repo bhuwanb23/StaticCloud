@@ -171,6 +171,12 @@ export const releaseMetadataSchema = z.object({
   sequence: z.number().int().min(1).optional(),
   /** Phase 4.12: pinned releases are never auto-cleaned. */
   pinned: z.boolean().optional(),
+  /** Phase 11.5: release-integrity state recorded by the verifier. */
+  integrityState: z
+    .enum(["verified", "unverified", "degraded", "corrupted", "missing"])
+    .optional(),
+  /** Phase 11.5: last integrity verification instant. */
+  lastVerifiedAt: timestampSchema.optional(),
   revision: z.number().int().min(1),
 });
 export type ReleaseMetadata = z.infer<typeof releaseMetadataSchema>;

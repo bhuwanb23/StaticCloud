@@ -6,11 +6,14 @@ export * from "./locks.js";
 export * from "./metadata-repository.js";
 export * from "./project-directories.js";
 export * from "./project-records.js";
+export * from "./pending-restore.js";
+export * from "./protection.js";
 export * from "./quota.js";
 export * from "./recovery.js";
 export * from "./releases.js";
 export * from "./staging.js";
 export * from "./transactions.js";
+export * from "./writer-lock.js";
 
 import type { StorageFilesystem } from "./filesystem.js";
 import { LockManager } from "./locks.js";
@@ -20,6 +23,7 @@ import {
 } from "./metadata-repository.js";
 import { ProjectDirectoryManager } from "./project-directories.js";
 import { ProjectRecordService } from "./project-records.js";
+import { ProtectionRegistry } from "./protection.js";
 import { QuotaManager, type QuotaConfig } from "./quota.js";
 import { RecoveryCoordinator } from "./recovery.js";
 import { ReleaseManager } from "./releases.js";
@@ -49,6 +53,8 @@ export type StorageServices = {
   releases: ReleaseManager;
   projects: ProjectRecordService;
   recovery: RecoveryCoordinator;
+  /** Phase 11.9: cleanup protection pins (backup/export/restore). */
+  protection: ProtectionRegistry;
 };
 
 export interface CreateStorageServicesOptions {
@@ -102,6 +108,7 @@ export function createStorageServices(
     staging,
     quota,
   });
+  const protection = new ProtectionRegistry(filesystem, locks);
   return {
     filesystem,
     locks,
@@ -113,5 +120,6 @@ export function createStorageServices(
     releases,
     projects,
     recovery,
+    protection,
   };
 }

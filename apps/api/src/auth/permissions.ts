@@ -23,7 +23,13 @@ export type PlatformPermission =
   | "projects.create"
   | "audit.view"
   | "perf.view"
-  | "observability.view";
+  | "observability.view"
+  /** Phase 11: run/read integrity verification (super-admin only). */
+  | "integrity.view"
+  /** Phase 11: create/download encrypted platform backups (super-admin only). */
+  | "backup.create"
+  /** Phase 11: stage restores (super-admin only). */
+  | "restore.execute";
 
 export type ProjectPermission =
   | "project.view"
@@ -40,7 +46,9 @@ export type ProjectPermission =
   | "deployment.publish"
   | "deployment.rollback"
   | "deployment.view"
-  | "release.view";
+  | "release.view"
+  /** Phase 11.6: export the project archive (owner / platform admins). */
+  | "project.export";
 
 const ALL_PLATFORM_PERMISSIONS: readonly PlatformPermission[] = [
   "users.create",
@@ -52,6 +60,9 @@ const ALL_PLATFORM_PERMISSIONS: readonly PlatformPermission[] = [
   "audit.view",
   "perf.view",
   "observability.view",
+  "integrity.view",
+  "backup.create",
+  "restore.execute",
 ];
 
 const PLATFORM_GRANTS: Record<PlatformRole, ReadonlySet<PlatformPermission>> = {
@@ -86,6 +97,7 @@ const ALL_PROJECT_PERMISSIONS: readonly ProjectPermission[] = [
   "deployment.rollback",
   "deployment.view",
   "release.view",
+  "project.export",
 ];
 
 const PROJECT_ROLE_GRANTS: Record<ProjectRole, ReadonlySet<ProjectPermission>> = {

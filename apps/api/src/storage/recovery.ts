@@ -7,6 +7,12 @@ import type {
 } from "@staticcloud/shared";
 import type { StorageFilesystem } from "./filesystem.js";
 import { verifyReleaseManifest } from "./integrity.js";
+import { applyPendingRestore } from "./pending-restore.js";
+import {
+  acquireWriterLock,
+  releaseWriterLock,
+  type WriterLockOptions,
+} from "./writer-lock.js";
 import type { JsonMetadataRepository } from "./metadata-repository.js";
 import type { ProjectDirectoryManager } from "./project-directories.js";
 import type { QuotaManager } from "./quota.js";
@@ -28,6 +34,18 @@ import { projectMetadataSchema, ownershipMetadataSchema } from "@staticcloud/sha
  * recovery does not own are never touched.
  */
 
+/** Recovery orchestration states (Phase 11.1, blueprint §4). */
+export type RecoveryState =
+  | "not-required"
+  | "detected"
+  | "assessing"
+  | "recovering"
+  | "verifying"
+  | "recovered"
+  | "degraded"
+  | "failed"
+  | "manual-intervention";
+
 export interface RecoveryReport {
   completed: string[];
   rolledBack: string[];
@@ -35,6 +53,14 @@ export interface RecoveryReport {
   critical: string[];
   warnings: string[];
   durationMs: number;
+  /** Phase 11.1: states visited during this run, in order. */
+  stateHistory: RecoveryState[];
+  /** Phase 11.1: terminal state of this run. */
+  finalState: RecoveryState;
+  /** Phase 11.2: a stale writer lock was taken over at boot. */
+  writerLockTakenOver: boolean;
+  /** Phase 11.2/11.8: a staged full-platform restore was applied. */
+  pendingRestoreApplied: boolean;
 }
 
 export class RecoveryCoordinator {
@@ -47,6 +73,8 @@ export class RecoveryCoordinator {
   readonly #projectDirectories: ProjectDirectoryManager;
   readonly #staging: StagingManager;
   readonly #quota: QuotaManager;
+  readonly #writerLockOptions?: WriterLockOptions;
+  #writerBootId: string | null = null;
 
   constructor(deps: {
     filesystem: StorageFilesystem;
@@ -60,6 +88,8 @@ export class RecoveryCoordinator {
     projectDirectories: ProjectDirectoryManager;
     staging: StagingManager;
     quota: QuotaManager;
+    /** Phase 11.2: test injection for writer-lock acquisition. */
+    writerLockOptions?: WriterLockOptions;
   }) {
     this.#filesystem = deps.filesystem;
     this.#transactions = deps.transactions;
@@ -70,6 +100,16 @@ export class RecoveryCoordinator {
     this.#projectDirectories = deps.projectDirectories;
     this.#staging = deps.staging;
     this.#quota = deps.quota;
+    this.#writerLockOptions = deps.writerLockOptions;
+  }
+
+  /** Best-effort single-writer lock release on clean shutdown (§11.2). */
+  async releaseWriterLock(): Promise<void> {
+    if (!this.#writerBootId) return;
+    await releaseWriterLock(this.#filesystem.rootDir, this.#writerBootId).catch(
+      () => undefined,
+    );
+    this.#writerBootId = null;
   }
 
   async run(): Promise<RecoveryReport> {
@@ -81,7 +121,68 @@ export class RecoveryCoordinator {
       critical: [],
       warnings: [],
       durationMs: 0,
+      stateHistory: ["not-required", "assessing"],
+      finalState: "assessing",
+      writerLockTakenOver: false,
+      pendingRestoreApplied: false,
     };
+    const transition = (state: RecoveryState): void => {
+      if (report.stateHistory[report.stateHistory.length - 1] !== state) {
+        report.stateHistory.push(state);
+      }
+    };
+    const finish = (): RecoveryReport => {
+      if (!report.stateHistory.includes("verifying")) transition("verifying");
+      report.finalState =
+        report.critical.length > 0
+          ? report.finalState === "failed"
+            ? "failed"
+            : "manual-intervention"
+          : report.warnings.length > 0
+            ? "degraded"
+            : "recovered";
+      transition(report.finalState);
+      report.durationMs = Date.now() - started;
+      return report;
+    };
+
+    // 0. Single-writer ownership (Phase 11.2, REL-02 step 3). A live
+    // foreign writer is critical: refuse to run against its tree.
+    const writerLock = await acquireWriterLock(
+      this.#filesystem.rootDir,
+      this.#writerLockOptions,
+    );
+    if (!writerLock.acquired) {
+      report.critical.push(`Writer lock refused: ${writerLock.reason}`);
+      report.finalState = "failed";
+      return finish();
+    }
+    this.#writerBootId = writerLock.info.bootId;
+    report.writerLockTakenOver = writerLock.takenOver;
+
+    // 0.5. Pending full-platform restore (Phase 11.8): swap the staged
+    // tree in before anything reads the old tree. The previous tree is
+    // preserved beside it (.pre-restore-*) for rollback.
+    try {
+      const pendingRestore = await applyPendingRestore(this.#filesystem.rootDir);
+      if (pendingRestore.critical) {
+        report.critical.push(pendingRestore.critical);
+        return finish();
+      }
+      if (pendingRestore.applied) {
+        transition("recovering");
+        report.pendingRestoreApplied = true;
+        report.completed.push(
+          `pending-restore:${pendingRestore.asideDirName ?? "applied"}`,
+        );
+        // Recreate empty managed dirs (staging, sessions, ...) that the
+        // staged tree deliberately does not carry.
+        await this.#filesystem.ensureLayout();
+      }
+    } catch (error) {
+      report.critical.push(`Pending restore application failed: ${String(error)}`);
+      return finish();
+    }
 
     // 1. Schema version check.
     try {
@@ -91,13 +192,11 @@ export class RecoveryCoordinator {
         report.critical.push(
           `Unsupported storage schema version: ${String(parsed.schemaVersion)}`,
         );
-        report.durationMs = Date.now() - started;
-        return report;
+        return finish();
       }
     } catch (error) {
       report.critical.push(`Storage schema version unreadable: ${String(error)}`);
-      report.durationMs = Date.now() - started;
-      return report;
+      return finish();
     }
 
     // 2. Journal reconciliation.
@@ -107,6 +206,7 @@ export class RecoveryCoordinator {
     } catch (error) {
       report.warnings.push(`Could not list pending transactions: ${String(error)}`);
     }
+    if (pending.length > 0) transition("recovering");
     for (const record of pending) {
       try {
         await this.#reconcile(record, report);
@@ -116,6 +216,8 @@ export class RecoveryCoordinator {
         );
       }
     }
+
+    transition("verifying");
 
     // 3. Orphan scan (detection/reporting only outside journal handling).
     try {
@@ -227,8 +329,7 @@ export class RecoveryCoordinator {
       report.warnings.push(`Staging scan failed: ${String(error)}`);
     }
 
-    report.durationMs = Date.now() - started;
-    return report;
+    return finish();
   }
 
   async #reconcile(record: TransactionRecord, report: RecoveryReport): Promise<void> {

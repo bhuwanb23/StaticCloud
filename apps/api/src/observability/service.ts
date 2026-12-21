@@ -56,6 +56,8 @@ export interface ObservabilityDeps {
   isQueueRunning: () => boolean;
   storageCritical: string[];
   lifecycleReady: () => boolean;
+  /** Phase 11.2: terminal startup-recovery state, when a run happened. */
+  recoveryFinalState?: () => string | undefined;
 }
 
 interface RuntimePointRecord extends RuntimePoint {
@@ -171,6 +173,30 @@ export class ObservabilityService {
             };
           }
           return { status: "healthy" as const };
+        },
+      },
+      {
+        // Phase 11.2: startup recovery outcome (REL-02 state machine).
+        name: "recovery",
+        run: async () => {
+          const state = deps.recoveryFinalState?.();
+          if (!state) {
+            return { status: "unknown" as const, detail: "no recovery run recorded" };
+          }
+          if (state === "recovered") return { status: "healthy" as const };
+          if (state === "failed") {
+            return { status: "unhealthy" as const, detail: "startup recovery failed" };
+          }
+          if (state === "degraded") {
+            return {
+              status: "degraded" as const,
+              detail: "startup recovery completed with warnings",
+            };
+          }
+          return {
+            status: "degraded" as const,
+            detail: `startup recovery state: ${state}`,
+          };
         },
       },
       {

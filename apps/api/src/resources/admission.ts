@@ -232,8 +232,26 @@ export class AdmissionController {
 export function admissionHook(
   controller: AdmissionController,
   resolveHostingProjectId: (slug: string) => Promise<string | null>,
+  /** Phase 11.10: reject new mutations once shutdown begins. */
+  isShuttingDown?: () => boolean,
 ) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    if (
+      isShuttingDown?.() &&
+      request.method !== "GET" &&
+      request.method !== "HEAD" &&
+      request.method !== "OPTIONS"
+    ) {
+      reply
+        .code(503)
+        .header("Retry-After", "1")
+        .header("Cache-Control", "no-store")
+        .type("application/json; charset=utf-8")
+        .send(
+          errorEnvelope("SERVICE_UNAVAILABLE", "Service is shutting down", request.id),
+        );
+      return;
+    }
     const info = classifyRequest(request.method, request.url);
     // Phase 10.6: on a content origin the URL has not been rewritten
     // yet at onRequest time (rewrite happens in preRouting), but the

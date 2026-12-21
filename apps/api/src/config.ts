@@ -161,6 +161,25 @@ const configSchema = z.object({
   MAX_ARCHIVE_DEPTH: z.coerce.number().int().min(1).max(200).default(20),
   // Phase 10.7: hosted-site CSP override (validated in loadConfig).
   HOSTED_CSP: z.string().optional(),
+  // Phase 11.7: platform-backup AES-256 key (base64, 32 bytes; validated
+  // in loadConfig). Retained by the operator OUTSIDE DATA_ROOT; unset
+  // disables backup creation/restore (§11.7.5). Never logged.
+  BACKUP_ENCRYPTION_KEY: z.string().optional(),
+  // Phase 11.7: optional server-side retention directory for backup
+  // copies (default DATA_ROOT/backups). The streamed download remains
+  // the externally-retained copy (AC-08).
+  BACKUP_DIR: z.string().optional(),
+  BACKUP_LOCAL_RETENTION: z.coerce.number().int().min(0).max(100).default(3),
+  // Phase 11.8: restore-upload byte cap (platform backups exceed the
+  // deployment archive caps).
+  RESTORE_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(2 * 1024 ** 3),
+  // Phase 11.10: graceful-shutdown deadline (provider grace periods
+  // vary; 20–30 s application target per §11.10.3).
+  SHUTDOWN_DEADLINE_MS: z.coerce.number().int().min(1000).max(120_000).default(25_000),
 });
 
 /**
@@ -323,6 +342,16 @@ export type AppConfig = {
   maxArchiveDepth: number;
   /** Phase 10.7: validated hosted CSP override. */
   hostedCsp?: string;
+  /** Phase 11.7: backup encryption key (base64, 32 bytes). Never logged. */
+  backupEncryptionKey?: string;
+  /** Phase 11.7: resolved local backup retention directory. */
+  backupDir: string;
+  /** Phase 11.7: local backup copies kept (0 = download only). */
+  backupLocalRetention: number;
+  /** Phase 11.8: restore upload byte cap. */
+  restoreMaxBytes: number;
+  /** Phase 11.10: graceful-shutdown deadline (ms). */
+  shutdownDeadlineMs: number;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -459,6 +488,22 @@ export function loadConfig(
     }
     hostedCsp = validated;
   }
+  // Phase 11.7: backup key must be canonical base64 decoding to exactly
+  // 32 bytes (AES-256). Fail closed at startup when set but malformed.
+  let backupEncryptionKey: string | undefined;
+  if (raw.BACKUP_ENCRYPTION_KEY?.trim()) {
+    const candidate = raw.BACKUP_ENCRYPTION_KEY.trim();
+    const decoded = /^[A-Za-z0-9+/]+={0,2}$/.test(candidate)
+      ? Buffer.from(candidate, "base64")
+      : null;
+    if (!decoded || decoded.length !== 32 || decoded.toString("base64") !== candidate) {
+      throw new Error(
+        "Invalid StaticCloud configuration: BACKUP_ENCRYPTION_KEY must be canonical base64 encoding exactly 32 bytes",
+      );
+    }
+    backupEncryptionKey = candidate;
+  }
+  const dataRoot = raw.DATA_ROOT ?? defaultDataRoot(raw.NODE_ENV);
   const bootstrapSecret = raw.BOOTSTRAP_SECRET?.trim() ? raw.BOOTSTRAP_SECRET : undefined;
   if (raw.SESSION_IDLE_MS >= raw.SESSION_ABSOLUTE_MS) {
     throw new Error(
@@ -472,7 +517,7 @@ export function loadConfig(
     host: raw.HOST,
     version: raw.APP_VERSION,
     ...(raw.WEB_DIST_DIR ? { webDistDir: raw.WEB_DIST_DIR } : {}),
-    dataRoot: raw.DATA_ROOT ?? defaultDataRoot(raw.NODE_ENV),
+    dataRoot,
     logLevel: raw.LOG_LEVEL ?? defaultLogLevel(raw.NODE_ENV),
     ...(raw.PUBLIC_BASE_URL ? { publicBaseUrl: raw.PUBLIC_BASE_URL } : {}),
     corsOrigins,
@@ -536,6 +581,11 @@ export function loadConfig(
     managementHosts,
     maxArchiveDepth: raw.MAX_ARCHIVE_DEPTH,
     ...(hostedCsp ? { hostedCsp } : {}),
+    ...(backupEncryptionKey ? { backupEncryptionKey } : {}),
+    backupDir: path.resolve(raw.BACKUP_DIR ?? path.join(dataRoot, "backups")),
+    backupLocalRetention: raw.BACKUP_LOCAL_RETENTION,
+    restoreMaxBytes: raw.RESTORE_MAX_BYTES,
+    shutdownDeadlineMs: raw.SHUTDOWN_DEADLINE_MS,
   };
 }
 
@@ -577,5 +627,9 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     managementHostsCount: config.managementHosts.length,
     hostedCspConfigured: Boolean(config.hostedCsp),
     maxArchiveDepth: config.maxArchiveDepth,
+    backupEncryptionKeyConfigured: Boolean(config.backupEncryptionKey),
+    backupLocalRetention: config.backupLocalRetention,
+    restoreMaxBytes: config.restoreMaxBytes,
+    shutdownDeadlineMs: config.shutdownDeadlineMs,
   };
 }

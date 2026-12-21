@@ -47,6 +47,12 @@ import {
   registerSecurityHeaders,
   rewriteForOrigin,
 } from "./security/index.js";
+import { MetadataIntegrityService } from "./reliability/metadata-integrity.js";
+import {
+  createReliabilityServices,
+  registerReliabilityRoutes,
+  type ReliabilityServices,
+} from "./reliability/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -69,6 +75,8 @@ declare module "fastify" {
     deploymentCleanup: CleanupService;
     recoveryReport?: RecoveryReport;
     storageCritical: string[];
+    metadataIntegrity: MetadataIntegrityService;
+    reliability: ReliabilityServices;
   }
 }
 
@@ -201,6 +209,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     precompressedVariants: config.precompressVariants,
   });
   app.decorate("storage", storage);
+  // Phase 11.4: metadata relationship verifier (boot pass below,
+  // admin endpoints in the reliability module).
+  const metadataIntegrity = new MetadataIntegrityService(storage);
+  app.decorate("metadataIntegrity", metadataIntegrity);
   const storageCritical: string[] = [];
   app.decorate("storageCritical", storageCritical);
   let layoutOk = false;
@@ -242,9 +254,50 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     }
   }
 
+  // Phase 11.4: boot-time metadata relationship verification
+  // (REL-04). Read-only and lightweight (§11.2.4: no full scans on
+  // the startup path); critical/irrecoverable findings block
+  // readiness exactly like coordinator criticals.
+  if (layoutOk && !options.skipRecovery) {
+    try {
+      const integrity = await metadataIntegrity.verify();
+      const blocking = integrity.findings.filter(
+        (finding) => finding.kind === "critical" || finding.kind === "irrecoverable",
+      );
+      for (const finding of blocking) {
+        storageCritical.push(
+          `metadata-integrity[${finding.category}] ${finding.subject}: ${finding.message}`,
+        );
+      }
+      if (blocking.length > 0) {
+        lifecycle.ready = false;
+        app.log.error(
+          { findings: blocking, module: "reliability", operation: "metadata-integrity" },
+          "Metadata integrity verification found critical problems",
+        );
+      } else if (integrity.findings.length > 0) {
+        app.log.warn(
+          {
+            findings: integrity.findings,
+            module: "reliability",
+            operation: "metadata-integrity",
+          },
+          "Metadata integrity verification completed with non-critical findings",
+        );
+      }
+    } catch (error) {
+      app.log.error(
+        { err: error, module: "reliability", operation: "metadata-integrity" },
+        "Metadata integrity verification failed",
+      );
+    }
+  }
+
   app.addHook("onClose", async () => {
     lifecycle.ready = false;
     lifecycle.shuttingDown = true;
+    // Phase 11.2: release single-writer ownership on clean shutdown.
+    await storage.recovery.releaseWriterLock().catch(() => undefined);
   });
 
   const hosting = createHostingServices(storage);
@@ -336,6 +389,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     isQueueRunning: () => queueRef.queue?.workerRunning ?? false,
     storageCritical,
     lifecycleReady: () => lifecycle.ready && !lifecycle.shuttingDown,
+    recoveryFinalState: () => app.recoveryReport?.finalState,
   });
   app.decorate("observability", observability);
   await observability.init().catch((error) => {
@@ -371,14 +425,35 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
   app.addHook(
     "onRequest",
-    admissionHook(resources.admission, async (slug) => {
-      const entry = await hosting.index.resolve(slug).catch(() => null);
-      return entry?.projectId ?? null;
-    }),
+    admissionHook(
+      resources.admission,
+      async (slug) => {
+        const entry = await hosting.index.resolve(slug).catch(() => null);
+        return entry?.projectId ?? null;
+      },
+      () => lifecycle.shuttingDown,
+    ),
   );
   registerAuthRoutes(app, authService, config, resources.rateLimit);
   registerPerfRoutes(app, resources, authService);
   registerObservabilityRoutes(app, observability, authService);
+
+  // Phase 11 reliability: integrity, export, backup, restore. The
+  // background deep scan defers under overload pressure (§11.5).
+  const reliability = createReliabilityServices(storage, config, {
+    metadataIntegrity,
+    shouldDeferScan: () => resources.overload.isDeploymentPaused(),
+    onProjectsChanged: async () => {
+      await hosting.index.rebuild();
+    },
+    logger: app.log,
+  });
+  app.decorate("reliability", reliability);
+  registerReliabilityRoutes(app, reliability, authService, authService.audit, config);
+  reliability.releaseIntegrity.startBackgroundDeepScan();
+  app.addHook("onClose", async () => {
+    reliability.releaseIntegrity.stopBackgroundDeepScan();
+  });
   registerHostingRoutes(app, hosting, authService);
 
   const deploymentPublisher = new DeploymentPublisher(storage, config, {

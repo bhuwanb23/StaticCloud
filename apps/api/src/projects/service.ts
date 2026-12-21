@@ -939,6 +939,13 @@ export class ProjectService {
           ) {
             return false;
           }
+          // Phase 11.9: an active protection pin (backup/export/restore
+          // referencing this project) defers physical purge. Fail
+          // closed when pin state is unreadable.
+          const pinned = await this.#storage.protection
+            .hasPinForProject(current.id)
+            .catch(() => true);
+          if (pinned) return false;
           const dir = this.#storage.projectDirectories.projectDir(current.id);
           if (await this.#storage.filesystem.exists(dir)) {
             await this.#storage.filesystem.remove(dir, { recursive: true });

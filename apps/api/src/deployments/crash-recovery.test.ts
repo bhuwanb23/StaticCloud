@@ -449,3 +449,158 @@ describe("corrupt unpublished release isolation (4.13, HTTP)", () => {
     await app?.close().catch(() => undefined);
   });
 });
+
+/**
+ * Phase 11.3 per-stage interruption matrix (REL-03): every persisted
+ * deployment state has a defined, idempotent recovery outcome, and
+ * the publication commit point is governed solely by the project's
+ * active-release reference.
+ */
+describe("interrupted deployment stage matrix (11.3)", () => {
+  async function setStatus(id: string, status: DeploymentState): Promise<void> {
+    const current = await storage.repositories.deployments.get(id);
+    await storage.repositories.deployments.update(id, current.revision, (c) => ({
+      ...c,
+      status,
+    }));
+  }
+
+  it("created/uploading interrupt; uploaded requeues", async () => {
+    const created = await makeQueued(validZip("stage-created"), sha256Hex(validZip("x")));
+    await setStatus(created.id, "created");
+    const uploading = await makeQueued(validZip("stage-uploading"), "0".repeat(64));
+    await setStatus(uploading.id, "uploading");
+    const uploadedZip = validZip("stage-uploaded");
+    const uploaded = await makeQueued(uploadedZip, sha256Hex(uploadedZip));
+    await setStatus(uploaded.id, "uploaded");
+
+    const queue = new DeploymentQueue(storage, config);
+    queues.push(queue);
+    await queue.recover();
+
+    expect((await storage.repositories.deployments.get(created.id)).status).toBe(
+      "interrupted",
+    );
+    expect((await storage.repositories.deployments.get(uploading.id)).status).toBe(
+      "interrupted",
+    );
+    expect((await storage.repositories.deployments.get(uploaded.id)).status).toBe(
+      "queued",
+    );
+  });
+
+  it("validating/verifying with a verified archive requeue for resumable processing", async () => {
+    const validatingZip = validZip("stage-validating");
+    const validating = await makeQueued(validatingZip, sha256Hex(validatingZip));
+    await setStatus(validating.id, "validating");
+    const verifyingZip = validZip("stage-verifying");
+    const verifying = await makeQueued(verifyingZip, sha256Hex(verifyingZip));
+    await setStatus(verifying.id, "verifying");
+
+    const queue = new DeploymentQueue(storage, config);
+    queues.push(queue);
+    await queue.recover();
+
+    expect((await storage.repositories.deployments.get(validating.id)).status).toBe(
+      "queued",
+    );
+    expect((await storage.repositories.deployments.get(verifying.id)).status).toBe(
+      "queued",
+    );
+  });
+
+  it("publishing commit point: committed reconciles without republishing; uncommitted preserves previous active", async () => {
+    const publisher = publisherFor(storage);
+    const v1 = await seedReadyDeployment("matrix-v1");
+    await publisher.publishDeployment(v1.deploymentId);
+    expect((await storage.repositories.projects.get(projectId)).activeReleaseId).toBe(
+      v1.releaseId,
+    );
+
+    // Post-commit crash: active ref moved, deployment still publishing.
+    const v2 = await seedReadyDeployment("matrix-v2");
+    await setStatus(v2.deploymentId, "publishing");
+    let project = await storage.repositories.projects.get(projectId);
+    await storage.repositories.projects.update(project.id, project.revision, (c) => ({
+      ...c,
+      activeReleaseId: v2.releaseId,
+    }));
+
+    // Pre-commit crash: deployment publishing, active ref untouched.
+    const v3 = await seedReadyDeployment("matrix-v3");
+    await setStatus(v3.deploymentId, "publishing");
+
+    const releaseCountBefore = (
+      await storage.repositories.releases.list({
+        filter: (r) => r.projectId === projectId,
+        pageSize: 100,
+      })
+    ).pagination.total;
+
+    const queue = new DeploymentQueue(storage, config);
+    queues.push(queue);
+    await queue.recover();
+
+    expect((await storage.repositories.deployments.get(v2.deploymentId)).status).toBe(
+      "published",
+    );
+    const interrupted = await storage.repositories.deployments.get(v3.deploymentId);
+    expect(interrupted.status).toBe("interrupted");
+    expect(interrupted.failureCode).toBe("worker_interrupted");
+    project = await storage.repositories.projects.get(projectId);
+    expect(project.activeReleaseId).toBe(v2.releaseId);
+
+    // Idempotent replay: a second recover() changes nothing — no
+    // duplicate releases, no revision churn on terminal records.
+    const snapshot = {
+      v2: await storage.repositories.deployments.get(v2.deploymentId),
+      v3: await storage.repositories.deployments.get(v3.deploymentId),
+      project: await storage.repositories.projects.get(projectId),
+    };
+    await queue.recover();
+    expect(await storage.repositories.deployments.get(v2.deploymentId)).toEqual(
+      snapshot.v2,
+    );
+    expect(await storage.repositories.deployments.get(v3.deploymentId)).toEqual(
+      snapshot.v3,
+    );
+    expect(await storage.repositories.projects.get(projectId)).toEqual(snapshot.project);
+    expect(
+      (
+        await storage.repositories.releases.list({
+          filter: (r) => r.projectId === projectId,
+          pageSize: 100,
+        })
+      ).pagination.total,
+    ).toBe(releaseCountBefore);
+  });
+
+  it("Case C: active ref points at a missing release — deployment interrupts, ref is not healed by the queue", async () => {
+    const missingReleaseId = newReleaseId();
+    const seeded = await seedReadyDeployment("matrix-v1");
+    await setStatus(seeded.deploymentId, "publishing");
+    const project = await storage.repositories.projects.get(projectId);
+    await storage.repositories.projects.update(project.id, project.revision, (c) => ({
+      ...c,
+      activeReleaseId: missingReleaseId,
+    }));
+
+    const queue = new DeploymentQueue(storage, config);
+    queues.push(queue);
+    await queue.recover();
+
+    expect((await storage.repositories.deployments.get(seeded.deploymentId)).status).toBe(
+      "interrupted",
+    );
+    expect((await storage.repositories.projects.get(projectId)).activeReleaseId).toBe(
+      missingReleaseId,
+    );
+
+    // The startup coordinator owns the critical classification (§11.4
+    // state D): it must surface the dangling reference, never silently
+    // select a previous release.
+    const report = await storage.recovery.run();
+    expect(report.critical.join("; ")).toContain(missingReleaseId);
+    expect(report.finalState).toBe("manual-intervention");
+  });
+});
