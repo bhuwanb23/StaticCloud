@@ -65,8 +65,12 @@ async function handleSiteRequest(
   request: FastifyRequest,
   reply: FastifyReply,
   auth?: AuthService,
+  // Phase 10.6: content-origin serving bypasses `/sites/<slug>/…`
+  // routing, so slug + still-encoded relative path are supplied by
+  // the origin guard instead of route params / URL slicing.
+  contentOriginPath?: { slug: string; rawRelative: string },
 ): Promise<unknown> {
-  const { slug } = request.params as { slug: string };
+  const { slug } = contentOriginPath ?? (request.params as { slug: string });
   const services = errorServices(app, hosting);
 
   if (app.storageCritical.length > 0) {
@@ -200,7 +204,9 @@ async function handleSiteRequest(
   // Single-decode policy (3.7): decode the *raw* URL remainder exactly
   // once ourselves; malformed encodings are client errors (400).
   const rawPath = (request.url.split("?")[0] ?? "").split("#")[0] ?? "";
-  const rawRelative = rawPath.split("/").slice(3).join("/");
+  const rawRelative = contentOriginPath
+    ? contentOriginPath.rawRelative
+    : rawPath.split("/").slice(3).join("/");
   let decodedRelative: string;
   try {
     decodedRelative = decodeURIComponent(rawRelative);
@@ -392,6 +398,25 @@ async function handleSiteRequest(
     );
   });
   return reply.send(stream.pipe(transform));
+}
+
+/**
+ * Phase 10.6: serve one file for a content-origin request
+ * (`<slug>.<base>` host). `rawRelative` is the still-encoded path
+ * below the origin root ("" for `/`); the shared pipeline applies
+ * the same single-decode, containment, visibility, and rate-limit
+ * rules as `/sites/<slug>/…` hosting.
+ */
+export async function serveContentOriginFile(
+  app: FastifyInstance,
+  hosting: HostingServices,
+  auth: AuthService | undefined,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  slug: string,
+  rawRelative: string,
+): Promise<void> {
+  await handleSiteRequest(app, hosting, request, reply, auth, { slug, rawRelative });
 }
 
 export function registerHostingRoutes(

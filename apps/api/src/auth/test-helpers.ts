@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { UserMetadata } from "@staticcloud/shared";
 import { newUserId } from "../storage/ids.js";
 import { PasswordService } from "./passwords.js";
-import { SESSION_COOKIE } from "./sessions.js";
+import { sessionCookieName } from "./sessions.js";
 
 /**
  * Shared test harness for the Phase 6.8 hard cutover: seeds users
@@ -68,7 +68,7 @@ export async function sessionFor(
   user: UserMetadata,
 ): Promise<TestSession> {
   const { token } = await app.authService.sessions.create(user);
-  const cookie = `${SESSION_COOKIE}=${token}`;
+  const cookie = `${sessionCookieName(app.appConfig)}=${token}`;
   const res = await app.inject({
     method: "GET",
     url: "/api/v1/auth/csrf",

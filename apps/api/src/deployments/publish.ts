@@ -571,6 +571,16 @@ export class DeploymentPublisher {
       throw conflictError("Rollback target failed integrity verification");
     }
 
+    // Phase 10.4 commit-time recheck: target resolution and manifest
+    // verification above are asynchronous, so membership may have
+    // been revoked mid-operation. Re-validate immediately before the
+    // journaled commit and fail closed (mirrors the publish path's
+    // AUTH-08 recheck in attemptPublish).
+    const ownershipNow = await this.#ownershipFor(project);
+    if (!hasProjectPermission(actor, "deployment.rollback", ownershipNow)) {
+      throw forbiddenError("You do not have permission to roll back this project");
+    }
+
     // Journaled reference switch through a rollback deployment record.
     const rollbackRecord = await deployments.create({
       schemaVersion: 1,

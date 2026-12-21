@@ -12,6 +12,8 @@ export interface ArchiveValidationLimits {
   maxFiles: number;
   maxTotalBytes: number;
   maxSingleFileBytes: number;
+  /** Phase 10.2: maximum normalized entry depth (path segments). */
+  maxDepth: number;
 }
 
 export function archiveLimitsFromConfig(config: AppConfig): ArchiveValidationLimits {
@@ -19,6 +21,7 @@ export function archiveLimitsFromConfig(config: AppConfig): ArchiveValidationLim
     maxFiles: config.maxExtractedFiles,
     maxTotalBytes: config.maxExtractedBytes,
     maxSingleFileBytes: config.maxSingleFileBytes,
+    maxDepth: config.maxArchiveDepth,
   };
 }
 
@@ -278,6 +281,15 @@ export async function validateArchive(
         if (!normalizedPath.startsWith(wrapperPrefix)) continue;
         normalizedPath = normalizedPath.slice(wrapperPrefix.length);
         if (normalizedPath.length === 0) continue; // the wrapper dir itself
+      }
+      // Phase 10.2 depth bound (post-wrapper, matching the extracted
+      // tree): rejects depth bombs that would otherwise create
+      // pathological directory nesting on disk.
+      if (normalizedPath.split("/").length > limits.maxDepth) {
+        throw deploymentError(
+          "archive_too_deep",
+          `Archive entry exceeds the maximum directory depth (${limits.maxDepth}): ${safeName(entry.originalName)}`,
+        );
       }
       entries.push({ ...entry, normalizedPath });
     }

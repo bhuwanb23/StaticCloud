@@ -152,7 +152,90 @@ const configSchema = z.object({
   OBS_ALERT_EVAL_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
   OBS_ALERT_5XX_PERCENT: z.coerce.number().min(0.1).max(100).default(2),
   OBS_ALERT_P95_MS: z.coerce.number().int().min(1).max(600_000).default(1000),
+  // Phase 10.6 browser-origin isolation: when SITES_BASE_DOMAIN is set,
+  // each project is served from <slug>.<base> and only MANAGEMENT_HOSTS
+  // may reach the dashboard/API. Unset = path mode (trusted-internal).
+  SITES_BASE_DOMAIN: z.string().optional(),
+  MANAGEMENT_HOSTS: z.string().optional(),
+  // Phase 10.2: maximum archive entry path depth (directories+file).
+  MAX_ARCHIVE_DEPTH: z.coerce.number().int().min(1).max(200).default(20),
+  // Phase 10.7: hosted-site CSP override (validated in loadConfig).
+  HOSTED_CSP: z.string().optional(),
 });
+
+/**
+ * Normalize a hostname-ish value for origin classification: lowercase,
+ * strip port / IPv6 brackets, strip a single trailing dot.
+ */
+export function normalizeHostname(raw: string): string {
+  let value = raw.trim().toLowerCase();
+  if (value.startsWith("[")) {
+    const end = value.indexOf("]");
+    value = end >= 0 ? value.slice(1, end) : value.slice(1);
+  } else {
+    const colon = value.indexOf(":");
+    if (colon >= 0) value = value.slice(0, colon);
+  }
+  return value.endsWith(".") ? value.slice(0, -1) : value;
+}
+
+const HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+
+export function isValidHostname(value: string): boolean {
+  return value.length > 0 && value.length <= 253 && HOSTNAME_RE.test(value);
+}
+
+/** CSP directives allowed in a HOSTED_CSP override (Phase 10.7). */
+const HOSTED_CSP_ALLOWED_DIRECTIVES = new Set([
+  "default-src",
+  "script-src",
+  "style-src",
+  "img-src",
+  "font-src",
+  "connect-src",
+  "media-src",
+  "worker-src",
+  "object-src",
+  "base-uri",
+  "frame-ancestors",
+  "form-action",
+  "manifest-src",
+]);
+
+/**
+ * Validate a HOSTED_CSP override: length cap, directive allowlist, and
+ * no bare `*`, `filesystem:` or `javascript:` in the script-capable
+ * directives (script-src/object-src/default-src). Returns the trimmed
+ * policy or null when acceptable shape cannot be confirmed.
+ */
+export function validateHostedCsp(raw: string): string | null {
+  const value = raw.trim();
+  if (value.length === 0 || value.length > 2048) return null;
+  const directives = value
+    .split(";")
+    .map((d) => d.trim())
+    .filter(Boolean);
+  if (directives.length === 0) return null;
+  for (const directive of directives) {
+    const parts = directive.split(/\s+/).filter(Boolean);
+    const name = parts[0]?.toLowerCase() ?? "";
+    if (!HOSTED_CSP_ALLOWED_DIRECTIVES.has(name)) return null;
+    const sources = parts.slice(1).map((s) => s.toLowerCase());
+    if (name === "script-src" || name === "object-src" || name === "default-src") {
+      for (const source of sources) {
+        if (
+          source === "*" ||
+          source.startsWith("filesystem:") ||
+          source.startsWith("javascript:")
+        ) {
+          return null;
+        }
+      }
+    }
+  }
+  return value;
+}
 
 export type AppConfig = {
   environment: Environment;
@@ -229,6 +312,17 @@ export type AppConfig = {
   obsAlertEvalMs: number;
   obsAlert5xxPercent: number;
   obsAlertP95Ms: number;
+  /**
+   * Phase 10.6: base domain for per-project content origins
+   * (`<slug>.<sitesBaseDomain>`). Unset = path mode (single origin).
+   */
+  sitesBaseDomain?: string;
+  /** Hostnames classified as the management origin in isolated mode. */
+  managementHosts: string[];
+  /** Phase 10.2: max archive entry depth. */
+  maxArchiveDepth: number;
+  /** Phase 10.7: validated hosted CSP override. */
+  hostedCsp?: string;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -323,6 +417,48 @@ export function loadConfig(
       "Invalid StaticCloud configuration: OBS retention must satisfy minute <= hourly <= daily",
     );
   }
+  // Phase 10.6 origin-isolation config (validated; fail closed).
+  let sitesBaseDomain: string | undefined;
+  if (raw.SITES_BASE_DOMAIN?.trim()) {
+    let candidate = normalizeHostname(raw.SITES_BASE_DOMAIN);
+    if (candidate.startsWith("*.")) candidate = candidate.slice(2);
+    if (!isValidHostname(candidate)) {
+      throw new Error(
+        "Invalid StaticCloud configuration: SITES_BASE_DOMAIN must be a valid hostname",
+      );
+    }
+    sitesBaseDomain = candidate;
+  }
+  const managementHosts: string[] = [];
+  if (raw.MANAGEMENT_HOSTS?.trim()) {
+    for (const part of raw.MANAGEMENT_HOSTS.split(",")) {
+      const host = normalizeHostname(part);
+      if (!host) continue;
+      if (!isValidHostname(host) && host !== "::1") {
+        throw new Error(
+          `Invalid StaticCloud configuration: MANAGEMENT_HOSTS entry is not a valid hostname: ${part.trim()}`,
+        );
+      }
+      managementHosts.push(host);
+    }
+  }
+  if (managementHosts.length === 0) {
+    if (raw.PUBLIC_BASE_URL) {
+      managementHosts.push(normalizeHostname(new URL(raw.PUBLIC_BASE_URL).hostname));
+    } else {
+      managementHosts.push("localhost", "127.0.0.1");
+    }
+  }
+  let hostedCsp: string | undefined;
+  if (raw.HOSTED_CSP?.trim()) {
+    const validated = validateHostedCsp(raw.HOSTED_CSP);
+    if (!validated) {
+      throw new Error(
+        "Invalid StaticCloud configuration: HOSTED_CSP failed validation (directive allowlist / length / banned sources in script-capable directives)",
+      );
+    }
+    hostedCsp = validated;
+  }
   const bootstrapSecret = raw.BOOTSTRAP_SECRET?.trim() ? raw.BOOTSTRAP_SECRET : undefined;
   if (raw.SESSION_IDLE_MS >= raw.SESSION_ABSOLUTE_MS) {
     throw new Error(
@@ -396,6 +532,10 @@ export function loadConfig(
     obsAlertEvalMs: raw.OBS_ALERT_EVAL_MS,
     obsAlert5xxPercent: raw.OBS_ALERT_5XX_PERCENT,
     obsAlertP95Ms: raw.OBS_ALERT_P95_MS,
+    ...(sitesBaseDomain ? { sitesBaseDomain } : {}),
+    managementHosts,
+    maxArchiveDepth: raw.MAX_ARCHIVE_DEPTH,
+    ...(hostedCsp ? { hostedCsp } : {}),
   };
 }
 
@@ -433,5 +573,9 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     obsHourlyRetentionDays: config.obsHourlyRetentionDays,
     obsDailyRetentionDays: config.obsDailyRetentionDays,
     obsTelemetryBudgetBytes: config.obsTelemetryBudgetBytes,
+    originIsolationEnabled: Boolean(config.sitesBaseDomain),
+    managementHostsCount: config.managementHosts.length,
+    hostedCspConfigured: Boolean(config.hostedCsp),
+    maxArchiveDepth: config.maxArchiveDepth,
   };
 }

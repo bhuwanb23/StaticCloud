@@ -235,8 +235,17 @@ export function admissionHook(
 ) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const info = classifyRequest(request.method, request.url);
+    // Phase 10.6: on a content origin the URL has not been rewritten
+    // yet at onRequest time (rewrite happens in preRouting), but the
+    // origin hook has stamped the slug — classify as hosting so the
+    // per-project bucket applies.
+    const originSlug = (request as { originSlug?: string }).originSlug;
+    if (originSlug && info.admissionClass !== "hosting") {
+      info.admissionClass = "hosting";
+      info.weight = 1;
+    }
     if (info.admissionClass === "hosting") {
-      const slug = request.url.split("?")[0]?.split("/")[2];
+      const slug = originSlug ?? request.url.split("?")[0]?.split("/")[2];
       if (slug) {
         try {
           info.projectId = await resolveHostingProjectId(decodeURIComponent(slug));

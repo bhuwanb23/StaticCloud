@@ -1,4 +1,9 @@
-import type { FastifyError, FastifyInstance } from "fastify";
+import type {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from "fastify";
 import { errorEnvelope, type ErrorCode, type FieldError } from "@staticcloud/shared";
 import { ZodError } from "zod";
 
@@ -46,6 +51,7 @@ const STATUS_TO_CODE: Record<number, ErrorCode> = {
   409: "CONFLICT",
   412: "PRECONDITION_FAILED",
   413: "PAYLOAD_TOO_LARGE",
+  415: "VALIDATION_ERROR",
   429: "RATE_LIMITED",
   500: "INTERNAL_ERROR",
   503: "SERVICE_UNAVAILABLE",
@@ -69,9 +75,28 @@ function fastifyValidationDetails(error: FastifyError): FieldError[] | undefined
 
 export function registerErrorHandling(
   app: FastifyInstance,
-  options: { webDistDir?: string } = {},
+  options: {
+    webDistDir?: string;
+    /**
+     * Phase 10.6: serve a content-origin file request that matched
+     * no route. Returns true when the reply was sent. The preHandler
+     * origin guard normally handles these; this covers the
+     * not-found context on route shapes where it does not run.
+     */
+    serveContentOrigin?: (
+      request: FastifyRequest,
+      reply: FastifyReply,
+    ) => Promise<boolean>;
+  } = {},
 ): void {
-  app.setNotFoundHandler((request, reply) => {
+  app.setNotFoundHandler(async (request, reply) => {
+    if (options.serveContentOrigin) {
+      try {
+        if (await options.serveContentOrigin(request, reply)) return;
+      } catch {
+        // Fall through to the standard 404 below.
+      }
+    }
     const pathname = request.url.split("?", 1)[0] ?? request.url;
     const isAdminRoute =
       pathname === "/" || pathname === "/admin" || pathname.startsWith("/admin/");

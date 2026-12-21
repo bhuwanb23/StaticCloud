@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { normalizeHostname } from "../config.js";
 import { forbiddenError, unauthorizedError } from "../errors.js";
 import { assertPlatformPermission, type PlatformPermission } from "./permissions.js";
 import { parseSessionCookie } from "./sessions.js";
@@ -31,7 +32,7 @@ export async function resolveIdentity(
   request: FastifyRequest,
 ): Promise<IdentityContext | null> {
   if (request.identity) return request.identity;
-  const token = parseSessionCookie(request.headers.cookie);
+  const token = parseSessionCookie(request.headers.cookie, auth.config);
   if (!token) return null;
   const identity = await auth.validateToken(token);
   if (identity) request.identity = identity;
@@ -73,6 +74,30 @@ export function requirePlatformPermission(
 }
 
 /**
+ * Phase 10.5 Origin check (defense-in-depth over the CSRF token):
+ * when a browser sends `Origin`, its hostname must match the trusted
+ * request `Host` hostname. Absent Origin = non-browser client →
+ * allowed (the CSRF token still applies). Malformed/`null` origins
+ * fail closed. Hostname-only comparison (ports are covered by the
+ * CSRF token + cookie host-only scoping).
+ */
+export function assertOriginMatchesHost(request: FastifyRequest): void {
+  const rawOrigin = request.headers.origin;
+  if (!rawOrigin) return;
+  const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+  let originHost = "";
+  try {
+    originHost = new URL(origin).hostname;
+  } catch {
+    throw forbiddenError("Invalid Origin header");
+  }
+  const hostHeader = request.headers.host ?? "";
+  if (!originHost || normalizeHostname(originHost) !== normalizeHostname(hostHeader)) {
+    throw forbiddenError("Origin does not match the request host");
+  }
+}
+
+/**
  * CSRF protection for cookie-authenticated state-changing requests:
  * mutations must present the per-session `x-csrf-token`. Safe methods
  * are exempt. Unauthenticated mutations are rejected upstream by the
@@ -84,6 +109,7 @@ export function csrfProtection(auth: AuthService) {
     if (method === "GET" || method === "HEAD" || method === "OPTIONS") return;
     const identity = await resolveIdentity(auth, request);
     if (!identity) return; // unauthenticated: the auth hook rejects first
+    assertOriginMatchesHost(request);
     const raw = request.headers["x-csrf-token"];
     const candidate = Array.isArray(raw) ? raw[0] : raw;
     const ok = await auth.sessions.verifyCsrfToken(identity.session.id, candidate);

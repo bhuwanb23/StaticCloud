@@ -24,6 +24,19 @@ import type { StorageServices } from "../storage/index.js";
 
 export const SESSION_COOKIE = "sc_session";
 
+/**
+ * Phase 10.6: in host-isolated mode the session cookie uses the
+ * `__Host-` prefix (Secure always, Path=/, no Domain attribute), so
+ * tenant-controlled content origins can neither receive it nor plant
+ * a tossing cookie for the management host. Path mode keeps the
+ * legacy name/behavior.
+ */
+export const HOST_SESSION_COOKIE = "__Host-sc_session";
+
+export function sessionCookieName(config: AppConfig): string {
+  return config.sitesBaseDomain ? HOST_SESSION_COOKIE : SESSION_COOKIE;
+}
+
 const SLIDE_WRITE_INTERVAL_MS = 60_000;
 
 export function hashToken(token: string): string {
@@ -36,11 +49,22 @@ function tokensEqual(a: string, b: string): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
-export function parseSessionCookie(cookieHeader: string | undefined): string | null {
+export function parseSessionCookie(
+  cookieHeader: string | undefined,
+  config?: AppConfig,
+): string | null {
   if (!cookieHeader) return null;
+  // Isolated mode: accept ONLY the __Host- name. Content subdomains
+  // cannot plant a __Host- cookie for the management host, whereas a
+  // legacy Domain-scoped name could be tossed by a tenant origin.
+  const accepted = config?.sitesBaseDomain
+    ? [HOST_SESSION_COOKIE]
+    : [SESSION_COOKIE, HOST_SESSION_COOKIE];
+  const acceptedSet = new Set(accepted);
   for (const part of cookieHeader.split(";")) {
     const [nameRaw, ...valueParts] = part.split("=");
-    if (nameRaw?.trim() === SESSION_COOKIE) {
+    const name = nameRaw?.trim();
+    if (name && acceptedSet.has(name)) {
       const value = valueParts.join("=").trim();
       return value.length > 0 ? value : null;
     }
@@ -49,13 +73,18 @@ export function parseSessionCookie(cookieHeader: string | undefined): string | n
 }
 
 export function serializeSessionCookie(token: string, config: AppConfig): string {
-  const secure = config.environment === "production" ? "; Secure" : "";
-  return `${SESSION_COOKIE}=${token}; HttpOnly${secure}; SameSite=Lax; Path=/`;
+  const name = sessionCookieName(config);
+  // `__Host-` requires Secure unconditionally (interacts with config).
+  const secure =
+    config.sitesBaseDomain || config.environment === "production" ? "; Secure" : "";
+  return `${name}=${token}; HttpOnly${secure}; SameSite=Lax; Path=/`;
 }
 
 export function clearSessionCookie(config: AppConfig): string {
-  const secure = config.environment === "production" ? "; Secure" : "";
-  return `${SESSION_COOKIE}=; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=0`;
+  const name = sessionCookieName(config);
+  const secure =
+    config.sitesBaseDomain || config.environment === "production" ? "; Secure" : "";
+  return `${name}=; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
 export interface CreateSessionMeta {

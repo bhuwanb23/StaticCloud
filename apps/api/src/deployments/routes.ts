@@ -12,12 +12,14 @@ import {
 import type { DeploymentPublisher } from "./publish.js";
 import type { DeploymentService } from "./service.js";
 
-const publishBodySchema = z.object({ force: z.boolean().optional() });
+const publishBodySchema = z.object({ force: z.boolean().optional() }).strict();
 
-const rollbackBodySchema = z.object({
-  releaseId: z.string().min(1).optional(),
-  previous: z.boolean().optional(),
-});
+const rollbackBodySchema = z
+  .object({
+    releaseId: z.string().min(1).optional(),
+    previous: z.boolean().optional(),
+  })
+  .strict();
 
 /**
  * Deployment management routes. Phase 6.8 hard cutover: every route

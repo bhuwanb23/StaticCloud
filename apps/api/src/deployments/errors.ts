@@ -22,6 +22,7 @@ export const DEPLOY_FAILURE_CODES = [
   "archive_too_many_files",
   "archive_too_large",
   "archive_entry_too_large",
+  "archive_too_deep",
   "extract_too_large",
   "extract_entry_too_large",
   "extract_integrity",

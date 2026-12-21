@@ -129,23 +129,32 @@ describe("route-level rate limiting (8.9)", () => {
       RATE_LIMIT_DEPLOYMENT_MAX: "100",
     });
     authn = await superAdminAuth(app);
-    for (let i = 1; i <= 3; i += 1) {
-      const res = await app.inject({
+    // Same deterministic-clock pattern as the hosting-bucket test
+    // below: token refill is wall-clock based, so inject latency
+    // under parallel load can refill the bucket mid-burst.
+    const frozenNow = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => frozenNow);
+    try {
+      for (let i = 1; i <= 3; i += 1) {
+        const res = await app.inject({
+          method: "POST",
+          url: "/api/v1/projects",
+          headers: { ...authn.mutationHeaders, "idempotency-key": `rl-proj-${i}` },
+          payload: { name: `RL Site ${i}`, slug: `rl-site-${i}` },
+        });
+        expect(res.statusCode, res.body).toBe(201);
+      }
+      const fourth = await app.inject({
         method: "POST",
         url: "/api/v1/projects",
-        headers: { ...authn.mutationHeaders, "idempotency-key": `rl-proj-${i}` },
-        payload: { name: `RL Site ${i}`, slug: `rl-site-${i}` },
+        headers: { ...authn.mutationHeaders, "idempotency-key": "rl-proj-4" },
+        payload: { name: "RL Site 4", slug: "rl-site-4" },
       });
-      expect(res.statusCode, res.body).toBe(201);
+      expect(fourth.statusCode).toBe(429);
+      expect(fourth.headers["retry-after"]).toBeTruthy();
+    } finally {
+      nowSpy.mockRestore();
     }
-    const fourth = await app.inject({
-      method: "POST",
-      url: "/api/v1/projects",
-      headers: { ...authn.mutationHeaders, "idempotency-key": "rl-proj-4" },
-      payload: { name: "RL Site 4", slug: "rl-site-4" },
-    });
-    expect(fourth.statusCode).toBe(429);
-    expect(fourth.headers["retry-after"]).toBeTruthy();
   });
 
   it("deployment creation: hourly per-user bucket caps uploads", async () => {

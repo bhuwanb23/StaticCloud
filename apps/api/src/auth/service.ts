@@ -70,6 +70,11 @@ export class AuthService {
     this.audit = new AuditService(storage, logger);
   }
 
+  /** Phase 10.6: config access for cookie-name-aware parsing in hooks. */
+  get config(): AppConfig {
+    return this.#config;
+  }
+
   /**
    * AUTH-02: create the first Super Admin exactly once. Requires the
    * configured bootstrap secret; concurrent attempts serialize on a

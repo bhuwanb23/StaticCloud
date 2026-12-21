@@ -142,7 +142,7 @@ export async function extractArchive(
           throw deploymentError("cancelled", "Extraction was cancelled");
         }
         const message = error instanceof Error ? error.message : "";
-        if (/crc|size|invalid|checksum/i.test(message)) {
+        if (/crc|size|invalid|checksum|too many bytes/i.test(message)) {
           throw deploymentError(
             "extract_integrity",
             "Extracted file failed its integrity check",

@@ -20,6 +20,7 @@ import type { RecoveryReport } from "./storage/recovery.js";
 import {
   createHostingServices,
   registerHostingRoutes,
+  serveContentOriginFile,
   type HostingServices,
 } from "./hosting/index.js";
 import {
@@ -39,6 +40,13 @@ import {
   ObservabilityService,
   registerObservabilityRoutes,
 } from "./observability/index.js";
+import {
+  classifyHost,
+  ORIGIN_BLOCKED_PATH,
+  originIsolationEnabled,
+  registerSecurityHeaders,
+  rewriteForOrigin,
+} from "./security/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -135,6 +143,46 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.decorate("lifecycle", lifecycle);
   app.decorate("appConfig", config);
 
+  // Phase 10.6 browser-origin isolation: classify the trusted Host
+  // header first (admission reads the stamp). Fastify routing happens
+  // before hooks and this version has no preRouting hook, so surface
+  // enforcement runs in a preHandler guard (registered below once
+  // hosting/auth services exist): blocked combinations short-circuit
+  // to 404 and content-origin file requests are served directly by
+  // the hosting pipeline. Inert in path mode.
+  if (originIsolationEnabled(config)) {
+    app.addHook("onRequest", async (request) => {
+      const classification = classifyHost(request.headers.host, config);
+      request.originSurface = classification.surface;
+      if (classification.slug) request.originSlug = classification.slug;
+    });
+  }
+
+  // Phase 10.7 security-header profiles (management strict CSP /
+  // hosted balanced CSP), applied onSend for every surface.
+  registerSecurityHeaders(app, config);
+
+  // Phase 10.4 error-envelope fix: Fastify captures the error handler
+  // per route at registration time, so routes registered before
+  // setErrorHandler (auth, hosting, …) silently kept Fastify's
+  // default error format. Register error handling BEFORE any route
+  // plugin. The content-origin serve callback is late-bound via a
+  // holder populated once hosting/auth services exist (it only runs
+  // at request time).
+  const contentOriginServer: {
+    serve?: (
+      request: import("fastify").FastifyRequest,
+      reply: import("fastify").FastifyReply,
+    ) => Promise<boolean>;
+  } = {};
+  registerErrorHandling(app, {
+    webDistDir: config.webDistDir,
+    serveContentOrigin: (request, reply) =>
+      contentOriginServer.serve
+        ? contentOriginServer.serve(request, reply)
+        : Promise.resolve(false),
+  });
+
   const storage = createStorageServices(filesystem, {
     quotaConfig: {
       projectQuotaBytes: config.projectQuotaBytes,
@@ -213,6 +261,56 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   }
   const authService = new AuthService(storage, config, app.log);
   app.decorate("authService", authService);
+
+  // Phase 10.6 origin surfaces (preHandler guard): unknown hosts 404
+  // everywhere; the management host cannot serve /sites/*; a content
+  // origin serves only its own project's files (via the hosting
+  // pipeline) and 404s for /api, /admin and /sites paths. Registered
+  // before all route plugins (and before @fastify/static) so it
+  // covers every surface, including static and not-found contexts.
+  const serveOriginFile = async (
+    request: import("fastify").FastifyRequest,
+    reply: import("fastify").FastifyReply,
+    slug: string,
+    rawRelative: string,
+  ): Promise<void> => {
+    await serveContentOriginFile(
+      app,
+      hosting,
+      authService,
+      request,
+      reply,
+      slug,
+      rawRelative,
+    );
+  };
+  contentOriginServer.serve = async (request, reply) => {
+    const classification = classifyHost(request.headers.host, config);
+    if (classification.surface !== "content" || !classification.slug) {
+      return false;
+    }
+    const rewritten = rewriteForOrigin(request.url, classification);
+    if (!rewritten || rewritten.startsWith(ORIGIN_BLOCKED_PATH)) return false;
+    const pathname = request.url.split("?")[0] ?? "";
+    const rawRelative = pathname.startsWith("/") ? pathname.slice(1) : pathname;
+    await serveOriginFile(request, reply, classification.slug, rawRelative);
+    return true;
+  };
+  if (originIsolationEnabled(config)) {
+    app.addHook("preHandler", async (request, reply) => {
+      const classification = classifyHost(request.headers.host, config);
+      const rewritten = rewriteForOrigin(request.url, classification);
+      if (rewritten === null) return;
+      if (rewritten.startsWith(ORIGIN_BLOCKED_PATH)) {
+        reply.code(404).send(errorEnvelope("NOT_FOUND", "Route not found", request.id));
+        return;
+      }
+      // Content surface file request: serve from the origin root.
+      const pathname = request.url.split("?")[0] ?? "";
+      const rawRelative = pathname.startsWith("/") ? pathname.slice(1) : pathname;
+      await serveOriginFile(request, reply, classification.slug!, rawRelative);
+    });
+  }
 
   // Phase 8 resource governance: constructed and hooked before every
   // route registration so admission covers all surfaces (8.2).
@@ -406,7 +504,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   await registerPlugins(app, config);
   registerRoutes(app, config, lifecycle);
-  registerErrorHandling(app, { webDistDir: config.webDistDir });
 
   return app;
 }
