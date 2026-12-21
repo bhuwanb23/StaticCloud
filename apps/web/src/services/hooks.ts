@@ -3,6 +3,20 @@ import { getReadiness } from "../api/client.js";
 import { getPerfSnapshot, listAudit, listUsers, type ListAuditParams } from "./admin.js";
 import { getDeploymentStatus, isTerminalDeployment } from "./deployments.js";
 import {
+  getObservabilityDeployments,
+  getObservabilityHealth,
+  getObservabilityOverview,
+  getObservabilityRequests,
+  getObservabilityResources,
+  getObservabilityStorage,
+  getProjectAnalytics,
+  getProjectDeploymentAnalytics,
+  listAlerts,
+  listDiagnosticLogs,
+  type ListLogsParams,
+  type TimeRange,
+} from "./observability.js";
+import {
   getProject,
   getProjectActivity,
   getProjectConfigView,
@@ -36,6 +50,18 @@ export const queryKeys = {
   audit: (params: ListAuditParams) => ["audit", params] as const,
   perf: ["admin-perf-snapshot"] as const,
   readiness: ["readiness"] as const,
+  obsOverview: (range: TimeRange) => ["observability-overview", range] as const,
+  obsRequests: (range: TimeRange) => ["observability-requests", range] as const,
+  obsDeployments: (range: TimeRange) => ["observability-deployments", range] as const,
+  obsResources: (range: TimeRange) => ["observability-resources", range] as const,
+  obsStorage: ["observability-storage"] as const,
+  obsHealth: ["observability-health"] as const,
+  obsAlerts: ["observability-alerts"] as const,
+  obsLogs: (params: ListLogsParams) => ["observability-logs", params] as const,
+  projectAnalytics: (projectId: string, range: TimeRange) =>
+    ["project-analytics", projectId, range] as const,
+  projectDeploymentAnalytics: (projectId: string, range: TimeRange) =>
+    ["project-deployment-analytics", projectId, range] as const,
 };
 
 export function useProjects(params: ListProjectsParams, enabled = true) {
@@ -161,6 +187,114 @@ export function usePerfSnapshot(
     enabled,
     staleTime: 2000,
     refetchInterval: refetchIntervalMs,
+  });
+}
+
+export function useObservabilityOverview(range: TimeRange, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.obsOverview(range),
+    queryFn: ({ signal }) => getObservabilityOverview(range, signal),
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useObservabilityRequests(range: TimeRange, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.obsRequests(range),
+    queryFn: ({ signal }) => getObservabilityRequests(range, signal),
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useObservabilityDeployments(range: TimeRange, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.obsDeployments(range),
+    queryFn: ({ signal }) => getObservabilityDeployments(range, signal),
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useObservabilityResources(range: TimeRange, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.obsResources(range),
+    queryFn: ({ signal }) => getObservabilityResources(range, signal),
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useObservabilityStorage(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.obsStorage,
+    queryFn: ({ signal }) => getObservabilityStorage(signal),
+    enabled,
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useObservabilityHealth(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.obsHealth,
+    queryFn: ({ signal }) => getObservabilityHealth(signal),
+    enabled,
+    staleTime: 5_000,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useAlerts(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.obsAlerts,
+    queryFn: ({ signal }) => listAlerts(signal),
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useDiagnosticLogs(params: ListLogsParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.obsLogs(params),
+    queryFn: ({ signal }) => listDiagnosticLogs(params, signal),
+    enabled,
+    staleTime: 5_000,
+  });
+}
+
+export function useProjectAnalytics(
+  projectId: string | undefined,
+  range: TimeRange,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.projectAnalytics(projectId ?? "", range),
+    queryFn: ({ signal }) => getProjectAnalytics(projectId as string, range, signal),
+    enabled: enabled && Boolean(projectId),
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useProjectDeploymentAnalytics(
+  projectId: string | undefined,
+  range: TimeRange,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.projectDeploymentAnalytics(projectId ?? "", range),
+    queryFn: ({ signal }) =>
+      getProjectDeploymentAnalytics(projectId as string, range, signal),
+    enabled: enabled && Boolean(projectId),
+    staleTime: 10_000,
+    refetchInterval: 30_000,
   });
 }
 

@@ -10,6 +10,7 @@ import { UsersPage } from "./features/admin/UsersPage.js";
 import { ChangePasswordPage } from "./features/auth/ChangePasswordPage.js";
 import { LoginPage } from "./features/auth/LoginPage.js";
 import { DeploymentDetailPage } from "./features/deployments/DeploymentDetailPage.js";
+import { ObservabilityPage } from "./features/observability/ObservabilityPage.js";
 import { OverviewPage } from "./features/overview/OverviewPage.js";
 import { CreateProjectPage } from "./features/projects/CreateProjectPage.js";
 import { ProjectListPage } from "./features/projects/ProjectListPage.js";
@@ -87,6 +88,14 @@ export default function App() {
                 element={
                   <RequirePlatform permission="perf.view">
                     <PlatformHealthPage />
+                  </RequirePlatform>
+                }
+              />
+              <Route
+                path="admin/observability"
+                element={
+                  <RequirePlatform permission="observability.view">
+                    <ObservabilityPage />
                   </RequirePlatform>
                 }
               />

@@ -22,7 +22,8 @@ export type PlatformPermission =
   | "projects.view_all"
   | "projects.create"
   | "audit.view"
-  | "perf.view";
+  | "perf.view"
+  | "observability.view";
 
 export type ProjectPermission =
   | "project.view"
@@ -50,6 +51,7 @@ const ALL_PLATFORM_PERMISSIONS: readonly PlatformPermission[] = [
   "projects.create",
   "audit.view",
   "perf.view",
+  "observability.view",
 ];
 
 const PLATFORM_GRANTS: Record<PlatformRole, ReadonlySet<PlatformPermission>> = {
@@ -63,6 +65,7 @@ const PLATFORM_GRANTS: Record<PlatformRole, ReadonlySet<PlatformPermission>> = {
     "projects.create",
     "audit.view",
     "perf.view",
+    "observability.view",
   ]),
   user: new Set<PlatformPermission>(["projects.create"]),
 };

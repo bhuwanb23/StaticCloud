@@ -122,6 +122,36 @@ const configSchema = z.object({
     .default(1024 * 1024 * 1024),
   OVERLOAD_ENTER_SAMPLES: z.coerce.number().int().min(1).max(1000).default(5),
   OVERLOAD_EXIT_SAMPLES: z.coerce.number().int().min(1).max(1000).default(10),
+  // Phase 9 observability: bounded aggregates flushed periodically to
+  // DATA_ROOT/observability (never per-request writes). Retention:
+  // minute buckets -> hourly -> daily rollups, pruned under a budget.
+  OBSERVABILITY_ENABLED: z.enum(["true", "false"]).default("true"),
+  OBS_FLUSH_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+  OBS_RUNTIME_SAMPLE_MS: z.coerce.number().int().min(1000).max(3_600_000).default(30_000),
+  OBS_STORAGE_COLLECT_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(3_600_000)
+    .default(300_000),
+  OBS_MINUTE_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+  OBS_HOURLY_RETENTION_DAYS: z.coerce.number().int().min(1).max(731).default(30),
+  OBS_DAILY_RETENTION_DAYS: z.coerce.number().int().min(1).max(1825).default(90),
+  OBS_TELEMETRY_BUDGET_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024 * 1024)
+    .default(512 * 1024 * 1024),
+  OBS_MAX_TRACKED_PROJECTS: z.coerce.number().int().min(1).max(100_000).default(1000),
+  OBS_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(14),
+  OBS_LOG_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024 * 1024)
+    .default(256 * 1024 * 1024),
+  OBS_ALERT_EVAL_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+  OBS_ALERT_5XX_PERCENT: z.coerce.number().min(0.1).max(100).default(2),
+  OBS_ALERT_P95_MS: z.coerce.number().int().min(1).max(600_000).default(1000),
 });
 
 export type AppConfig = {
@@ -184,6 +214,21 @@ export type AppConfig = {
   overloadRssBudgetBytes: number;
   overloadEnterSamples: number;
   overloadExitSamples: number;
+  /** Phase 9: observability master switch and bounded telemetry policy. */
+  observabilityEnabled: boolean;
+  obsFlushMs: number;
+  obsRuntimeSampleMs: number;
+  obsStorageCollectMs: number;
+  obsMinuteRetentionDays: number;
+  obsHourlyRetentionDays: number;
+  obsDailyRetentionDays: number;
+  obsTelemetryBudgetBytes: number;
+  obsMaxTrackedProjects: number;
+  obsLogRetentionDays: number;
+  obsLogMaxBytes: number;
+  obsAlertEvalMs: number;
+  obsAlert5xxPercent: number;
+  obsAlertP95Ms: number;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -270,6 +315,14 @@ export function loadConfig(
       "Invalid StaticCloud configuration: MAX_SINGLE_FILE_BYTES must not exceed MAX_EXTRACTED_BYTES",
     );
   }
+  if (!(
+    raw.OBS_MINUTE_RETENTION_DAYS <= raw.OBS_HOURLY_RETENTION_DAYS &&
+    raw.OBS_HOURLY_RETENTION_DAYS <= raw.OBS_DAILY_RETENTION_DAYS
+  )) {
+    throw new Error(
+      "Invalid StaticCloud configuration: OBS retention must satisfy minute <= hourly <= daily",
+    );
+  }
   const bootstrapSecret = raw.BOOTSTRAP_SECRET?.trim() ? raw.BOOTSTRAP_SECRET : undefined;
   if (raw.SESSION_IDLE_MS >= raw.SESSION_ABSOLUTE_MS) {
     throw new Error(
@@ -329,6 +382,20 @@ export function loadConfig(
     overloadRssBudgetBytes: raw.OVERLOAD_RSS_BUDGET_BYTES,
     overloadEnterSamples: raw.OVERLOAD_ENTER_SAMPLES,
     overloadExitSamples: raw.OVERLOAD_EXIT_SAMPLES,
+    observabilityEnabled: raw.OBSERVABILITY_ENABLED === "true",
+    obsFlushMs: raw.OBS_FLUSH_MS,
+    obsRuntimeSampleMs: raw.OBS_RUNTIME_SAMPLE_MS,
+    obsStorageCollectMs: raw.OBS_STORAGE_COLLECT_MS,
+    obsMinuteRetentionDays: raw.OBS_MINUTE_RETENTION_DAYS,
+    obsHourlyRetentionDays: raw.OBS_HOURLY_RETENTION_DAYS,
+    obsDailyRetentionDays: raw.OBS_DAILY_RETENTION_DAYS,
+    obsTelemetryBudgetBytes: raw.OBS_TELEMETRY_BUDGET_BYTES,
+    obsMaxTrackedProjects: raw.OBS_MAX_TRACKED_PROJECTS,
+    obsLogRetentionDays: raw.OBS_LOG_RETENTION_DAYS,
+    obsLogMaxBytes: raw.OBS_LOG_MAX_BYTES,
+    obsAlertEvalMs: raw.OBS_ALERT_EVAL_MS,
+    obsAlert5xxPercent: raw.OBS_ALERT_5XX_PERCENT,
+    obsAlertP95Ms: raw.OBS_ALERT_P95_MS,
   };
 }
 
@@ -360,5 +427,11 @@ export function configSummary(config: AppConfig): Record<string, unknown> {
     rateLimitEnabled: config.rateLimitEnabled,
     rateLimitMutationMax: config.rateLimitMutationMax,
     rateLimitHostingMax: config.rateLimitHostingMax,
+    observabilityEnabled: config.observabilityEnabled,
+    obsFlushMs: config.obsFlushMs,
+    obsMinuteRetentionDays: config.obsMinuteRetentionDays,
+    obsHourlyRetentionDays: config.obsHourlyRetentionDays,
+    obsDailyRetentionDays: config.obsDailyRetentionDays,
+    obsTelemetryBudgetBytes: config.obsTelemetryBudgetBytes,
   };
 }

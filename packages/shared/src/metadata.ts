@@ -253,6 +253,11 @@ export const deploymentMetadataSchema = z.object({
   progress: deploymentProgressSchema.nullable().optional(),
   publishedUrl: z.string().min(1).max(2000).nullable().optional(),
   siteAvailable: z.boolean().optional(),
+  /** Phase 9.4: stage entered-at timestamps (additive, optional). */
+  stageTimings: z
+    .record(z.string().min(1).max(40), timestampSchema)
+    .nullable()
+    .optional(),
   revision: z.number().int().min(1),
 });
 export type DeploymentMetadata = z.infer<typeof deploymentMetadataSchema>;

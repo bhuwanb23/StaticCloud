@@ -133,3 +133,6 @@ export * from "./metadata.js";
 
 /** Dashboard-facing API contracts (Phase 7): users, projects, perf snapshot. */
 export * from "./dashboard.js";
+
+/** Observability contracts (Phase 9): metrics, analytics, alerts, logs. */
+export * from "./observability.js";

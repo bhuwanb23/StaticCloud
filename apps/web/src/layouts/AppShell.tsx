@@ -5,6 +5,7 @@ import {
   ChevronsRight,
   CircleUserRound,
   FolderGit2,
+  Gauge,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -49,6 +50,12 @@ const NAV_MAIN: NavItem[] = [
 ];
 
 const NAV_PLATFORM: NavItem[] = [
+  {
+    to: "/admin/admin/observability",
+    label: "Observability",
+    icon: Gauge,
+    adminOnly: true,
+  },
   {
     to: "/admin/admin/health",
     label: "Platform health",

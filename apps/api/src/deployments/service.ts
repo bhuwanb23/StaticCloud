@@ -498,6 +498,7 @@ export class DeploymentService {
             archiveSha256: null,
             baseProjectRevision: project.revision,
             baseActiveReleaseId: project.activeReleaseId,
+            stageTimings: { created: now, uploading: now },
             revision: 1,
           };
           return this.#deployments().create(record);

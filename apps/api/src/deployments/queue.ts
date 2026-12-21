@@ -176,6 +176,11 @@ export class DeploymentQueue {
     this.#loopPromise = null;
   }
 
+  /** True while the worker loop is started (Phase 9 health probe). */
+  get workerRunning(): boolean {
+    return this.#loopPromise !== null && !this.#stopped;
+  }
+
   async enqueue(_deploymentId: string): Promise<void> {
     // The record is already persisted as `queued`; just wake the worker.
     this.#wake();

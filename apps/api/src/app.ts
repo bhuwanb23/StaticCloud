@@ -1,7 +1,9 @@
 import fastifyMultipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
+import pino from "pino";
 import path from "node:path";
+import { Writable } from "node:stream";
 import {
   API_PREFIX,
   errorEnvelope,
@@ -31,6 +33,12 @@ import {
 import { ProjectService, registerProjectRoutes } from "./projects/index.js";
 import { AuthService, registerAuthRoutes } from "./auth/index.js";
 import { admissionHook, registerPerfRoutes, ResourceService } from "./resources/index.js";
+import {
+  classifyRoute,
+  DiagnosticLogRepository,
+  ObservabilityService,
+  registerObservabilityRoutes,
+} from "./observability/index.js";
 
 export type LifecycleState = {
   ready: boolean;
@@ -47,6 +55,7 @@ declare module "fastify" {
     projectService: ProjectService;
     authService: AuthService;
     resources: ResourceService;
+    observability: ObservabilityService;
     deploymentQueue: DeploymentQueue;
     deploymentPublisher: DeploymentPublisher;
     deploymentCleanup: CleanupService;
@@ -65,8 +74,35 @@ export type BuildAppOptions = {
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const config = loadConfig(options.env);
+  const filesystem = new StorageFilesystem(config.dataRoot);
+  // Phase 9.10: diagnostic log tap beside stdout (warn+ only, already
+  // redacted by Pino). Created before Fastify so every subsystem log
+  // line flows through the same multistream.
+  const diagnosticLogs = new DiagnosticLogRepository(filesystem, {
+    retentionDays: config.obsLogRetentionDays,
+    maxBytes: config.obsLogMaxBytes,
+  });
+  // Fastify v5: a prebuilt Pino instance goes via `loggerInstance`;
+  // plain options/false/true go via `logger`.
+  const fastifyLoggerProps: Record<string, unknown> = {};
+  if (options.logger === false) {
+    fastifyLoggerProps.logger = false;
+  } else if (config.observabilityEnabled) {
+    const sink = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        diagnosticLogs.writeLine(chunk.toString("utf8"));
+        callback();
+      },
+    });
+    fastifyLoggerProps.loggerInstance = pino(
+      loggerOptions(config),
+      pino.multistream([{ stream: process.stdout }, { level: 30, stream: sink }]),
+    );
+  } else {
+    fastifyLoggerProps.logger = options.logger ?? loggerOptions(config);
+  }
   const app = Fastify({
-    logger: options.logger ?? loggerOptions(config),
+    ...(fastifyLoggerProps as object),
     requestIdHeader: "x-request-id",
     // Malformed URLs are rejected by the router before any handler runs;
     // answer them with the standard envelope instead of Fastify's shape.
@@ -99,7 +135,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.decorate("lifecycle", lifecycle);
   app.decorate("appConfig", config);
 
-  const storage = createStorageServices(new StorageFilesystem(config.dataRoot), {
+  const storage = createStorageServices(filesystem, {
     quotaConfig: {
       projectQuotaBytes: config.projectQuotaBytes,
       releaseQuotaBytes: config.releaseQuotaBytes,
@@ -186,6 +222,55 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.addHook("onClose", async () => {
     resources.stop();
   });
+
+  // Phase 9 observability: bounded aggregates over the Phase 8
+  // monitor/rate-limit machinery. Init failures degrade to
+  // in-memory-only telemetry; instrumentation never breaks serving.
+  const queueRef: { queue?: DeploymentQueue } = {};
+  const observability = new ObservabilityService({
+    config,
+    filesystem,
+    quota: storage.quota,
+    repositories: storage.repositories,
+    monitor: resources.monitor,
+    logRepository: diagnosticLogs,
+    logger: app.log,
+    isQueueRunning: () => queueRef.queue?.workerRunning ?? false,
+    storageCritical,
+    lifecycleReady: () => lifecycle.ready && !lifecycle.shuttingDown,
+  });
+  app.decorate("observability", observability);
+  await observability.init().catch((error) => {
+    app.log.warn(
+      { err: error, module: "observability", operation: "init" },
+      "Observability init failed",
+    );
+  });
+  observability.start();
+  app.addHook("onClose", async () => {
+    await observability.stop().catch(() => undefined);
+    await diagnosticLogs.prune(Date.now()).catch(() => undefined);
+  });
+  const requestStartTimes = new WeakMap<object, number>();
+  app.addHook("onRequest", async (request) => {
+    requestStartTimes.set(request, performance.now());
+  });
+  app.addHook("onResponse", async (request, reply) => {
+    if (!config.observabilityEnabled) return;
+    const pathname = request.url.split("?")[0] ?? "";
+    const stamped = request as unknown as { obsProjectId?: string };
+    const contentLength = reply.getHeader("content-length");
+    const started = requestStartTimes.get(request);
+    observability.recordRequest({
+      atMs: Date.now(),
+      projectId: stamped.obsProjectId ?? null,
+      category: classifyRoute(pathname),
+      statusCode: reply.statusCode,
+      durationMs: started !== undefined ? Math.max(0, performance.now() - started) : 0,
+      bytesSent:
+        typeof contentLength === "string" ? Number.parseInt(contentLength, 10) || 0 : 0,
+    });
+  });
   app.addHook(
     "onRequest",
     admissionHook(resources.admission, async (slug) => {
@@ -195,6 +280,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   );
   registerAuthRoutes(app, authService, config, resources.rateLimit);
   registerPerfRoutes(app, resources, authService);
+  registerObservabilityRoutes(app, observability, authService);
   registerHostingRoutes(app, hosting, authService);
 
   const deploymentPublisher = new DeploymentPublisher(storage, config, {
@@ -209,6 +295,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // in-flight job (incl. publication commit) is never interrupted.
     pressureGate: () => resources.overload.isDeploymentPaused(),
   });
+  queueRef.queue = deploymentQueue;
   resources.setFairnessProvider(() => deploymentQueue.fairnessSnapshot());
   const deployments = createDeploymentService(storage, config, deploymentQueue);
   app.decorate("deployments", deployments);

@@ -83,10 +83,19 @@ export async function transitionDeployment(
 ): Promise<DeploymentMetadata> {
   return updateDeploymentRecord(repo, id, (current) => {
     assertDeploymentTransition(current.status, status);
+    // Phase 9.4: stamp stage entry time for deployment analytics.
+    // Additive and best-effort — recovery edges may revisit stages;
+    // the latest entry wins, which matches duration derivation.
+    const now = new Date().toISOString();
     return {
       ...current,
       ...extra,
       status,
+      stageTimings: {
+        ...(current.stageTimings ?? {}),
+        ...(extra.stageTimings ?? {}),
+        [status]: (extra.stageTimings?.[status] as string | undefined) ?? now,
+      },
     };
   });
 }

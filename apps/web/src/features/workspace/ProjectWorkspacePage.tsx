@@ -1,4 +1,4 @@
-import { ArrowLeft, Rocket, Settings2, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Rocket, Settings2, Users } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../app/auth.js";
 import { ErrorState } from "../../components/feedback/error-state.js";
@@ -14,6 +14,7 @@ import {
   ProjectAvatar,
   ProjectStatusBadge,
 } from "../projects/project-bits.js";
+import { AnalyticsTab } from "./AnalyticsTab.js";
 import { DeploymentsTab } from "./DeploymentsTab.js";
 import { MembersTab } from "./MembersTab.js";
 import { OverviewTab } from "./OverviewTab.js";
@@ -21,7 +22,14 @@ import { ReleasesTab } from "./ReleasesTab.js";
 import { SettingsTab } from "./SettingsTab.js";
 import { QuotaMeter } from "./quota.js";
 
-const TAB_KEYS = ["overview", "deployments", "releases", "members", "settings"] as const;
+const TAB_KEYS = [
+  "overview",
+  "deployments",
+  "releases",
+  "analytics",
+  "members",
+  "settings",
+] as const;
 type TabKey = (typeof TAB_KEYS)[number];
 
 export function ProjectWorkspacePage() {
@@ -158,6 +166,9 @@ export function ProjectWorkspacePage() {
             <Rocket aria-hidden="true" /> Deployments
           </TabsTrigger>
           <TabsTrigger value="releases">Releases</TabsTrigger>
+          <TabsTrigger value="analytics">
+            <BarChart3 aria-hidden="true" /> Analytics
+          </TabsTrigger>
           <TabsTrigger value="members">
             <Users aria-hidden="true" /> Members
           </TabsTrigger>
@@ -173,6 +184,9 @@ export function ProjectWorkspacePage() {
         </TabsContent>
         <TabsContent value="releases">
           <ReleasesTab detail={detail} />
+        </TabsContent>
+        <TabsContent value="analytics">
+          <AnalyticsTab projectId={project.id} />
         </TabsContent>
         <TabsContent value="members">
           <MembersTab detail={detail} />

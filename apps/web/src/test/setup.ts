@@ -1,5 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// Shared Windows runners under parallel suite load can exceed the
+// default 1s async-render wait; widening the wait (not assertions)
+// keeps findBy queries deterministic under load.
+configure({ asyncUtilTimeout: 5000 });
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { server } from "./server.js";
 

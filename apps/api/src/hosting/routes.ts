@@ -91,6 +91,8 @@ async function handleSiteRequest(
     logHostingFailure(request, "unknown-project", { slug, status: 404 });
     return sendSiteNotFound(request, reply);
   }
+  // Phase 9.2: stamp resolved project for request-metrics attribution.
+  (request as unknown as { obsProjectId?: string }).obsProjectId = entry.projectId;
 
   const availability = deriveAvailability(entry);
   const ref = entry.activeReleaseId

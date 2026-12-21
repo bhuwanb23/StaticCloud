@@ -150,9 +150,12 @@ describe("overload wiring in the app (8.11)", () => {
         OVERLOAD_EXIT_SAMPLES: "2",
       },
     });
-    const authn = await superAdminAuth(app);
-    // Freeze the live sampler so manual evaluations are deterministic.
+    // Freeze the live sampler BEFORE seeding/auth work: with a 100ms
+    // sample period and 30ms critical threshold, Argon2 seeding can
+    // otherwise trip the real overload controller and race the
+    // manual evaluations below (flaky under parallel suite load).
     app.resources.stop();
+    const authn = await superAdminAuth(app);
     expect(app.resources.admission.effectiveGlobalMax).toBe(250);
     expect(app.deploymentQueue.fairnessSnapshot().pressureGateWired).toBe(true);
 
