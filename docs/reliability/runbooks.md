@@ -319,6 +319,48 @@ process, and prefer backup-sourced records over invented values.
 - **Evidence**: backup sha256 both ends, stage result, cutover record.
 - **Validation link**: DR Test F (cross-environment restore).
 
+## RB-13 Application (code) rollback — Azure deployment
+
+- **Symptoms/detection**: a newly deployed build misbehaves (health
+  non-200 after deploy, elevated 5xx, failed smoke 13.8) while the
+  data root is healthy.
+- **Severity**: high for the affected slot; data is not at risk when
+  the separation guarantee below holds.
+- **Preconditions/permissions**: Azure portal/`az` access to the Web
+  App (publish profile or RBAC); the prior artifact ZIP retained
+  (`release/staticcloud-production.zip` is overwritten per build —
+  archive each release ZIP + its SHA-256 outside the repo).
+- **Separation guarantee (blueprint §13.3.5)**: deployment replaces
+  only `wwwroot` (code). `DATA_ROOT` lives on persistent storage
+  (`/home/data/...`) and is NEVER touched by a ZIP deploy or rollback.
+  Metadata schema is forward-compatible across patch releases; a
+  rollback across a schema-changing release additionally requires the
+  pre-deploy platform backup (RB-08/RB-10).
+- **Containment**: stop promoting the bad build (slot swap back if
+  using slots; otherwise proceed directly to rollback — redeploy is
+  the containment).
+- **Recovery**: verify the prior ZIP hash
+  (`Get-FileHash`/`sha256sum` vs the recorded release hash) → run
+  preflight against it (`scripts/prod/preflight.mjs`, expects GO) →
+  redeploy (`az webapp deploy --src-path <prior>.zip --type zip`, or
+  re-run the GitHub Actions workflow pinned to the prior tag) → watch
+  first-boot logs (`/api/v1/health/ready` 200, recovery report clean).
+- **Validation**: readiness 200; smoke suite (13.8) green; served
+  sites unchanged (markers); `build-info.json` at the app root shows
+  the prior `buildId`.
+- **Rollback**: the rollback itself is the redeploy; if the prior
+  build also fails, restore data per RB-10 from the pre-deploy backup
+  and redeploy the last known-good ZIP.
+- **Escalation**: two consecutive rolled-back builds fail validation,
+  or a schema incompatibility is suspected → freeze deploys, preserve
+  logs + artifact hashes, engage the release owner.
+- **Evidence**: deployment audit lines (`release/deployment-audit.jsonl`
+  locally; Actions run URLs in CI), before/after `build-info.json`,
+  health/smoke outputs.
+- **Validation link**: `scripts/prod/preflight.mjs` P1–P5 (executed
+  13.3); §13.3.5 separation exercised in the 13.6 simulation (redeploy
+  with data-root hash unchanged).
+
 ---
 
 ## Validation summary
@@ -337,3 +379,23 @@ process, and prefer backup-sourced records over invented values.
 | RB-10   | DR-E, `backup-restore.test.ts` Test-E core            |
 | RB-11   | DR-E/F identity assertions                            |
 | RB-12   | DR-F                                                  |
+| RB-13   | 13.3 preflight P1–P5; 13.6 separation simulation      |
+
+---
+
+## Troubleshooting categories (§13.10.5)
+
+First-response routing by symptom class. Always preserve state (logs,
+requestIds, `DATA_ROOT` snapshot) before repair; run the §13.8 smoke
+suite after any recovery.
+
+| Category               | Signals                                                     | Runbooks                       | First checks                                                                                 |
+| ---------------------- | ----------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------- |
+| Availability           | ready ≠ 200, boot loops, recovery findings                  | RB-01, RB-02                   | health endpoints, boot recovery report, writer lock                                          |
+| Data integrity         | metadata criticals, served bytes ≠ release, verify failures | RB-04, RB-05, RB-07            | integrity verify (full + per-project), audit log                                             |
+| Backup / restore       | backup fails, restore staging errors, key mismatch          | RB-08, RB-09, RB-10            | `BACKUP_ENCRYPTION_KEY` parity, free space, staged-restore result                            |
+| Identity / access      | login failures, lockouts, 403s, bootstrap errors            | RB-11                          | lockout state, member roles, `BOOTSTRAP_SECRET` presence (should be absent post-bootstrap)   |
+| Platform migration     | moving host/domain/volume                                   | RB-12                          | config parity (key, hosts, quotas), cross-domain checks                                      |
+| Release / rollback     | bad deploy, smoke failures post-deploy                      | RB-13                          | running `build-info.json`, archived prior ZIP hash, preflight GO                             |
+| Performance / overload | p95 rising, 503s (admission), EL delay, RSS                 | RB-02 + observability overview | 503 vs 429 mix (429 = protective limiter, expected), admission state, storage bands 70/85/95 |
+| Security events        | auth anomalies, unexpected 401/403 spikes, audit gaps       | RB-11 + audit review           | audit events by actor, login throttle counters, session anomalies                            |

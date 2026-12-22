@@ -1,0 +1,68 @@
+{
+  "tool": "staticcloud-prod-smoke-production (13.8)",
+  "generatedAt": "2026-12-22T07:16:03.562Z",
+  "config": "production values (quotas/admission/rate-limits/observability), path-mode serving, fresh DATA_ROOT",
+  "checks": [
+    {
+      "id": "K1",
+      "name": "Health live + ready",
+      "status": "pass",
+      "detail": "live=200, ready=200"
+    },
+    {
+      "id": "K2",
+      "name": "Bootstrap + login + CSRF",
+      "status": "pass",
+      "detail": "bootstrap=201, login+csrf=ok"
+    },
+    {
+      "id": "K3",
+      "name": "Create project",
+      "status": "pass",
+      "detail": "status=201, id=proj_mxyddw0g8d622a33d7a3049f"
+    },
+    {
+      "id": "K4",
+      "name": "Deploy v1 + serve",
+      "status": "pass",
+      "detail": "GET /sites/smoke-site/index.html=200, marker v1=true"
+    },
+    {
+      "id": "K5",
+      "name": "Update to v2 + serve",
+      "status": "pass",
+      "detail": "serve=200, marker v2=true"
+    },
+    {
+      "id": "K6",
+      "name": "Rollback to previous release",
+      "status": "pass",
+      "detail": "rollback=200, serve=200, marker back to v1=true"
+    },
+    {
+      "id": "K7",
+      "name": "Permissions (viewer deploy denied)",
+      "status": "pass",
+      "detail": "add viewer=201, viewer deploy=403 (403 expected)"
+    },
+    {
+      "id": "K8",
+      "name": "Metrics endpoint",
+      "status": "pass",
+      "detail": "admin overview=200, unauthenticated=401"
+    },
+    {
+      "id": "K9",
+      "name": "Platform backup + SHA-256 header",
+      "status": "pass",
+      "detail": "status=200, bytes=12669, plaintextShaHeader=present(64-hex), sha256(body)=cb8b3a85c291…"
+    },
+    {
+      "id": "K10",
+      "name": "Graceful shutdown",
+      "status": "pass",
+      "detail": "SIGTERM exit within deadline=true"
+    }
+  ],
+  "verdict": "PASS"
+}

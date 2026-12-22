@@ -1,0 +1,114 @@
+﻿{
+  "tool": "staticcloud-prod-validate-config (PROD-01)",
+  "envFile": "..\\..\\..\\..\\BHUWAN~1.BHA\\AppData\\Local\\Temp\\sc-prod-candidate.env",
+  "generatedAt": "2026-12-22T05:38:48.659Z",
+  "isolatedOriginsRequired": true,
+  "checks": [
+    {
+      "id": "C01",
+      "name": "NODE_ENV=production",
+      "status": "pass",
+      "detail": "production profile"
+    },
+    {
+      "id": "C02",
+      "name": "PUBLIC_BASE_URL set, valid, HTTPS",
+      "status": "pass",
+      "detail": "https://app.sites.test"
+    },
+    {
+      "id": "C03",
+      "name": "HOST bind address",
+      "status": "pass",
+      "detail": "0.0.0.0 (reachable behind platform proxy)"
+    },
+    {
+      "id": "C04",
+      "name": "PORT valid (platform-assigned on Azure)",
+      "status": "pass",
+      "detail": "PORT=8080"
+    },
+    {
+      "id": "C05",
+      "name": "DATA_ROOT explicitly set (persistent storage)",
+      "status": "pass",
+      "detail": "C:/Users/BHUWAN~1.BHA/AppData/Local/Temp/sc-prod-data (absolute)"
+    },
+    {
+      "id": "C06",
+      "name": "DATA_ROOT separate from WEB_DIST_DIR",
+      "status": "pass",
+      "detail": "separate trees"
+    },
+    {
+      "id": "C07",
+      "name": "Isolated origins: SITES_BASE_DOMAIN set",
+      "status": "pass",
+      "detail": "*.sites.test — requires wildcard DNS + TLS on the custom domain"
+    },
+    {
+      "id": "C08",
+      "name": "MANAGEMENT_HOSTS configured for isolated mode",
+      "status": "pass",
+      "detail": "2 host(s)"
+    },
+    {
+      "id": "C09",
+      "name": "CORS_ORIGINS has no wildcard",
+      "status": "pass",
+      "detail": "unset (same-origin; recommended)"
+    },
+    {
+      "id": "C10",
+      "name": "BOOTSTRAP_SECRET shape (first-boot only)",
+      "status": "pass",
+      "detail": "set (64 chars, value not reported) — remove after first-admin bootstrap"
+    },
+    {
+      "id": "C11",
+      "name": "BACKUP_ENCRYPTION_KEY canonical base64(32B)",
+      "status": "pass",
+      "detail": "canonical base64, 32 bytes (value not reported)"
+    },
+    {
+      "id": "C12",
+      "name": "Cross-field numeric rules (loadConfig mirrors)",
+      "status": "pass",
+      "detail": "all ordering/quota rules satisfied (defaults applied where unset)"
+    },
+    {
+      "id": "C13",
+      "name": "Enum/range sanity for configured keys",
+      "status": "pass",
+      "detail": "all configured values in schema ranges"
+    },
+    {
+      "id": "C14",
+      "name": "LOG_LEVEL production-appropriate",
+      "status": "pass",
+      "detail": "LOG_LEVEL=info"
+    },
+    {
+      "id": "C15",
+      "name": "HOSTED_CSP override (if set) passes shape rules",
+      "status": "pass",
+      "detail": "unset — platform default hosted-site CSP applies (recommended)"
+    },
+    {
+      "id": "C16",
+      "name": "APP_VERSION recorded",
+      "status": "pass",
+      "detail": "APP_VERSION=0.1.0"
+    }
+  ],
+  "bootCheck": {
+    "status": "pass",
+    "detail": "compiled server reached /api/v1/health/ready on loopback port 63997 (loopback overrides applied; candidate DATA_ROOT used as-is)"
+  },
+  "summary": {
+    "pass": 16,
+    "warn": 0,
+    "error": 0
+  },
+  "verdict": "APPROVED"
+}

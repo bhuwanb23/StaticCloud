@@ -1,0 +1,43 @@
+{
+  "tool": "staticcloud-prod-validate-storage (13.4)",
+  "generatedAt": "2026-12-22T06:00:21.206Z",
+  "dataRoot": "(temporary, deleted after run)",
+  "slug": "store-probe",
+  "checks": [
+    {
+      "id": "S2",
+      "name": "Seed content on persistent root",
+      "status": "pass",
+      "detail": "deployment=published, GET /sites/store-probe/index.html -> 200, marker=true"
+    },
+    {
+      "id": "S4",
+      "name": "Single-writer enforcement",
+      "status": "pass",
+      "detail": "second instance never became ready within 30s (exit=null); A remains sole writer"
+    },
+    {
+      "id": "S5",
+      "name": "Restart persistence (same DATA_ROOT)",
+      "status": "pass",
+      "detail": "gracefulStop=true, relogin=ok, served=200 marker=true, projects/ files=3->3 hashEqual=true"
+    },
+    {
+      "id": "S6",
+      "name": "Capacity accounting measured",
+      "status": "pass",
+      "detail": "DATA_ROOT=8673 B (projects 832 B = 9.59%), platform usage 0% of 100 GiB; ~70 full-quota projects to 70% warning band"
+    }
+  ],
+  "capacity": {
+    "dataRootBytes": 8673,
+    "projectsBytes": 832,
+    "projectsSharePercent": 9.59,
+    "platformQuotaBytes": 107374182400,
+    "platformUsagePercent": 0,
+    "projectQuotaBytes": 1073741824,
+    "probeProjectPercentOfQuota": 0.0001,
+    "estimatedProjectsAtPlatformWarning70": 70
+  },
+  "verdict": "PASS"
+}

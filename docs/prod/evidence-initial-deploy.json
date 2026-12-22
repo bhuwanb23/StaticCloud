@@ -1,0 +1,63 @@
+{
+  "tool": "staticcloud-prod-simulate-initial-deploy (13.6)",
+  "generatedAt": "2026-12-22T06:03:10.757Z",
+  "artifact": {
+    "buildId": "0.1.0+e93e591.dirty",
+    "gitSha": "e93e591c89ae71c76d5db1339025f7adb34b528b",
+    "artifactTreeSha256": "bd76e21cff02a4a23eb6ebe1779d2cbcb73696aa04c3796446e5d61b9775876b"
+  },
+  "topology": {
+    "sourcedFrom": "staged artifact release/staticcloud-production, production env per docs/prod/production-configuration.md",
+    "loopbackSubstitutions": [
+      "HOST=127.0.0.1 + ephemeral PORT (Azure: 0.0.0.0:$PORT)",
+      "Host-header routing (Azure: wildcard DNS + TLS)",
+      "PUBLIC_BASE_URL=https://app.sites.test (no local TLS terminator needed for Host classification)"
+    ],
+    "dataRoot": "(temporary, deleted after run)"
+  },
+  "checks": [
+    {
+      "id": "D1",
+      "name": "Startup sequence + health/readiness (13.6.2/13.6.3)",
+      "status": "pass",
+      "detail": "live=200, ready=200, components[http=ok,storage=ok], originIsolation=true (sites.test), build=0.1.0+e93e591.dirty"
+    },
+    {
+      "id": "D2",
+      "name": "Dashboard on management host",
+      "status": "pass",
+      "detail": "GET / (mgmt) -> 200, content-type=text/html; charset=utf-8"
+    },
+    {
+      "id": "D3",
+      "name": "Access restrictions (13.6.4)",
+      "status": "pass",
+      "detail": "unauthenticated projects=401, bootstrap-without-secret=401, API-on-content-host=404 (blocked)"
+    },
+    {
+      "id": "D4",
+      "name": "First-admin bootstrap + closure",
+      "status": "pass",
+      "detail": "first=201, repeat=409 (closed; remove BOOTSTRAP_SECRET + restart next)"
+    },
+    {
+      "id": "D5",
+      "name": "Create + deploy via management plane",
+      "status": "pass",
+      "detail": "project=sim-site, deployment=published"
+    },
+    {
+      "id": "D6",
+      "name": "Content served from isolated origin",
+      "status": "pass",
+      "detail": "GET sim-site.sites.test/index.html -> 200 marker=true, asset=200, CSP=present (default-src 'self' data: blob:; script-src 'self' 'unsafe-in…)"
+    },
+    {
+      "id": "D7",
+      "name": "Graceful shutdown on SIGTERM",
+      "status": "pass",
+      "detail": "exitedWithinDeadline=true (deadline 25000ms config)"
+    }
+  ],
+  "verdict": "PASS"
+}

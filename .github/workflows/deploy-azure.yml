@@ -1,0 +1,79 @@
+# Phase 13.3 — Azure App Service deployment pipeline (ZIP deploy).
+#
+# STATUS: staged in-repo, INERT until the operator wires:
+#   1. Repository secret AZURE_PUBLISH_PROFILE (Web App -> Overview ->
+#      Manage publish profile -> download; store the XML as the secret value)
+#   2. Repository variable AZURE_APP_NAME (or pass it via workflow_dispatch)
+#   3. Azure App Settings per docs/prod/production-configuration.md
+# Deployment itself is `azure/webapps-deploy` with the reproducible ZIP from
+# scripts/package-production.mjs (13.2). Data root separation: the ZIP only
+# replaces wwwroot (code); DATA_ROOT on persistent storage is untouched --
+# which is exactly what makes application rollback = redeploy prior ZIP.
+#
+# Manual run: Actions -> "Deploy to Azure App Service" -> Run workflow.
+# Automatic run: push a release tag v<major>.<minor>.<patch>.
+name: Deploy to Azure App Service
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "Azure Web App name (overrides AZURE_APP_NAME variable)"
+        required: false
+        type: string
+      slot_name:
+        description: "Deployment slot (production = primary slot)"
+        required: false
+        default: "production"
+        type: string
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install (lockfile-verified)
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Package reproducible production artifact
+        run: npm run package:production
+      - name: Record artifact identity
+        run: |
+          cat release/staticcloud-production/build-info.json
+          sha256sum release/staticcloud-production.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staticcloud-production
+          path: release/staticcloud-production.zip
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: staticcloud-production
+      - name: Deploy ZIP to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ inputs.app_name || vars.AZURE_APP_NAME }}
+          slot-name: ${{ inputs.slot_name || 'production' }}
+          publish-profile: ${{ secrets.AZURE_PUBLISH_PROFILE }}
+          package: staticcloud-production.zip

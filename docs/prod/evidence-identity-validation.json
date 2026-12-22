@@ -1,0 +1,57 @@
+{
+  "tool": "staticcloud-prod-validate-identity (13.5)",
+  "generatedAt": "2026-12-22T06:02:07.631Z",
+  "checks": [
+    {
+      "id": "I1",
+      "name": "First-admin bootstrap + disablement",
+      "status": "pass",
+      "detail": "first=201, repeat-with-secret=409 (closed), without-secret=401"
+    },
+    {
+      "id": "I2",
+      "name": "Password policy enforced at provisioning",
+      "status": "pass",
+      "detail": "weak password create -> 400 (rejected)"
+    },
+    {
+      "id": "I3",
+      "name": "Role provisioning (platform users)",
+      "status": "pass",
+      "detail": "owner1/dev1/viewer1/lockprobe created (ids user_mxyaqucja11d6fe7b19ba331, user_mxyaqudtb50d10b62465eb07, user_mxyaqufb78d014f0f7461c24, user_mxyaqugka17333bf7c432227)"
+    },
+    {
+      "id": "I2b",
+      "name": "Provisioned users forced to rotate temporary password",
+      "status": "pass",
+      "detail": "owner1 login -> management API 403 'Password change required' -> rotated -> full access"
+    },
+    {
+      "id": "I4",
+      "name": "Project roles Owner/Developer/Viewer provisioned",
+      "status": "pass",
+      "detail": "owner=creator(owner1), add developer=201, add viewer=201"
+    },
+    {
+      "id": "I5",
+      "name": "Permission matrix (Owner/Developer/Viewer)",
+      "status": "pass",
+      "detail": "viewer read project=200, viewer deploy denied=403, viewer member-admin denied=403, developer deploy accepted=202, developer member-admin denied=403, owner lists members=200; member roles seen: owner,developer,viewer"
+    },
+    {
+      "id": "I6",
+      "name": "Login lockout after max failures",
+      "status": "pass",
+      "detail": "5 wrong attempts=401/401/401/401/401, correct-password attempt while locked=401 (refused)"
+    }
+  ],
+  "accountPolicy": {
+    "sessionIdleMs": 1800000,
+    "sessionAbsoluteMs": 43200000,
+    "loginMaxFailures": 5,
+    "loginLockoutMs": 900000,
+    "source": "apps/api/src/config.ts schema defaults (no overrides set by this probe)",
+    "ownerLoginCookieAttrs": "HttpOnly; Secure; SameSite=Lax; Path=/"
+  },
+  "verdict": "PASS"
+}

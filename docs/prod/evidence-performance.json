@@ -1,0 +1,89 @@
+{
+  "tool": "staticcloud-prod-perf-verify (13.9)",
+  "generatedAt": "2026-12-22T06:42:01.531Z",
+  "k6": "C:\\Users\\BHUWAN~1.BHA\\AppData\\Local\\Temp\\k6bin\\k6-v0.54.0-windows-amd64\\k6.exe",
+  "config": "production values; phase A limiter=1800/min/IP+project, phase B limiter=1000000 (distributed-traffic simulation, all else production)",
+  "phases": {
+    "A_productionAsIs": {
+      "L1": {
+        "p50": 2.66815,
+        "p95": 17.422979999999992,
+        "p99": 33.414587,
+        "failedRate": 0.8680861208920188,
+        "rps": 1817.5513502088593,
+        "status200": 7193,
+        "status429": 47335,
+        "status503": 0
+      },
+      "L2": {
+        "p50": 7.8007,
+        "p95": 13.349644999999999,
+        "p99": 78.36966299999992,
+        "failedRate": 0.9866189490628953,
+        "rps": 4638.138084342377,
+        "status200": 1862,
+        "status429": 137290,
+        "status503": 0
+      }
+    },
+    "B_distributedSim": {
+      "L1": {
+        "p50": 10.026050000000001,
+        "p95": 19.856989999999993,
+        "p99": 31.546968999999976,
+        "failedRate": 0,
+        "rps": 768.612878632654,
+        "status200": 23064,
+        "status429": 0,
+        "status503": 0
+      },
+      "L2": {
+        "p50": 34.25735,
+        "p95": 53.494614999999946,
+        "p99": 69.51258499999999,
+        "failedRate": 0,
+        "rps": 1246.950637380768,
+        "status200": 37410,
+        "status429": 0,
+        "status503": 0
+      }
+    }
+  },
+  "phase12BaselinesMs": {
+    "L1": 20.8,
+    "L2": 78.1
+  },
+  "checks": [
+    {
+      "id": "V0",
+      "name": "Seed under production config",
+      "status": "pass",
+      "detail": "3 sites published (admission 250/50, precompress on)"
+    },
+    {
+      "id": "VA-L1",
+      "name": "Production-as-is L1: latency bounded under protective shedding",
+      "status": "pass",
+      "detail": "p95=17.4 ms (<200 target), p99=33.4 ms, failed=0.868, 200=7193 429=47335 503=0, rps=1818 — per-IP limiter (1800/min) dominates single-IP synthetic load BY DESIGN; rejections are fast 429s, server not saturated"
+    },
+    {
+      "id": "VA-L2",
+      "name": "Production-as-is L2: latency bounded under protective shedding",
+      "status": "pass",
+      "detail": "p95=13.3 ms (<200 target), p99=78.4 ms, failed=0.987, 200=1862 429=137290 503=0, rps=4638 — per-IP limiter (1800/min) dominates single-IP synthetic load BY DESIGN; rejections are fast 429s, server not saturated"
+    },
+    {
+      "id": "VB-L1",
+      "name": "Distributed-sim L1 vs §13.9.5 targets",
+      "status": "pass",
+      "detail": "p95=19.9 ms (target <200; Phase12 baseline 20.8 ms), p99=31.5 ms, failed=0.0000, 200=23064 429=0 503=0, rps=769"
+    },
+    {
+      "id": "VB-L2",
+      "name": "Distributed-sim L2 vs §13.9.5 targets",
+      "status": "pass",
+      "detail": "p95=53.5 ms (target <200; Phase12 baseline 78.1 ms), p99=69.5 ms, failed=0.0000, 200=37410 429=0 503=0, rps=1247"
+    }
+  ],
+  "verdict": "PASS"
+}

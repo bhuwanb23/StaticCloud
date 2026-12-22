@@ -1,0 +1,52 @@
+{
+  "tool": "staticcloud-prod-migrate-site (13.7)",
+  "generatedAt": "2026-12-22T06:29:30.864Z",
+  "mode": "boot+isolated",
+  "siteDir": "C:\\Users\\bhuwan.bhawarlal\\Desktop\\projects\\stoud\\tests\\fixtures\\dist\\web-02",
+  "slug": "web-02-drill",
+  "inventory": {
+    "files": ["assets/index-D9PjCkCU.js", "index.html"],
+    "fileCount": 2,
+    "totalBytes": 224294,
+    "absoluteRefWarnings": []
+  },
+  "checks": [
+    {
+      "id": "M1",
+      "name": "Site inventory",
+      "status": "pass",
+      "detail": "2 files, 224294 bytes, root index.html=true, slug=web-02-drill"
+    },
+    {
+      "id": "M2",
+      "name": "Absolute-path reference scan",
+      "status": "pass",
+      "detail": "no root-absolute src/href/url() references found"
+    },
+    {
+      "id": "M3",
+      "name": "Migration deploy published",
+      "status": "pass",
+      "detail": "deployment=published (zip 224536 bytes)"
+    },
+    {
+      "id": "M4",
+      "name": "Content/assets byte-equality (§13.7.6)",
+      "status": "pass",
+      "detail": "all 2 files served byte-identical"
+    },
+    {
+      "id": "M5",
+      "name": "Routing for missing paths",
+      "status": "pass",
+      "detail": "GET missing -> 404 (404 expected with SPA fallback off)"
+    },
+    {
+      "id": "M6",
+      "name": "Cache headers (index + fingerprinted assets)",
+      "status": "pass",
+      "detail": "index.html: no-cache; assets/index-D9PjCkCU.js: public, max-age=31536000, immutable"
+    }
+  ],
+  "verdict": "PASS"
+}
