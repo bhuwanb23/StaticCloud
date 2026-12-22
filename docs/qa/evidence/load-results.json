@@ -1,0 +1,278 @@
+{
+  "tool": "k6.exe v0.54.0 (commit/baba871c8a, go1.23.1, windows/amd64)",
+  "base": "http://127.0.0.1:62424",
+  "startedAt": "2026-12-21T16:52:57.326Z",
+  "levels": {
+    "L1": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 22984,
+        "rps": 765.2948303994579,
+        "duration_ms": {
+          "avg": 10.875988500696103,
+          "p50": 9.7043,
+          "p95": 20.75368999999999,
+          "p99": 35.49539899999991,
+          "max": 74.0602
+        },
+        "duration_all_ms": {
+          "avg": 10.875988500696103,
+          "p50": 9.7043,
+          "p95": 20.75368999999999,
+          "p99": 35.49539899999991
+        },
+        "failed_rate": 0,
+        "checks_rate": 1,
+        "status_distribution": {
+          "200": 22984
+        },
+        "data_received_Bps": 13657770.06098831,
+        "server_perf": {
+          "samples": 16,
+          "rss_peak_MiB": 217.2,
+          "event_loop_p95_max_ms": 16.3,
+          "event_loop_max_ms": 24.8,
+          "cpu_utilization_percent_last": 202.8
+        }
+      }
+    },
+    "L2": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 26610,
+        "rps": 886.7098744404823,
+        "duration_ms": {
+          "avg": 47.22196513716605,
+          "p50": 45.09225,
+          "p95": 78.06815999999999,
+          "p99": 110.50164699999998,
+          "max": 390.9093
+        },
+        "duration_all_ms": {
+          "avg": 47.22196513716605,
+          "p50": 45.09225,
+          "p95": 78.06815999999999,
+          "p99": 110.50164699999998
+        },
+        "failed_rate": 0,
+        "checks_rate": 1,
+        "status_distribution": {
+          "200": 26610
+        },
+        "data_received_Bps": 15096588.530210173,
+        "server_perf": {
+          "samples": 15,
+          "rss_peak_MiB": 247.6,
+          "event_loop_p95_max_ms": 37.9,
+          "event_loop_max_ms": 76.9,
+          "cpu_utilization_percent_last": 218.2
+        }
+      }
+    },
+    "L3": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 35731,
+        "rps": 1189.5885067166155,
+        "duration_ms": {
+          "avg": 93.92386038173198,
+          "p50": 93.855,
+          "p95": 159.272415,
+          "p99": 204.31402099999974,
+          "max": 622.5836
+        },
+        "duration_all_ms": {
+          "avg": 70.83959539055695,
+          "p50": 82.381,
+          "p95": 150.71249999999998,
+          "p99": 189.43120999999923
+        },
+        "failed_rate": 0.27564299907643225,
+        "checks_rate": 0.7243570009235678,
+        "status_distribution": {
+          "200": 25882,
+          "503": 9849
+        },
+        "data_received_Bps": 18954718.39056489,
+        "server_perf": {
+          "samples": 16,
+          "rss_peak_MiB": 267.3,
+          "event_loop_p95_max_ms": 49.4,
+          "event_loop_max_ms": 142.3,
+          "cpu_utilization_percent_last": 216.8
+        }
+      }
+    },
+    "L4": {
+      "exitCode": 99,
+      "summary": {
+        "http_reqs": 148726,
+        "rps": 4954.496903845853,
+        "duration_ms": {
+          "avg": 168.31522560756852,
+          "p50": 196.655,
+          "p95": 291.61202,
+          "p99": 344.25843999999995,
+          "max": 450.2299
+        },
+        "duration_all_ms": {
+          "avg": 42.29292221400402,
+          "p50": 18.2977,
+          "p95": 229.617125,
+          "p99": 287.768725
+        },
+        "failed_rate": 0.8387033874373008,
+        "checks_rate": 0.1612966125626992,
+        "status_distribution": {
+          "200": 23989,
+          "503": 124737
+        },
+        "data_received_Bps": 30654854.830152612,
+        "server_perf": {
+          "samples": 15,
+          "rss_peak_MiB": 277.7,
+          "event_loop_p95_max_ms": 34.6,
+          "event_loop_max_ms": 38,
+          "cpu_utilization_percent_last": 206.6
+        }
+      }
+    },
+    "L5": {
+      "exitCode": 99,
+      "summary": {
+        "http_reqs": 209771,
+        "rps": 6985.407826674426,
+        "duration_ms": {
+          "avg": 327.09858427970903,
+          "p50": 313.2331,
+          "p95": 710.4338399999999,
+          "p99": 753.4271,
+          "max": 812.3382
+        },
+        "duration_all_ms": {
+          "avg": 60.25115377721845,
+          "p50": 43.9245,
+          "p95": 69.5498,
+          "p99": 597.9696399999993
+        },
+        "failed_rate": 0.9376224549627927,
+        "checks_rate": 0.06237754503720724,
+        "status_distribution": {
+          "200": 13085,
+          "503": 196686
+        },
+        "data_received_Bps": 20319332.515345987,
+        "server_perf": {
+          "samples": 16,
+          "rss_peak_MiB": 346.3,
+          "event_loop_p95_max_ms": 26.8,
+          "event_loop_max_ms": 36.5,
+          "cpu_utilization_percent_last": 194.2
+        }
+      }
+    }
+  },
+  "extra": {
+    "L2_cached": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 51121,
+        "rps": 1703.789753870821,
+        "duration_ms": {
+          "avg": 24.465271917606792,
+          "p50": 25.894,
+          "p95": 35.6813,
+          "p99": 44.08118000000002,
+          "max": 99.6132
+        },
+        "duration_all_ms": {
+          "avg": 24.465271917606792,
+          "p50": 25.894,
+          "p95": 35.6813,
+          "p99": 44.08118000000002
+        },
+        "failed_rate": 0,
+        "checks_rate": 1,
+        "status_distribution": {
+          "200": 51121
+        },
+        "data_received_Bps": 29451923.62149266,
+        "server_perf": {
+          "samples": 16,
+          "rss_peak_MiB": 350.3,
+          "event_loop_p95_max_ms": 18.4,
+          "event_loop_max_ms": 19.9,
+          "cpu_utilization_percent_last": 205.9
+        }
+      }
+    },
+    "L2_uncached": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 52003,
+        "rps": 1733.2386155298027,
+        "duration_ms": {
+          "avg": 24.039696844413125,
+          "p50": 25.8506,
+          "p95": 35.22347,
+          "p99": 41.20696999999997,
+          "max": 66.7168
+        },
+        "duration_all_ms": {
+          "avg": 24.039696844413125,
+          "p50": 25.8506,
+          "p95": 35.22347,
+          "p99": 41.20696999999997
+        },
+        "failed_rate": 0,
+        "checks_rate": 1,
+        "status_distribution": {
+          "200": 52003
+        },
+        "data_received_Bps": 29634187.96321025,
+        "server_perf": {
+          "samples": 15,
+          "rss_peak_MiB": 349.3,
+          "event_loop_p95_max_ms": 17.4,
+          "event_loop_max_ms": 18.4,
+          "cpu_utilization_percent_last": 215.4
+        }
+      }
+    },
+    "L2_deploy_under_load": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 81346,
+        "rps": 1626.3124552034847,
+        "duration_ms": {
+          "avg": 27.606987970396858,
+          "p50": 27.3642,
+          "p95": 35.3888,
+          "p99": 41.48788000000001,
+          "max": 91.0386
+        },
+        "duration_all_ms": {
+          "avg": 27.60542184741783,
+          "p50": 27.3641,
+          "p95": 35.388375,
+          "p99": 41.487790000000004
+        },
+        "failed_rate": 0.00006146583728763553,
+        "checks_rate": 0.9999385341627124,
+        "status_distribution": {
+          "200": 81341
+        },
+        "data_received_Bps": 28144936.559759498,
+        "server_perf": {
+          "samples": 26,
+          "rss_peak_MiB": 347.4,
+          "event_loop_p95_max_ms": 19.3,
+          "event_loop_max_ms": 24.1,
+          "cpu_utilization_percent_last": 221.4
+        }
+      }
+    }
+  },
+  "finishedAt": "2026-12-21T16:57:32.609Z",
+  "k6Path": "C:\\Users\\BHUWAN~1.BHA\\AppData\\Local\\Temp\\k6bin\\k6-v0.54.0-windows-amd64\\k6.exe"
+}

@@ -130,7 +130,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
         </div>
 
         {query.isLoading ? (
-          <div className="space-y-2" aria-label="Loading deployments">
+          <div className="space-y-2" role="status" aria-label="Loading deployments">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-14 w-full" />
             ))}

@@ -1,7 +1,13 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Full-app renders (router + MSW + Recharts) exceed the 5s default test
+// timeout under coverage/parallel load on Windows (Phase 12.1 flake fix:
+// observed TestTimeoutError in full-suite and coverage runs while the
+// file passes in ~6s isolated).
+vi.setConfig({ testTimeout: 30000 });
 import { server } from "../../test/server.js";
 import { makeProjectDetail, makeUser, ok, sessionHandlers } from "../../test/fixtures.js";
 import { renderApp } from "../../test/render.js";

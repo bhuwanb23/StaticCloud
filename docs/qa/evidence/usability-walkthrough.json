@@ -1,0 +1,25 @@
+{
+  "kind": "scripted-operator substitute (no representative users; formal UAT is a Phase 13 limitation)",
+  "slug": "walkthrough-mxy8sn2g",
+  "projectId": "proj_mxy8sqq695e72fcf5d11f08d",
+  "targetCreateToPublishMs": 120000,
+  "createToPublishMs": 12639,
+  "createToPublishMet": true,
+  "timingsMs": {
+    "login": 3336,
+    "create_project": 11133,
+    "upload_and_publish_v1": 1505,
+    "create_to_publish_total": 12639,
+    "copy_url": 1585,
+    "update_v2": 4048,
+    "rollback": 1655,
+    "manage_collaborator": 1661,
+    "total_walkthrough": 37562
+  },
+  "errorsEncountered": 0,
+  "assistanceRequired": 0,
+  "notes": [
+    "published URL copied via Copy live URL: http://127.0.0.1:55292/sites/walkthrough-mxy8sn2g/"
+  ],
+  "finishedAt": "2026-12-22T05:07:55.643Z"
+}

@@ -1,0 +1,259 @@
+{
+  "startedAt": "2026-12-21T17:19:09.440Z",
+  "tool": "k6.exe v0.54.0 (commit/baba871c8a, go1.23.1, windows/amd64)",
+  "ramp": {
+    "VU100": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 53623,
+        "rps": 2741.5596360210066,
+        "p50": 75.73105000000001,
+        "p95": 100.2399,
+        "p99": 117.79653499999993,
+        "failed_rate": 0.6125170169516811,
+        "status_distribution": {
+          "200": 20778,
+          "503": 32845
+        },
+        "server_perf": {
+          "samples": 20,
+          "rss_peak_MiB": 251.8,
+          "event_loop_p95_max_ms": 19.5,
+          "cpu_utilization_percent_last": 202.9
+        }
+      }
+    },
+    "VU200": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 79660,
+        "rps": 4021.2245745443693,
+        "p50": 165.6593,
+        "p95": 223.24033999999997,
+        "p99": 331.3073809999996,
+        "failed_rate": 0.7938990710519709,
+        "status_distribution": {
+          "200": 16418,
+          "503": 63242
+        },
+        "server_perf": {
+          "samples": 20,
+          "rss_peak_MiB": 263.9,
+          "event_loop_p95_max_ms": 23.6,
+          "cpu_utilization_percent_last": 202.4
+        }
+      }
+    },
+    "VU300": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 95461,
+        "rps": 4651.656646819287,
+        "p50": 233.9837,
+        "p95": 389.58117999999996,
+        "p99": 518.0743199999998,
+        "failed_rate": 0.8521595206419376,
+        "status_distribution": {
+          "200": 14113,
+          "503": 81348
+        },
+        "server_perf": {
+          "samples": 21,
+          "rss_peak_MiB": 278.3,
+          "event_loop_p95_max_ms": 38.8,
+          "cpu_utilization_percent_last": 194.5
+        }
+      }
+    },
+    "VU450": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 118605,
+        "rps": 5538.395321902552,
+        "p50": 274.869,
+        "p95": 621.0225,
+        "p99": 688.6502230000004,
+        "failed_rate": 0.9008136250579655,
+        "status_distribution": {
+          "200": 11764,
+          "503": 106841
+        },
+        "server_perf": {
+          "samples": 22,
+          "rss_peak_MiB": 306.9,
+          "event_loop_p95_max_ms": 33,
+          "cpu_utilization_percent_last": 185.2
+        }
+      }
+    },
+    "VU600": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 133459,
+        "rps": 6051.861302978404,
+        "p50": 180.8318,
+        "p95": 875.9001199999997,
+        "p99": 1002.5390400000006,
+        "failed_rate": 0.9245086505968125,
+        "status_distribution": {
+          "200": 10075,
+          "503": 123384
+        },
+        "server_perf": {
+          "samples": 22,
+          "rss_peak_MiB": 306.2,
+          "event_loop_p95_max_ms": 32.3,
+          "cpu_utilization_percent_last": 177.6
+        }
+      }
+    }
+  },
+  "recovery": {
+    "first_200_after_ms": 3,
+    "probe": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 21943,
+        "rps": 1216.6225672635703,
+        "p50": 6.5292,
+        "p95": 11.92468999999999,
+        "p99": 17.000341999999993,
+        "failed_rate": 0,
+        "status_distribution": {
+          "200": 21943
+        },
+        "server_perf": {
+          "samples": 18,
+          "rss_peak_MiB": 307.8,
+          "event_loop_p95_max_ms": 18.9,
+          "cpu_utilization_percent_last": 190.5
+        }
+      }
+    }
+  },
+  "largeAsset": {
+    "exitCode": 0,
+    "summary": {
+      "http_reqs": 29524,
+      "rps": 1390.8976845835919,
+      "p50": 15.41025,
+      "p95": 23.680509999999998,
+      "p99": 32.32287800000008,
+      "failed_rate": 0,
+      "status_distribution": {
+        "200": 29524
+      },
+      "server_perf": {
+        "samples": 21,
+        "rss_peak_MiB": 315,
+        "event_loop_p95_max_ms": 18.5,
+        "cpu_utilization_percent_last": 202.5
+      }
+    }
+  },
+  "concurrentUploads": {
+    "attempts": 55023,
+    "status_counts": {
+      "202": 72,
+      "429": 111,
+      "503": 54840
+    },
+    "accepted": 72,
+    "published": 1,
+    "failed_or_cancelled": 68,
+    "unfinished_after_120s": 3,
+    "upload_latency_ms": {
+      "p50": 2,
+      "p95": 5,
+      "max": 1927
+    },
+    "server_health_after": 200,
+    "server_log_tail": "",
+    "errors_sample": []
+  },
+  "integrity": {
+    "load-small": {
+      "status": 200,
+      "bytes_match_fixture": true
+    },
+    "load-react": {
+      "status": 200,
+      "bytes_match_fixture": true
+    },
+    "load-images": {
+      "status": 200,
+      "bytes_match_fixture": true
+    },
+    "stress-big": {
+      "status": 200,
+      "bytes_match_fixture": true
+    }
+  },
+  "defaultLimiter": {
+    "exitCode": 0,
+    "summary": {
+      "http_reqs": 173588,
+      "rps": 8265.975145284914,
+      "p50": 2.7779,
+      "p95": 16.402029999999996,
+      "p99": 17.832496000000006,
+      "failed_rate": 0.987216858308178,
+      "status_distribution": {
+        "200": 2219,
+        "429": 171369
+      },
+      "server_perf": {
+        "samples": 21,
+        "rss_peak_MiB": 149.9,
+        "event_loop_p95_max_ms": 18.4,
+        "cpu_utilization_percent_last": 113.7
+      }
+    }
+  },
+  "storageQuota": {
+    "attempts": [
+      {
+        "status": 202,
+        "code": null,
+        "keeper_still_serves": true
+      },
+      {
+        "status": 202,
+        "code": null,
+        "keeper_still_serves": true
+      },
+      {
+        "status": 202,
+        "code": null,
+        "keeper_still_serves": true
+      },
+      {
+        "status": 202,
+        "code": null,
+        "keeper_still_serves": true
+      },
+      {
+        "status": 202,
+        "code": null,
+        "keeper_still_serves": true
+      },
+      {
+        "status": 202,
+        "code": null,
+        "keeper_still_serves": true
+      },
+      {
+        "status": 202,
+        "code": null,
+        "keeper_still_serves": true
+      },
+      {
+        "status": 202,
+        "code": null,
+        "keeper_still_serves": true
+      }
+    ],
+    "health_ready": 200
+  },
+  "finishedAt": "2026-12-21T17:29:25.257Z"
+}

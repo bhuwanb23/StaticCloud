@@ -1,0 +1,44 @@
+{
+  "tool": "k6.exe v0.54.0 (commit/baba871c8a, go1.23.1, windows/amd64)",
+  "base": "http://127.0.0.1:58691",
+  "startedAt": "2026-12-21T17:01:22.748Z",
+  "levels": {},
+  "extra": {
+    "L2_cached": {
+      "exitCode": 0,
+      "summary": {
+        "http_reqs": 131189,
+        "rps": 4371.479198011557,
+        "duration_ms": {
+          "avg": 9.448375613046775,
+          "p50": 10.1509,
+          "p95": 14.4217,
+          "p99": 16.92373999999999,
+          "max": 47.3907
+        },
+        "duration_all_ms": {
+          "avg": 9.448375613046775,
+          "p50": 10.1509,
+          "p95": 14.4217,
+          "p99": 16.92373999999999
+        },
+        "failed_rate": 0,
+        "checks_rate": 1,
+        "status_distribution": {
+          "200": 950,
+          "304": 130239
+        },
+        "data_received_Bps": 4107924.643507969,
+        "server_perf": {
+          "samples": 15,
+          "rss_peak_MiB": 206.7,
+          "event_loop_p95_max_ms": 17.7,
+          "event_loop_max_ms": 21.8,
+          "cpu_utilization_percent_last": 230.9
+        }
+      }
+    }
+  },
+  "finishedAt": "2026-12-21T17:02:21.830Z",
+  "k6Path": "C:\\Users\\BHUWAN~1.BHA\\AppData\\Local\\Temp\\k6bin\\k6-v0.54.0-windows-amd64\\k6.exe"
+}

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../app.js";
+import { isFingerprinted } from "./cache-policy.js";
 
 let root: string;
 let app: FastifyInstance;
@@ -133,5 +134,24 @@ describe("HTTP cache engine (3.8)", () => {
     });
     expect(res.statusCode).toBe(304);
     expect(res.body).toBe("");
+  });
+});
+
+describe("isFingerprinted (DEFECT-002 regression)", () => {
+  it("detects hex hashes (legacy) and Vite alphanumeric hashes", () => {
+    expect(isFingerprinted("assets/index-a1b2c3d4.js")).toBe(true);
+    expect(isFingerprinted("assets/index-D9PjCkCU.js")).toBe(true); // Vite fixture
+    expect(isFingerprinted("assets/index-tWhvklsx.js")).toBe(true); // Vite, no digit
+    expect(isFingerprinted("assets/index-xkcd1234.js")).toBe(true); // digit + beyond-hex
+    expect(isFingerprinted("assets/app-1a2B3c4D.css")).toBe(true);
+  });
+
+  it("does not flag ordinary filenames (false positives would pin mutable URLs)", () => {
+    expect(isFingerprinted("assets/plain.js")).toBe(false);
+    expect(isFingerprinted("assets/my-long-name.js")).toBe(false);
+    expect(isFingerprinted("assets/styles-conference.css")).toBe(false);
+    expect(isFingerprinted("assets/main_bundle.js")).toBe(false);
+    expect(isFingerprinted("assets/archive.tar.gz")).toBe(false);
+    expect(isFingerprinted("assets/release-2024-report.js")).toBe(false);
   });
 });

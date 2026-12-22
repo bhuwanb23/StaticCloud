@@ -1,0 +1,186 @@
+{
+  "startedAt": "2026-12-22T04:21:23.392Z",
+  "checks": [
+    {
+      "name": "seed viewer user",
+      "pass": true,
+      "detail": "status=201 id=user_mxy75hgidcf260a1b9ba3e10"
+    },
+    {
+      "name": "create project",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "add viewer member",
+      "pass": true,
+      "detail": "status=201 {\"ok\":true,\"data\":{\"ownerId\":\"user_mxy75h86b82573af80ca5e13\",\"members\":[{\"userId\":\"user_mxy75h86b82573af80ca5e13\",\"role\":\"owner\",\"status\":\"active\"},{\"userId\":\"u"
+    },
+    {
+      "name": "v2 active before backup",
+      "pass": true,
+      "detail": "f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5"
+    },
+    {
+      "name": "external backup captured",
+      "pass": true,
+      "detail": "status=200 bytes=212169 ms=464"
+    },
+    {
+      "name": "v3 (post-backup) active on A",
+      "pass": true,
+      "detail": "6d9672e0c2fa9189b0250601e8e06dc94f6fe43e7bed7bd019dcfa7c81b89308"
+    },
+    {
+      "name": "DATA_ROOT A destroyed",
+      "pass": true,
+      "detail": "C:\\Users\\BHUWAN~1.BHA\\AppData\\Local\\Temp\\sc-drill-AXihpD\\a"
+    },
+    {
+      "name": "restore staged from external backup",
+      "pass": true,
+      "detail": "status=200 ms=540 {\"ok\":true,\"data\":{\"staged\":true,\"restartRequired\":true,\"asideDirName\":\".pre-restore-1797913299280\",\"backupManifestSha256\":\"666c9ac1b2062729b58c3ae8dbec271f86e8bb0e104e9dd403389f8642706fca\",\"counts\":{"
+    },
+    {
+      "name": "restored server ready",
+      "pass": true,
+      "detail": "loss-to-ready=3373ms boot=1287ms"
+    },
+    {
+      "name": "pre-loss session invalidated",
+      "pass": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "project restored with same id/slug",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "active release is v2, byte-identical (v3 lost = exact RPO)",
+      "pass": true,
+      "detail": "served=f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5 v2=f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5"
+    },
+    {
+      "name": "users restored (viewer1 present)",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "memberships restored (viewer role)",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "metadata integrity: no findings",
+      "pass": true,
+      "detail": "status=200 findings=0"
+    },
+    {
+      "name": "release integrity: all verified after restore",
+      "pass": true,
+      "detail": "status=200 releases=2 states=verified,verified"
+    },
+    {
+      "name": "new deploy works after restore (v4 active)",
+      "pass": true,
+      "detail": "6d9672e0c2fa9189b0250601e8e06dc94f6fe43e7bed7bd019dcfa7c81b89308"
+    },
+    {
+      "name": "rollback accepted after restore",
+      "pass": true,
+      "detail": "status=200 {\"ok\":true,\"data\":{\"deployment\":{\"schemaVersion\":1,\"id\":\"dep_mxy75r1f0762fc64a3a9f65c\",\"projectId\":\"proj_mxy75hhk775de80bdddb088c\",\"initiatedBy\":\"user_mxy75h86b"
+    },
+    {
+      "name": "rollback restored v2 content",
+      "pass": true,
+      "detail": "f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5"
+    },
+    {
+      "name": "restart persistence: project + active content intact",
+      "pass": true,
+      "detail": "project=200 served=f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5"
+    }
+  ],
+  "steps": {
+    "preBackup": {
+      "projectId": "proj_mxy75hhk775de80bdddb088c",
+      "viewerId": "user_mxy75hgidcf260a1b9ba3e10",
+      "v1": {
+        "indexSha256": "fbcf7bd4285373a75b599b617f44d37de0f94928e762b2a41e42b864896295ba"
+      },
+      "v2": {
+        "indexSha256": "f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5"
+      },
+      "served": {
+        "status": 200,
+        "sha256": "f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5"
+      }
+    },
+    "backup": {
+      "ms": 464,
+      "encryptedBytes": 212169,
+      "encryptedSha256": "20aa5fc0882221a69603a249fb068e8ebb6b4ccd17ea63874e51a9aba20cccde",
+      "plaintextSha256Header": "d5c19f8a7a3987ca82bcbb855a5a571f0933e53e160351181aaffe813cec3100"
+    },
+    "postBackupCommit": {
+      "v3": {
+        "indexSha256": "6d9672e0c2fa9189b0250601e8e06dc94f6fe43e7bed7bd019dcfa7c81b89308"
+      },
+      "served": {
+        "status": 200,
+        "sha256": "6d9672e0c2fa9189b0250601e8e06dc94f6fe43e7bed7bd019dcfa7c81b89308"
+      }
+    },
+    "restoreStage": {
+      "ms": 540,
+      "response": {
+        "staged": true,
+        "restartRequired": true,
+        "asideDirName": ".pre-restore-1797913299280",
+        "backupManifestSha256": "666c9ac1b2062729b58c3ae8dbec271f86e8bb0e104e9dd403389f8642706fca",
+        "counts": {
+          "projects": 1,
+          "releases": 2,
+          "deployments": 2,
+          "users": 2,
+          "ownerships": 1
+        },
+        "warnings": []
+      }
+    },
+    "timings": {
+      "backupMs": 464,
+      "stageMs": 540,
+      "restoredBootMs": 1287,
+      "lossToRestoredReadyMs": 3373
+    },
+    "integrityFindings": [],
+    "verifyReleases": {
+      "status": 200,
+      "states": ["verified", "verified"]
+    },
+    "postRestoreDeployRollback": {
+      "v4": {
+        "indexSha256": "6d9672e0c2fa9189b0250601e8e06dc94f6fe43e7bed7bd019dcfa7c81b89308"
+      },
+      "rollbackStatus": 200,
+      "servedAfterRollback": {
+        "status": 200,
+        "sha256": "f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5"
+      }
+    },
+    "restartPersistence": {
+      "projectStatus": 200,
+      "served": {
+        "status": 200,
+        "sha256": "f14eca53bcf8ff473837b76bc02e8718f447f9dc4ec49c53eba50e0fece17fd5"
+      }
+    }
+  },
+  "finishedAt": "2026-12-22T04:21:46.540Z",
+  "summary": {
+    "passed": 20,
+    "failed": 0
+  }
+}

@@ -95,7 +95,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
 
   if (membersQuery.isLoading) {
     return (
-      <div className="space-y-2" aria-label="Loading members">
+      <div className="space-y-2" role="status" aria-label="Loading members">
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-14 w-full" />
         ))}

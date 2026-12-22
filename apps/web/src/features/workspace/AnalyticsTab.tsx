@@ -40,7 +40,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
       </div>
 
       {analytics.isLoading ? (
-        <div className="space-y-4" aria-label="Loading project analytics">
+        <div className="space-y-4" role="status" aria-label="Loading project analytics">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Skeleton className="h-24" />
             <Skeleton className="h-24" />

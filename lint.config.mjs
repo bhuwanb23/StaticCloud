@@ -35,4 +35,22 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Test/E2E/QA-runner code legitimately trafficks in untyped JSON
+    // payloads and page.evaluate results; keep the strict rule for
+    // product code only.
+    files: ["**/*.test.{ts,tsx}", "e2e/**/*.ts", "scripts/qa/**/*.mjs"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "off",
+    },
+  },
+  {
+    // k6 scripts run inside the k6 runtime, which provides __ENV.
+    files: ["scripts/qa/**/*.k6.js"],
+    languageOptions: {
+      globals: {
+        __ENV: "readonly",
+      },
+    },
+  },
 );

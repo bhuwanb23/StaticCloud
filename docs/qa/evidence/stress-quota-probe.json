@@ -1,0 +1,177 @@
+{
+  "startedAt": "2026-12-21T17:30:00.051Z",
+  "q1_sequential_quota": [
+    {
+      "i": 0,
+      "http": 202,
+      "code": null,
+      "terminal": "published",
+      "keeper_still_serves": true
+    },
+    {
+      "i": 1,
+      "http": 202,
+      "code": null,
+      "terminal": "published",
+      "keeper_still_serves": true
+    },
+    {
+      "i": 2,
+      "http": 202,
+      "code": null,
+      "terminal": "published",
+      "keeper_still_serves": true
+    },
+    {
+      "i": 3,
+      "http": 202,
+      "code": null,
+      "terminal": "published",
+      "keeper_still_serves": true
+    },
+    {
+      "i": 4,
+      "http": 202,
+      "code": null,
+      "terminal": "failed",
+      "failureCode": "quota_exceeded",
+      "recordStatus": "failed",
+      "keeper_still_serves": true
+    },
+    {
+      "i": 5,
+      "http": 202,
+      "code": null,
+      "terminal": "failed",
+      "failureCode": "quota_exceeded",
+      "recordStatus": "failed",
+      "keeper_still_serves": true
+    },
+    {
+      "i": 6,
+      "http": 202,
+      "code": null,
+      "terminal": "failed",
+      "failureCode": "quota_exceeded",
+      "recordStatus": "failed",
+      "keeper_still_serves": true
+    },
+    {
+      "i": 7,
+      "http": 202,
+      "code": null,
+      "terminal": "failed",
+      "failureCode": "quota_exceeded",
+      "recordStatus": "failed",
+      "keeper_still_serves": true
+    }
+  ],
+  "q2_concurrent": [
+    {
+      "i": 0,
+      "http": 202,
+      "id": "dep_mxxjvwzf6ff10dad09e96e3e",
+      "terminal": "failed",
+      "failureCode": "quota_exceeded"
+    },
+    {
+      "i": 1,
+      "http": 202,
+      "id": "dep_mxxjvx0c897ef80bbd541372",
+      "terminal": "failed",
+      "failureCode": "quota_exceeded"
+    },
+    {
+      "i": 2,
+      "http": 429,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 3,
+      "http": 429,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 4,
+      "http": 429,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 5,
+      "http": 429,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 6,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 7,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 8,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 9,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 10,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 11,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 12,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 13,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 14,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    },
+    {
+      "i": 15,
+      "http": 503,
+      "id": null,
+      "terminal": "rejected"
+    }
+  ],
+  "q2_tally": {
+    "202/failed/quota_exceeded": 2,
+    "429/rejected": 4,
+    "503/rejected": 10
+  },
+  "q2_race_site_status": 200,
+  "health_ready": 200,
+  "finishedAt": "2026-12-21T17:30:14.167Z"
+}

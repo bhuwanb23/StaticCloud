@@ -18,7 +18,7 @@ export function ResourcesTab({ range }: { range: TimeRange }) {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-4" aria-label="Loading resource metrics">
+      <div className="space-y-4" role="status" aria-label="Loading resource metrics">
         <Skeleton className="h-24" />
         <Skeleton className="h-72" />
       </div>

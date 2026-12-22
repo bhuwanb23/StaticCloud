@@ -111,7 +111,7 @@ export function AuditPage() {
       </div>
 
       {query.isLoading ? (
-        <div className="space-y-2" aria-label="Loading audit events">
+        <div className="space-y-2" role="status" aria-label="Loading audit events">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}

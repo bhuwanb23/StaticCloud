@@ -5,6 +5,7 @@ import {
   verifyReleaseManifest,
 } from "../storage/integrity.js";
 import type { StorageServices } from "../storage/index.js";
+import { notFoundError } from "../errors.js";
 
 /**
  * Release integrity service (Phase 11.5, REL-05).
@@ -84,11 +85,20 @@ export class ReleaseIntegrityService {
     return this.#lastBackgroundScan;
   }
 
+  /** Phase 12.2 contract fix: a missing project is a 404, not an empty/missing result. */
+  async #projectOr404(projectId: string): Promise<void> {
+    const project = await this.#storage.repositories.projects
+      .get(projectId)
+      .catch(() => null);
+    if (!project) throw notFoundError("Project not found");
+  }
+
   async verifyRelease(
     projectId: string,
     releaseId: string,
     mode: ReleaseVerifyMode = "full",
   ): Promise<ReleaseIntegrityResult> {
+    await this.#projectOr404(projectId);
     const verifiedAt = new Date().toISOString();
     const effectiveMode: ReleaseVerifyMode = mode === "targeted" ? "full" : mode;
     const result = (
@@ -142,6 +152,7 @@ export class ReleaseIntegrityService {
     projectId: string,
     mode: ReleaseVerifyMode = "full",
   ): Promise<ReleaseIntegrityResult[]> {
+    await this.#projectOr404(projectId);
     const results: ReleaseIntegrityResult[] = [];
     let page = 1;
     for (;;) {

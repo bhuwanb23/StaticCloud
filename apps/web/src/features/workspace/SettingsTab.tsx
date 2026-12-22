@@ -257,7 +257,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
 
   if (configQuery.isLoading) {
     return (
-      <div className="space-y-4" aria-label="Loading settings">
+      <div className="space-y-4" role="status" aria-label="Loading settings">
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-44 w-full" />
         ))}

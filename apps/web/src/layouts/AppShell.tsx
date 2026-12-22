@@ -181,12 +181,15 @@ function UserMenu() {
         <button
           type="button"
           className="flex items-center gap-2.5 rounded-full border border-line bg-surface-2 py-1 pl-1 pr-2.5 text-sm transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring outline-none"
-          aria-label={`Account menu for ${user.displayName}`}
         >
-          <span className="flex size-7 items-center justify-center rounded-full bg-[var(--gradient-brand)] text-xs font-semibold text-white">
+          <span
+            aria-hidden="true"
+            className="flex size-7 items-center justify-center rounded-full bg-[var(--gradient-brand)] text-xs font-semibold text-white"
+          >
             {initials(user.displayName)}
           </span>
           <span className="hidden max-w-36 truncate font-medium text-ink sm:block">
+            <span className="sr-only">Account menu for </span>
             {user.displayName}
           </span>
           <ChevronDown className="size-4 text-ink-faint" aria-hidden="true" />
@@ -335,7 +338,7 @@ export function AppShell() {
       />
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[80] focus:rounded-md focus:bg-accent focus:px-3 focus:py-2 focus:text-sm focus:text-on-accent"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[80] focus:rounded-md focus:bg-accent-solid focus:px-3 focus:py-2 focus:text-sm focus:text-on-accent"
       >
         Skip to content
       </a>

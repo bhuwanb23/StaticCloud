@@ -17,12 +17,34 @@ export function etagFor(
   return encoding === "identity" ? `"${entry.sha256}"` : `"${entry.sha256}-${encoding}"`;
 }
 
-const FINGERPRINT_RE = /[-._][0-9a-f]{8,}\.[^./]+$/i;
+const FINGERPRINT_RE = /[-._]([A-Za-z0-9]{8,})\.[^./]+$/;
 
-/** True for content-fingerprinted filenames like `index-a1b2c3d4.js`. */
+/**
+ * True for content-fingerprinted filenames like `index-a1b2c3d4.js`
+ * (hex hashes) or Vite's alphanumeric hashes (`index-D9PjCkCU.js`,
+ * `index-tWhvklsx.js`). DEFECT-002 (§12.3/§12.14): the original
+ * hex-only regex missed Vite's mixed-case alphanumeric hashes, so
+ * they under-cached at 1h instead of `immutable`. The widened rule
+ * stays conservative — a false positive would pin a mutable filename
+ * in caches for a year, so an 8+ char alphanumeric segment counts as
+ * a hash only when it is hex, mixed-case (upper+lower), or mixes a
+ * digit with a letter beyond hex. Plain words (`my-long-name.js`,
+ * `styles-conference.css`) stay unfingerprinted; an all-lowercase
+ * non-hex hash without digits may still under-cache (safe direction).
+ */
 export function isFingerprinted(relativePath: string): boolean {
   const base = relativePath.split("/").pop() ?? "";
-  return FINGERPRINT_RE.test(base);
+  const match = FINGERPRINT_RE.exec(base);
+  if (!match) return false;
+  const segment = match[1] ?? "";
+  if (!segment) return false;
+  if (/^[0-9a-fA-F]+$/.test(segment)) return true;
+  const hasUpper = /[A-Z]/.test(segment);
+  const hasLower = /[a-z]/.test(segment);
+  if (hasUpper && hasLower) return true;
+  const hasDigit = /\d/.test(segment);
+  const hasBeyondHexLetter = /[g-zG-Z]/.test(segment);
+  return hasDigit && hasBeyondHexLetter && hasLower;
 }
 
 export type CachePreset = "standard" | "conservative" | "optimized";

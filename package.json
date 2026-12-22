@@ -18,6 +18,7 @@
     "test": "npm run test --workspace @staticcloud/shared && npm run test --workspace @staticcloud/api && npm run test --workspace @staticcloud/web",
     "typecheck": "npm run build --workspace @staticcloud/shared && npm run typecheck --workspace @staticcloud/api && npm run typecheck --workspace @staticcloud/web",
     "smoke:production": "node scripts/production-smoke.mjs",
+    "test:e2e": "npm run build && playwright test",
     "package:production": "node scripts/package-production.mjs"
   },
   "prettier": {
@@ -33,10 +34,14 @@
     ]
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "axe-core": "^4.14.1",
     "concurrently": "^9.0.0",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fast-check": "^5.0.1",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",

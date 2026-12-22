@@ -92,7 +92,7 @@ function RecentDeployments() {
 
   if (recent.isLoading) {
     return (
-      <div className="space-y-3" aria-label="Loading recent deployments">
+      <div className="space-y-3" role="status" aria-label="Loading recent deployments">
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-14 w-full" />
         ))}

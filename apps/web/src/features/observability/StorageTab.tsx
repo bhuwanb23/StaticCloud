@@ -26,7 +26,7 @@ export function StorageTab() {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-4" aria-label="Loading storage metrics">
+      <div className="space-y-4" role="status" aria-label="Loading storage metrics">
         <Skeleton className="h-24" />
         <Skeleton className="h-64" />
       </div>

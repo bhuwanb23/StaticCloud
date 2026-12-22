@@ -17,12 +17,18 @@
 
   --ink: #e9edf7;
   --ink-muted: #9aa7c2;
-  --ink-faint: #64718f;
+  /* WCAG 2.2 AA: >= 4.5:1 on every surface incl. surface-3 (Phase 12 axe gate). */
+  --ink-faint: #8694b3;
 
   --accent: #6366f1;
   --accent-strong: #818cf8;
   --accent-soft: rgba(99, 102, 241, 0.16);
   --on-accent: #ffffff;
+  /* Filled-button backgrounds: white text on these solids meets AA (>= 4.5:1),
+     unlike the brighter text/decorative tokens above. */
+  --accent-solid: #5558e8;
+  --danger-solid: #dc2626;
+  --success-solid: #047857;
 
   --success: #34d399;
   --success-soft: rgba(52, 211, 153, 0.12);
@@ -63,12 +69,15 @@
 
   --ink: #141b2e;
   --ink-muted: #55637d;
-  --ink-faint: #5f6f8f;
+  --ink-faint: #556480;
 
   --accent: #4f46e5;
   --accent-strong: #4338ca;
   --accent-soft: rgba(79, 70, 229, 0.1);
   --on-accent: #ffffff;
+  --accent-solid: #4f46e5;
+  --danger-solid: #dc2626;
+  --success-solid: #047857;
 
   --success: #059669;
   --success-soft: rgba(5, 150, 105, 0.1);

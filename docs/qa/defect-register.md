@@ -1,0 +1,123 @@
+# Phase 12.14 — Defect Register
+
+Blueprint: `docs/plans/phase_12.md` §12.14.1 (P0–P4), §12.14.2 (record
+fields), QA-09 lifecycle (detect → reproduce → classify → fix → regression
+test → targeted + integration re-runs → close on verification). Every
+Phase 12 finding is entered here; severities per §12.14.1. No commits are
+made by QA — "fix reference" describes the working-tree change for the
+user's commit.
+
+**Summary: P0 = 0 open, P1 = 0 open.** AC-17 (no P0/P1 remain) is met.
+Open items are P4 only.
+
+---
+
+## DEFECT-001 — verify-releases returned 200-empty for nonexistent projects
+
+- **Module:** `apps/api/src/reliability/release-integrity.ts` · **Environment:** A (Vitest inject)
+- **Reproduction:** `POST /api/v1/admin/reliability/projects/<missing-id>/verify-releases` (§12.2 contract probe).
+- **Expected:** 404 (project does not exist). **Actual:** 200 with an empty/missing result — indistinguishable from "verified, nothing to check".
+- **Severity:** P3 (contract correctness; no data risk) · **Root cause:** `verifyProject` iterated releases without a project-existence check.
+- **Fix:** `#projectOr404` guard in `ReleaseIntegrityService` (404 on missing project). **Verification:** `release-integrity.test.ts` green after change; §12.2 matrix re-check. **Regression test:** existing suite + contract assertion. **Status: Fixed + verified (§12.2).**
+
+## DEFECT-002 — Vite alphanumeric asset hashes missed the fingerprint detector
+
+- **Module:** `apps/api/src/hosting/cache-policy.ts` · **Environment:** A + B
+- **Reproduction:** deploy WEB-02 (React/Vite, `index-D9PjCkCU.js`); GET the asset → `Cache-Control: public, max-age=3600`.
+- **Expected:** fingerprinted assets are `max-age=31536000, immutable`. **Actual:** 1h standard class.
+- **Severity:** P3 (performance/caching only; under-caching is the safe direction — never stale) · **Root cause:** fingerprint regex was hex-only (`[0-9a-f]{8,}`); Vite hashes are mixed-case alphanumeric.
+- **Fix (§12.14, pre-freeze approved fix):** conservative widened detector — an 8+ char alphanumeric segment is a hash iff hex, mixed-case, or digit+beyond-hex-letter; plain filenames stay unfingerprinted (a false positive would pin a mutable URL for a year). Residual: all-lowercase non-hex hashes without digits may still under-cache (safe).
+- **Verification:** `hosting-cache.test.ts` new `isFingerprinted` unit cases (5 positive incl. both real fixture hashes, 6 negatives) + `hosting-compat.test.ts` WEB-02 assertion flipped to immutable; targeted re-run **15/15 pass** (§12.14.3 expansion: hosting compat + cache suites). **Regression tests:** the above. **Status: Fixed + verified (§12.14).**
+
+## DEFECT-003 — Production dashboard shipped with no CSS
+
+- **Module:** `apps/web/src/main.tsx` · **Environment:** B (compiled production build, real Chromium)
+- **Reproduction:** build web app, open `/admin/` in a browser → completely unstyled console; JS-only bundle emitted.
+- **Expected:** styled dashboard. **Actual:** no stylesheet loaded.
+- **Severity:** P1 (critical functionality/presentation broken in production; unit tests never noticed — jsdom ignores CSS) · **Root cause:** `main.tsx` never imported `./styles.css`.
+- **Fix:** the missing import (one line). **Verification:** E2E gate screenshots/axe/target-size checks exercise real layout; production CSS now emitted (~46.9 kB). **Regression test:** `e2e/responsive-a11y.spec.ts` + workflows against the built bundle (§12.7, re-run at §12.14 gates). **Status: Fixed + verified (§12.7).**
+
+## DEFECT-004 — WCAG AA contrast failures on filled buttons and faint text
+
+- **Module:** `apps/web/src/styles/tokens.css`, button/step components · **Environment:** B (axe-core in Chromium)
+- **Reproduction:** axe scan of login + dashboard → white-on-token contrast 4.46:1 (accent), 2.77:1 (danger), 1.92:1 (success); `--ink-faint` ~3.9:1 — all < 4.5:1.
+- **Severity:** P2 (major accessibility degradation, serious-level axe findings) · **Root cause:** accent/danger/success tokens chosen without white-text contrast budget.
+- **Fix:** dedicated `*-solid` tokens for filled surfaces (accent-solid #5558e8 5.32:1, danger-solid #dc2626 4.83:1, success-solid #047857 5.48:1) + AA-safe `--ink-faint`. **Verification:** recomputation + axe gate 0 violations (§12.7, responsive-a11y). **Regression test:** axe specs. **Status: Fixed + verified (§12.7).**
+
+## DEFECT-005 — Account-menu button accessible name omitted visible text
+
+- **Module:** `apps/web/src/layouts/AppShell.tsx` · **Environment:** B (axe `label-content-name-mismatch`, serious)
+- **Reproduction:** axe scan → `aria-label` renamed the button without its visible avatar initials.
+- **Severity:** P3 (single-component a11y naming) · **Root cause:** whole-label `aria-label` overriding content.
+- **Fix:** initials `aria-hidden`; accessible name from content with sr-only prefix. **Verification:** axe gate clean. **Status: Fixed + verified (§12.7).**
+
+## DEFECT-006 — Lifecycle writes produce no audit-store records
+
+- **Module:** project create/archive/disable/enable routes · **Environment:** A (§12.8 race assertions)
+- **Reproduction:** create/archive a project → audit-events store has no record (activity timeline is synthesized from metadata such as `archivedAt`). Delete, membership, ownership, authz-denied, and password-reset operations **do** audit.
+- **Expected (§12.2.2 per-endpoint audit):** an audit event per lifecycle mutation. **Actual:** none for these four transitions.
+- **Severity:** P4 (observability completeness; no correctness/security impact — state is consistent and timeline renders from metadata) · **Status: Open (backlog).** Fix would add audit records at the four lifecycle write sites + assertions in §12.8 races 1/4 (currently asserting the implemented contract, with a note).
+
+## DEFECT-007 — Delete-during-upload policy diverges from blueprint wording
+
+- **Module:** deployment lifecycle guard · **Environment:** A (§12.8 race 3)
+- **Expected (blueprint §12.8.1):** "publication blocked". **Actual:** DELETE is refused 409 while a non-terminal deployment exists (stronger: the delete, not the publish, is blocked); no torn state under either ordering.
+- **Severity:** P4 informational (policy/documentation divergence; safety invariant holds) · **Status: Open (documentation alignment; test asserts the disjunction so either future policy stays covered).**
+
+## DEFECT-008 — Retention-count gate surfaces as `quota_exceeded`
+
+- **Module:** deployment finalize path (`deployments/queue.ts` quota check + retention gate) · **Environment:** B (§12.10 probe)
+- **Reproduction:** 6th rapid deploy at default `maxRetainedReleases=5` → deployment `failed/quota_exceeded` at 59% of byte quota.
+- **Expected:** behavior is by design (Phase 4.12 DEP-11 retained-count gate + min-age cleanup eligibility); the **label** misleads (count limit reported as byte quota).
+- **Severity:** P4 (operator-UX labeling; fail-safe behavior correct, active release untouched) · **Status: Open (backlog):** distinct failure code/message for retention-count blocks.
+
+## DEFECT-009 — Empty-string env values silently coerce to 0
+
+- **Module:** `apps/api/src/config.ts` (Zod coercion) · **Environment:** A (§12.1)
+- **Reproduction:** `BACKUP_LOCAL_RETENTION=""` accepted as 0 (`Number("") === 0`).
+- **Severity:** P4 (harmless in tested paths; operator surprise possible) · **Status: Open (backlog):** reject empty strings for coerced numeric env vars.
+
+---
+
+## DEFECT-010 — parse5/jsdom high-severity advisory appeared mid-gate
+
+- **Module:** devDependencies (`apps/web` test stack: jsdom → parse5) · **Environment:** registry (advisory published during §12.14 gate runs; audit was 0 earlier on 2026-12-21)
+- **Reproduction:** `npm audit` → parse5 GHSA-wp8c-jm64-5g84 (DoS via incorrect low-surrogate pairing), jsdom 26.1.0 affected via parse5 7.3.0 — 2 high.
+- **Severity:** P3 (test-only transitive dependency; the shipped runtime never parses HTML with parse5) · **Root cause:** upstream advisory against parse5 ≤ 8.1.0.
+- **Fix (pre-freeze approved):** bump web devDependency jsdom 26.1.0 → 29.1.1 (the audit-recommended fixed line). **Verification:** `npm audit` back to **0 vulnerabilities**; web suite re-run **45/45** on jsdom 29; API suite uses no jsdom environment (verified by annotation search), unaffected. **Status: Fixed + verified (§12.14).**
+
+## DEFECT-011 — `aria-label` on role-less loading containers (axe `aria-prohibited-attr`, serious)
+
+- **Module:** web loading skeletons (17 sites: `OverviewPage` + deployments/workspace/observability/admin/account loading states) · **Environment:** B (axe-core, Chromium; §12.14 full-E2E gate)
+- **Reproduction:** dashboard axe scan while "Loading recent deployments" skeleton is mounted → serious `aria-prohibited-attr`: `aria-label cannot be used on "div" elements with no valid role attribute`. Timing-dependent (only fires when scan lands during loading), which is why §12.7 passed.
+- **Severity:** P3 (transient loading states; screen-reader users lose the loading announcement) · **Root cause:** copy-pasted skeleton pattern `aria-label` without a role.
+- **Fix (§12.14, pre-freeze approved):** `role="status"` on all 17 loading containers (systematic sweep of the pattern class per §12.14.3). **Verification:** full `test:e2e` re-run green incl. dashboard axe (see validation report). **Regression test:** `e2e/responsive-a11y.spec.ts` dashboard axe scan. **Status: Fixed + verified (§12.14).**
+
+## Environmental observations (not product defects)
+
+| ID     | Observation                                                                                                                                                       | Disposition                                                                                      |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| OBS-01 | `observability-flow.test.tsx` exceeded 30 s timeout once under full-suite parallel load (34.8 s); isolation 3.2 s green, full re-run green (§12.7)                | Windows parallel-load flake; isolation-verified, not a regression                                |
+| OBS-02 | Coverage-chunked runs flaked on `abuse-matrix` timing + `backup-restore` Test-E EPERM rename; both isolation-green                                                | Known Windows FS flake class (Phase 11 retry treatment); excluded from coverage measurement only |
+| OBS-03 | First §12.10 A3 attempt: client-side undici `fetch failed` in the driver; hardened runner recorded 0 connection failures on completion; server healthy throughout | Driver transient, not reproduced; server-side evidence intact                                    |
+| OBS-04 | `MaxListenersExceededWarning` (11 close listeners on ServerResponse) under load/E2E                                                                               | Node warning only; no functional impact observed in any gate                                     |
+
+## Root-cause themes
+
+- **DEFECT-003** is the signature finding of Phase 12: a whole defect
+  class (production-bundle wiring) invisible to jsdom unit tests and
+  caught only by driving the built artifact in a real browser —
+  validating the Environment B / Playwright investment.
+- **DEFECT-002/008** share a theme: correct fail-safe behavior with
+  imprecise classification (cache class, failure code). Both are
+  labeling-level; only 002 was fixed now because a safe, tightly-scoped
+  detector widening with regression tests was available pre-freeze.
+- **DEFECT-006** shows audit coverage was implemented per-operation
+  rather than per-endpoint-checklist; §12.2's inventory caught the gap.
+
+## Release-freeze note (§12.14.4)
+
+The DEFECT-002 fix entered before freeze with targeted regression
+evidence (§12.14.3: hosting compatibility + cache suites re-run).
+From the §12.14 validation report onward, only approved fixes enter
+the candidate, each triggering relevant regression re-runs.

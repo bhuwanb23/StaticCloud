@@ -52,7 +52,11 @@ export function ProjectWorkspacePage() {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-4 animate-fade-in" aria-label="Loading project">
+      <div
+        className="space-y-4 animate-fade-in"
+        role="status"
+        aria-label="Loading project"
+      >
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-80 w-full" />

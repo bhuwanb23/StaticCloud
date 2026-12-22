@@ -93,9 +93,9 @@ function StageTimeline({
               aria-hidden="true"
               className={cn(
                 "relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                done && "bg-success text-white",
-                isCurrent && "bg-accent text-on-accent shadow-glow",
-                isFailedHere && "bg-danger text-white",
+                done && "bg-success-solid text-white",
+                isCurrent && "bg-accent-solid text-on-accent shadow-glow",
+                isFailedHere && "bg-danger-solid text-white",
                 !done &&
                   !isCurrent &&
                   !isFailedHere &&
@@ -257,7 +257,11 @@ export function DeploymentDetailPage() {
 
   if (deploymentQuery.isLoading) {
     return (
-      <div className="space-y-4 animate-fade-in" aria-label="Loading deployment">
+      <div
+        className="space-y-4 animate-fade-in"
+        role="status"
+        aria-label="Loading deployment"
+      >
         <Skeleton className="h-8 w-56" />
         <div className="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
           <Skeleton className="h-80 w-full" />

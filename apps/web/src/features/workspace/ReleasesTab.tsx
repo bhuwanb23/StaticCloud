@@ -104,7 +104,7 @@ function ManifestDialog({
         </div>
 
         {query.isLoading ? (
-          <div className="space-y-2" aria-label="Loading manifest">
+          <div className="space-y-2" role="status" aria-label="Loading manifest">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-8 w-full" />
             ))}
@@ -214,7 +214,7 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
       </div>
 
       {query.isLoading ? (
-        <div className="space-y-2" aria-label="Loading releases">
+        <div className="space-y-2" role="status" aria-label="Loading releases">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-14 w-full" />
           ))}

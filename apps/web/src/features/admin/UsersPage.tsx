@@ -131,7 +131,7 @@ export function UsersPage() {
       </div>
 
       {usersQuery.isLoading ? (
-        <div className="space-y-2" aria-label="Loading users">
+        <div className="space-y-2" role="status" aria-label="Loading users">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-16 w-full" />
           ))}

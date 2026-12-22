@@ -276,8 +276,8 @@ export function CreateProjectPage() {
                 aria-current={state === "current" ? "step" : undefined}
                 className={cn(
                   "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors",
-                  state === "done" && "bg-success text-white",
-                  state === "current" && "bg-accent text-on-accent shadow-glow",
+                  state === "done" && "bg-success-solid text-white",
+                  state === "current" && "bg-accent-solid text-on-accent shadow-glow",
                   state === "upcoming" &&
                     "border border-line bg-surface-2 text-ink-faint",
                 )}

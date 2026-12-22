@@ -181,7 +181,11 @@ export function PlatformHealthPage() {
       </div>
 
       {query.isLoading ? (
-        <div className="grid gap-4 xl:grid-cols-2" aria-label="Loading platform health">
+        <div
+          className="grid gap-4 xl:grid-cols-2"
+          role="status"
+          aria-label="Loading platform health"
+        >
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-56 w-full" />
           ))}

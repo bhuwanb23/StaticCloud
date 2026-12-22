@@ -28,7 +28,7 @@ export function TrafficTab({ range }: { range: TimeRange }) {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-4" aria-label="Loading traffic metrics">
+      <div className="space-y-4" role="status" aria-label="Loading traffic metrics">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />

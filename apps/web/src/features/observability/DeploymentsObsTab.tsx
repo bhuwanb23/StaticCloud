@@ -25,7 +25,7 @@ export function DeploymentsObsTab({ range }: { range: TimeRange }) {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-4" aria-label="Loading deployment analytics">
+      <div className="space-y-4" role="status" aria-label="Loading deployment analytics">
         <Skeleton className="h-24" />
         <Skeleton className="h-64" />
       </div>

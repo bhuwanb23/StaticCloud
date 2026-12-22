@@ -44,7 +44,7 @@ function ActivityList({ projectId }: { projectId: string }) {
 
   if (activity.isLoading) {
     return (
-      <div className="space-y-3" aria-label="Loading activity">
+      <div className="space-y-3" role="status" aria-label="Loading activity">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-11 w-full" />
         ))}
