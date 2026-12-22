@@ -1,18 +1,22 @@
 import type { z } from "zod";
 import {
+  apiCredentialMetadataSchema,
   auditEventSchema,
   deploymentMetadataSchema,
   METADATA_SCHEMA_VERSION,
   ownershipMetadataSchema,
+  previewMetadataSchema,
   projectMetadataSchema,
   releaseMetadataSchema,
   sessionMetadataSchema,
   userMetadataSchema,
   validateMetadataRelationships,
+  type ApiCredentialMetadata,
   type AuditEventMetadata,
   type DeploymentMetadata,
   type OwnershipMetadata,
   type PaginationMeta,
+  type PreviewMetadata,
   type ProjectMetadata,
   type ReleaseMetadata,
   type SessionMetadata,
@@ -293,6 +297,8 @@ export type MetadataRepositories = {
   users: JsonMetadataRepository<UserMetadata>;
   sessions: JsonMetadataRepository<SessionMetadata>;
   auditEvents: JsonMetadataRepository<AuditEventMetadata>;
+  previews: JsonMetadataRepository<PreviewMetadata>;
+  apiCredentials: JsonMetadataRepository<ApiCredentialMetadata>;
 };
 
 const isProjectId = (id: string) => /^proj_[A-Za-z0-9_-]+$/.test(id);
@@ -301,6 +307,8 @@ const isDeploymentId = (id: string) => /^dep_[A-Za-z0-9_-]+$/.test(id);
 const isUserId = (id: string) => /^user_[A-Za-z0-9_-]+$/.test(id);
 const isSessionId = (id: string) => /^sess_[A-Za-z0-9_-]+$/.test(id);
 const isAuditEventId = (id: string) => /^aud_[A-Za-z0-9_-]+$/.test(id);
+const isPreviewId = (id: string) => /^prev_[A-Za-z0-9_-]+$/.test(id);
+const isCredentialId = (id: string) => /^cred_[A-Za-z0-9_-]+$/.test(id);
 
 export function createMetadataRepositories(
   fs: StorageFilesystem,
@@ -388,6 +396,30 @@ export function createMetadataRepositories(
         idOf: (r) => r.id,
         validateId: isAuditEventId,
         createdAtOf: (r) => r.timestamp,
+      },
+      locks,
+    ),
+    previews: new JsonMetadataRepository<PreviewMetadata>(
+      fs,
+      {
+        kind: "preview",
+        directory: ["metadata", "previews"],
+        schema: previewMetadataSchema,
+        idOf: (r) => r.id,
+        validateId: isPreviewId,
+        createdAtOf: (r) => r.createdAt,
+      },
+      locks,
+    ),
+    apiCredentials: new JsonMetadataRepository<ApiCredentialMetadata>(
+      fs,
+      {
+        kind: "api-credential",
+        directory: ["metadata", "api-credentials"],
+        schema: apiCredentialMetadataSchema,
+        idOf: (r) => r.id,
+        validateId: isCredentialId,
+        createdAtOf: (r) => r.createdAt,
       },
       locks,
     ),

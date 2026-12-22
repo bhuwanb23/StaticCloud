@@ -30,6 +30,7 @@ export const RESERVED_PROJECT_SLUGS = [
   "system",
   "internal",
   "sites",
+  "previews",
   "health",
 ] as const;
 
@@ -45,6 +46,14 @@ export type ReleaseId = z.infer<typeof releaseIdSchema>;
 
 export const deploymentIdSchema = z.string().regex(/^dep_[A-Za-z0-9_-]+$/);
 export type DeploymentId = z.infer<typeof deploymentIdSchema>;
+
+/** Phase 14.1: deployment preview record identity. */
+export const previewIdSchema = z.string().regex(/^prev_[A-Za-z0-9_-]+$/);
+export type PreviewId = z.infer<typeof previewIdSchema>;
+
+/** Phase 14.4: scoped API credential identity. */
+export const credentialIdSchema = z.string().regex(/^cred_[A-Za-z0-9_-]+$/);
+export type CredentialId = z.infer<typeof credentialIdSchema>;
 
 export const operationIdSchema = z.string().regex(/^op_[A-Za-z0-9_-]+$/);
 export type OperationId = z.infer<typeof operationIdSchema>;
@@ -116,6 +125,10 @@ export const projectHostingSettingsSchema = z.object({
 });
 export type ProjectHostingSettings = z.infer<typeof projectHostingSettingsSchema>;
 
+/** Phase 14.5 (ADV-05): per-project publication approval policy. */
+export const approvalPolicySchema = z.enum(["automatic", "owner", "admin", "two-person"]);
+export type ApprovalPolicy = z.infer<typeof approvalPolicySchema>;
+
 export const projectMetadataSchema = z.object({
   schemaVersion: metadataSchemaVersionSchema,
   id: projectIdSchema,
@@ -132,6 +145,8 @@ export const projectMetadataSchema = z.object({
   framework: z.string().min(1).max(50).optional(),
   visibility: projectVisibilitySchema.optional(),
   resources: projectResourcesSchema.optional(),
+  /** Phase 14.5: publication approval policy (absent = automatic). */
+  approvalPolicy: approvalPolicySchema.optional(),
   archivedAt: timestampSchema.nullable().optional(),
   deletedAt: timestampSchema.nullable().optional(),
   deletedBy: userIdSchema.optional(),
@@ -264,9 +279,75 @@ export const deploymentMetadataSchema = z.object({
     .record(z.string().min(1).max(40), timestampSchema)
     .nullable()
     .optional(),
+  /** Phase 14.5: approval gate state (additive, optional). */
+  approvalStatus: z
+    .enum(["not-required", "pending", "approved", "rejected", "expired", "cancelled"])
+    .optional(),
+  approvalPolicy: approvalPolicySchema.optional(),
+  approvalRequestedBy: userIdSchema.optional(),
+  approvalDecidedBy: userIdSchema.optional(),
+  approvalReason: z.string().max(500).optional(),
+  approvalDecidedAt: timestampSchema.nullable().optional(),
+  approvalExpiresAt: timestampSchema.nullable().optional(),
+  /** Project revision the approval is bound to (stale-approval recheck). */
+  approvalProjectRevision: z.number().int().min(1).nullable().optional(),
   revision: z.number().int().min(1),
 });
 export type DeploymentMetadata = z.infer<typeof deploymentMetadataSchema>;
+
+/** Phase 14.1 (ADV-01): deployment preview record. */
+export const previewStatusSchema = z.enum(["active", "expired", "revoked"]);
+export type PreviewStatus = z.infer<typeof previewStatusSchema>;
+
+export const previewAccessModeSchema = z.enum(["members", "signed", "public"]);
+export type PreviewAccessMode = z.infer<typeof previewAccessModeSchema>;
+
+export const previewMetadataSchema = z.object({
+  schemaVersion: metadataSchemaVersionSchema,
+  id: previewIdSchema,
+  projectId: projectIdSchema,
+  releaseId: releaseIdSchema,
+  status: previewStatusSchema,
+  accessMode: previewAccessModeSchema,
+  /** SHA-256 hex of the signed-link token (signed mode only). */
+  tokenHash: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable(),
+  expiresAt: timestampSchema,
+  createdBy: userIdSchema,
+  createdAt: timestampSchema,
+  revokedAt: timestampSchema.nullable(),
+  revision: z.number().int().min(1),
+});
+export type PreviewMetadata = z.infer<typeof previewMetadataSchema>;
+
+/** Phase 14.4 (ADV-04): scoped API credential actions. */
+export const apiCredentialActionSchema = z.enum([
+  "deploy:write",
+  "deploy:read",
+  "release:read",
+  "rollback",
+]);
+export type ApiCredentialAction = z.infer<typeof apiCredentialActionSchema>;
+
+export const apiCredentialMetadataSchema = z.object({
+  schemaVersion: metadataSchemaVersionSchema,
+  id: credentialIdSchema,
+  userId: userIdSchema,
+  name: z.string().min(1).max(120),
+  /** SHA-256 hex of the raw bearer token (never stored plaintext). */
+  tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
+  /** Project ids this credential may act on; empty = all of the user's. */
+  projectIds: z.array(projectIdSchema).max(200),
+  actions: z.array(apiCredentialActionSchema).min(1).max(10),
+  expiresAt: timestampSchema.nullable(),
+  revokedAt: timestampSchema.nullable(),
+  lastUsedAt: timestampSchema.nullable(),
+  createdAt: timestampSchema,
+  revision: z.number().int().min(1),
+});
+export type ApiCredentialMetadata = z.infer<typeof apiCredentialMetadataSchema>;
 
 export const projectRoleSchema = z.enum(["owner", "developer", "viewer"]);
 export type ProjectRole = z.infer<typeof projectRoleSchema>;

@@ -180,6 +180,23 @@ const configSchema = z.object({
   // Phase 11.10: graceful-shutdown deadline (provider grace periods
   // vary; 20–30 s application target per §11.10.3).
   SHUTDOWN_DEADLINE_MS: z.coerce.number().int().min(1000).max(120_000).default(25_000),
+  // Phase 14.1: preview link lifetime + public-preview gate + signing secret
+  // (fail-closed: signed previews require this or BACKUP_ENCRYPTION_KEY).
+  PREVIEW_TTL_MS: z.coerce
+    .number()
+    .int()
+    .min(60_000)
+    .max(2_592_000_000)
+    .default(604_800_000),
+  PREVIEW_PUBLIC_ALLOWED: z.enum(["true", "false"]).default("false"),
+  PREVIEW_SIGNING_SECRET: z.string().optional(),
+  // Phase 14.5: approval request lifetime before it expires.
+  APPROVAL_TTL_MS: z.coerce
+    .number()
+    .int()
+    .min(60_000)
+    .max(2_592_000_000)
+    .default(604_800_000),
 });
 
 /**
@@ -352,6 +369,14 @@ export type AppConfig = {
   restoreMaxBytes: number;
   /** Phase 11.10: graceful-shutdown deadline (ms). */
   shutdownDeadlineMs: number;
+  /** Phase 14.1: default preview lifetime (ms). */
+  previewTtlMs: number;
+  /** Phase 14.1: whether public (unauthenticated) previews may be created. */
+  previewPublicAllowed: boolean;
+  /** Phase 14.1: HMAC key for signed preview tokens (never logged). */
+  previewSigningSecret?: string;
+  /** Phase 14.5: approval request lifetime (ms). */
+  approvalTtlMs: number;
 };
 
 function defaultLogLevel(environment: Environment): LogLevel {
@@ -586,6 +611,12 @@ export function loadConfig(
     backupLocalRetention: raw.BACKUP_LOCAL_RETENTION,
     restoreMaxBytes: raw.RESTORE_MAX_BYTES,
     shutdownDeadlineMs: raw.SHUTDOWN_DEADLINE_MS,
+    previewTtlMs: raw.PREVIEW_TTL_MS,
+    previewPublicAllowed: raw.PREVIEW_PUBLIC_ALLOWED === "true",
+    ...(raw.PREVIEW_SIGNING_SECRET?.trim()
+      ? { previewSigningSecret: raw.PREVIEW_SIGNING_SECRET.trim() }
+      : {}),
+    approvalTtlMs: raw.APPROVAL_TTL_MS,
   };
 }
 

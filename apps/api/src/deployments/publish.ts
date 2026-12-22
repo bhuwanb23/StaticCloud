@@ -1,4 +1,5 @@
 import type {
+  ApprovalPolicy,
   DeploymentMetadata,
   OwnershipMetadata,
   ProjectMetadata,
@@ -6,7 +7,11 @@ import type {
 } from "@staticcloud/shared";
 import type { AppConfig } from "../config.js";
 import type { AuditService } from "../auth/audit.js";
-import { hasProjectPermission } from "../auth/permissions.js";
+import {
+  hasProjectPermission,
+  isPlatformAdmin,
+  projectRoleOf,
+} from "../auth/permissions.js";
 import {
   conflictError,
   forbiddenError,
@@ -280,6 +285,72 @@ export class DeploymentPublisher {
    * explicit endpoint. Never throws for precondition/integrity outcomes;
    * only genuinely unexpected errors (and unknown deployments) throw.
    */
+  /**
+   * Phase 14.5 (ADV-05) approval gate. Returns a block reason, or
+   * null when publication may proceed. Policy `automatic` (default)
+   * never blocks, preserving pre-14.5 behavior. Non-automatic
+   * policies bind approval to the immutable release + the project
+   * revision at request time: stale/expired approvals are persisted
+   * as `expired`, and a fresh publish attempt (queue auto-publish
+   * retry or explicit publish) re-requests approval. `force` never
+   * bypasses this gate (it only overrides activation preconditions).
+   */
+  async #approvalGate(
+    deployment: DeploymentMetadata,
+    project: ProjectMetadata,
+  ): Promise<string | null> {
+    const policy: ApprovalPolicy = project.approvalPolicy ?? "automatic";
+    if (policy === "automatic") return null;
+    const deployments = this.#storage.repositories.deployments;
+    const now = Date.now();
+    const persist = async (fields: Partial<DeploymentMetadata>): Promise<void> => {
+      await updateDeploymentRecord(deployments, deployment.id, (current) => ({
+        ...current,
+        ...fields,
+      }));
+    };
+    const expiresAt = deployment.approvalExpiresAt
+      ? Date.parse(deployment.approvalExpiresAt)
+      : null;
+    const isExpired = expiresAt !== null && expiresAt <= now;
+    const isStale =
+      deployment.approvalPolicy !== policy ||
+      deployment.approvalProjectRevision !== project.revision;
+
+    if (deployment.approvalStatus === "approved") {
+      if (isExpired) {
+        await persist({ approvalStatus: "expired" });
+        return "Approval expired before publication; request approval again";
+      }
+      if (isStale) {
+        await persist({ approvalStatus: "expired" });
+        return "Approval is stale (project changed since approval); request approval again";
+      }
+      return null;
+    }
+    if (deployment.approvalStatus === "pending") {
+      if (isExpired) {
+        await persist({ approvalStatus: "expired" });
+        return "Approval request expired; publish again to re-request";
+      }
+      return `Deployment requires approval (policy: ${policy})`;
+    }
+    // Absent / not-required / rejected / expired / cancelled: (re)request.
+    await persist({
+      approvalStatus: "pending",
+      approvalPolicy: policy,
+      approvalRequestedBy: deployment.initiatedBy,
+      approvalDecidedBy: undefined,
+      approvalDecidedAt: null,
+      approvalReason: undefined,
+      approvalExpiresAt: new Date(now + this.#config.approvalTtlMs).toISOString(),
+      approvalProjectRevision: project.revision,
+    });
+    return deployment.approvalStatus === "rejected"
+      ? "Deployment was rejected and requires a new approval request"
+      : `Deployment requires approval (policy: ${policy})`;
+  }
+
   async attemptPublish(
     deploymentId: string,
     options: { force?: boolean; actor?: UserMetadata } = {},
@@ -327,6 +398,13 @@ export class DeploymentPublisher {
     const initiatorBlocked = await this.#initiatorBlockedReason(deployment, project);
     if (initiatorBlocked) {
       return { kind: "blocked", reason: initiatorBlocked };
+    }
+
+    // Phase 14.5 approval gate (after identity rechecks, before
+    // integrity verification and any force handling).
+    const approvalBlocked = await this.#approvalGate(deployment, project);
+    if (approvalBlocked) {
+      return { kind: "blocked", reason: approvalBlocked };
     }
 
     let releaseStatus: string;
@@ -474,6 +552,188 @@ export class DeploymentPublisher {
       summary: attempt.deployment.id,
     });
     return attempt.deployment;
+  }
+
+  /**
+   * Phase 14.5 (ADV-05) approval decisions. Approver authorization
+   * by policy: `owner` = project owner or platform admin; `admin` =
+   * platform admin only; `two-person` = owner-level approver who is
+   * not the submitter. Decisions bind to the pending request's
+   * project-revision snapshot; stale/expired requests are persisted
+   * as `expired` and rejected with a conflict. Approval re-enters
+   * `attemptPublish`, which rechecks the gate plus all commit-time
+   * authorization (so `force` still cannot bypass approval).
+   */
+  async #assertApprover(
+    deployment: DeploymentMetadata,
+    project: ProjectMetadata,
+    actor: UserMetadata,
+  ): Promise<void> {
+    const policy: ApprovalPolicy = project.approvalPolicy ?? "automatic";
+    const ownership = await this.#ownershipFor(project);
+    const ownerLevel =
+      isPlatformAdmin(actor) || projectRoleOf(actor.id, ownership) === "owner";
+    if (policy === "admin") {
+      if (!isPlatformAdmin(actor)) {
+        throw forbiddenError("Only a platform admin can approve this deployment");
+      }
+      return;
+    }
+    if (policy === "two-person") {
+      if (actor.id === deployment.initiatedBy) {
+        throw forbiddenError(
+          "The submitter cannot approve their own deployment (two-person policy)",
+        );
+      }
+      if (!ownerLevel) {
+        throw forbiddenError(
+          "Only the project owner or a platform admin can approve this deployment",
+        );
+      }
+      return;
+    }
+    if (policy === "owner" && !ownerLevel) {
+      throw forbiddenError(
+        "Only the project owner or a platform admin can approve this deployment",
+      );
+    }
+  }
+
+  async #loadApprovalDecision(
+    deploymentId: string,
+    actor: UserMetadata,
+  ): Promise<{ deployment: DeploymentMetadata; project: ProjectMetadata }> {
+    const deployment = await this.#getDeployment(deploymentId);
+    let project: ProjectMetadata;
+    try {
+      project = await this.#storage.repositories.projects.get(deployment.projectId);
+    } catch (error) {
+      if ((error as { category?: string }).category === "not-found") {
+        throw notFoundError("Project not found");
+      }
+      throw error;
+    }
+    const policy: ApprovalPolicy = project.approvalPolicy ?? "automatic";
+    if (policy === "automatic") {
+      throw conflictError("Project does not require approvals");
+    }
+    await this.#assertApprover(deployment, project, actor);
+    if (deployment.status !== "ready" || deployment.approvalStatus !== "pending") {
+      throw conflictError("Deployment is not awaiting approval");
+    }
+    const expiresAt = deployment.approvalExpiresAt
+      ? Date.parse(deployment.approvalExpiresAt)
+      : null;
+    const expired = expiresAt !== null && expiresAt <= Date.now();
+    const stale =
+      deployment.approvalPolicy !== policy ||
+      deployment.approvalProjectRevision !== project.revision;
+    if (expired || stale) {
+      await updateDeploymentRecord(
+        this.#storage.repositories.deployments,
+        deployment.id,
+        (current) => ({ ...current, approvalStatus: "expired" }),
+      );
+      throw conflictError(
+        expired
+          ? "Approval request expired; publish again to re-request"
+          : "Approval is stale (project changed since request); publish again to re-request",
+      );
+    }
+    return { deployment, project };
+  }
+
+  async approveDeployment(
+    deploymentId: string,
+    actor: UserMetadata,
+    input: { reason?: string } = {},
+    meta: { requestId?: string; ip?: string } = {},
+  ): Promise<PublishAttempt> {
+    const { deployment, project } = await this.#loadApprovalDecision(deploymentId, actor);
+    await updateDeploymentRecord(
+      this.#storage.repositories.deployments,
+      deployment.id,
+      (current) => ({
+        ...current,
+        approvalStatus: "approved",
+        approvalDecidedBy: actor.id,
+        approvalDecidedAt: new Date().toISOString(),
+        ...(input.reason ? { approvalReason: input.reason } : {}),
+      }),
+    );
+    await this.#audit?.record({
+      actorUserId: actor.id,
+      action: "deployment.approval_approved",
+      outcome: "success",
+      targetType: "deployment",
+      targetId: deployment.id,
+      requestId: meta.requestId,
+      ip: meta.ip,
+      summary: `policy=${deployment.approvalPolicy ?? project.approvalPolicy ?? "owner"} project=${deployment.projectId}${input.reason ? ` reason=${input.reason}` : ""}`,
+    });
+    // Approval is the explicit operator decision point: publish with
+    // force so the upload-time activation precondition (captured
+    // before any intervening project changes) cannot veto an
+    // approval that the stale-revision check above just validated
+    // against the current revision. The approval gate itself is
+    // rechecked inside attemptPublish either way.
+    return this.attemptPublish(deploymentId, { actor, force: true });
+  }
+
+  async rejectDeployment(
+    deploymentId: string,
+    actor: UserMetadata,
+    input: { reason?: string } = {},
+    meta: { requestId?: string; ip?: string } = {},
+  ): Promise<DeploymentMetadata> {
+    const { deployment, project } = await this.#loadApprovalDecision(deploymentId, actor);
+    const updated = await updateDeploymentRecord(
+      this.#storage.repositories.deployments,
+      deployment.id,
+      (current) => ({
+        ...current,
+        approvalStatus: "rejected",
+        approvalDecidedBy: actor.id,
+        approvalDecidedAt: new Date().toISOString(),
+        ...(input.reason ? { approvalReason: input.reason } : {}),
+      }),
+    );
+    await this.#audit?.record({
+      actorUserId: actor.id,
+      action: "deployment.approval_rejected",
+      outcome: "success",
+      targetType: "deployment",
+      targetId: deployment.id,
+      requestId: meta.requestId,
+      ip: meta.ip,
+      summary: `policy=${deployment.approvalPolicy ?? project.approvalPolicy ?? "owner"} project=${deployment.projectId}${input.reason ? ` reason=${input.reason}` : ""}`,
+    });
+    return updated;
+  }
+
+  async listPendingApprovals(
+    projectId: string,
+    actor: UserMetadata,
+  ): Promise<DeploymentMetadata[]> {
+    let project: ProjectMetadata;
+    try {
+      project = await this.#storage.repositories.projects.get(projectId);
+    } catch (error) {
+      if ((error as { category?: string }).category === "not-found") {
+        throw notFoundError("Project not found");
+      }
+      throw error;
+    }
+    const ownership = await this.#ownershipFor(project);
+    if (!hasProjectPermission(actor, "deployment.view", ownership)) {
+      throw forbiddenError("You do not have access to this project");
+    }
+    const { items } = await this.#storage.repositories.deployments.list({
+      filter: (deployment) =>
+        deployment.projectId === projectId && deployment.approvalStatus === "pending",
+      pageSize: 100,
+    });
+    return items;
   }
 
   /**

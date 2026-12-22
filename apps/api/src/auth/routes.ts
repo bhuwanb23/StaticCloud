@@ -1,5 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { API_PREFIX, platformRoleSchema, successEnvelope } from "@staticcloud/shared";
+import {
+  API_PREFIX,
+  apiCredentialActionSchema,
+  platformRoleSchema,
+  projectIdSchema,
+  successEnvelope,
+} from "@staticcloud/shared";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import {
@@ -19,6 +25,7 @@ import {
 } from "./hooks.js";
 import {
   loginRateLimitPreHandler,
+  mutationRateLimitPreHandler,
   type RateLimitService,
 } from "../resources/rate-limit.js";
 
@@ -187,7 +194,7 @@ export function registerAuthRoutes(
 
   app.get(`${authBase}/csrf`, { preHandler: authed }, async (request) => {
     const identity = identityOf(request);
-    const csrfToken = await auth.sessions.issueCsrfToken(identity.session.id);
+    const csrfToken = await auth.sessions.issueCsrfToken(identity.session!.id);
     return successEnvelope({ csrfToken }, request.id);
   });
 
@@ -217,7 +224,7 @@ export function registerAuthRoutes(
         lastSeenAt: s.lastSeenAt,
         expiresAt: s.expiresAt,
         idleExpiresAt: s.idleExpiresAt,
-        current: s.id === identity.session.id,
+        current: s.id === identity.session?.id,
       })),
       request.id,
     );
@@ -242,10 +249,87 @@ export function registerAuthRoutes(
         targetId: id,
         requestId: request.id,
       });
-      if (id === identity.session.id) {
+      if (id === identity.session?.id) {
         reply.header("set-cookie", clearSessionCookie(config));
       }
       return successEnvelope({ ok: true }, request.id);
+    },
+  );
+
+  // ---- Phase 14.4 scoped API credentials (ADV-04) -------------------
+  // Session-managed only (accounts in forced password rotation are
+  // confined by authedStrict). The raw token is returned exactly
+  // once, at creation; only its SHA-256 hash is stored server-side.
+  const mutation = mutationRateLimitPreHandler(rateLimit);
+  const createApiCredentialBodySchema = z
+    .object({
+      name: z.string().trim().min(1).max(120),
+      actions: z.array(apiCredentialActionSchema).min(1).max(10),
+      projectIds: z.array(projectIdSchema).max(200).optional(),
+      userId: z.string().min(1).max(200).optional(),
+      expiresAt: z.string().datetime().optional(),
+      expiresInDays: z.number().int().min(1).max(365).optional(),
+    })
+    .strict();
+
+  app.post(
+    `${authBase}/api-credentials`,
+    { preHandler: [authedStrict, csrf, mutation] },
+    async (request, reply) => {
+      const identity = identityOf(request);
+      const body = createApiCredentialBodySchema.parse(request.body ?? {});
+      const expiresAt =
+        body.expiresAt ??
+        (body.expiresInDays !== undefined
+          ? new Date(Date.now() + body.expiresInDays * 86_400_000).toISOString()
+          : null);
+      const result = await auth.createApiCredential(
+        identity.user,
+        {
+          name: body.name,
+          actions: body.actions,
+          ...(body.projectIds ? { projectIds: body.projectIds } : {}),
+          ...(body.userId ? { userId: body.userId } : {}),
+          expiresAt,
+        },
+        requestMeta(request),
+      );
+      return reply
+        .code(201)
+        .send(
+          successEnvelope(
+            { credential: result.credential, token: result.token },
+            request.id,
+          ),
+        );
+    },
+  );
+
+  app.get(
+    `${authBase}/api-credentials`,
+    { preHandler: authedStrict },
+    async (request) => {
+      const identity = identityOf(request);
+      const query = request.query as { userId?: unknown };
+      const userId =
+        typeof query.userId === "string" && query.userId ? query.userId : undefined;
+      const credentials = await auth.listApiCredentials(identity.user, userId);
+      return successEnvelope(credentials, request.id);
+    },
+  );
+
+  app.delete(
+    `${authBase}/api-credentials/:id`,
+    { preHandler: [authedStrict, csrf, mutation] },
+    async (request) => {
+      const identity = identityOf(request);
+      const { id } = request.params as { id: string };
+      const credential = await auth.revokeApiCredential(
+        identity.user,
+        id,
+        requestMeta(request),
+      );
+      return successEnvelope(credential, request.id);
     },
   );
 

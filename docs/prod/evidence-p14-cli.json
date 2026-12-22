@@ -1,0 +1,98 @@
+{
+  "script": "scripts/prod/validate-cli.mjs",
+  "phase": "14.4",
+  "startedAt": "2026-12-22T08:08:16.086Z",
+  "passed": true,
+  "checks": [
+    {
+      "name": "api dist built",
+      "ok": true,
+      "detail": "C:\\Users\\bhuwan.bhawarlal\\Desktop\\projects\\stoud\\apps\\api\\dist\\server.js"
+    },
+    {
+      "name": "cli dist built",
+      "ok": true,
+      "detail": "C:\\Users\\bhuwan.bhawarlal\\Desktop\\projects\\stoud\\packages\\cli\\dist\\index.js"
+    },
+    {
+      "name": "server boots and becomes ready",
+      "ok": true,
+      "detail": "http://127.0.0.1:59769"
+    },
+    {
+      "name": "bootstrap super admin",
+      "ok": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "login",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "csrf token issued",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "project created",
+      "ok": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "scoped credential minted",
+      "ok": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "cli deploy exits 0",
+      "ok": true,
+      "detail": "0 "
+    },
+    {
+      "name": "cli deploy published",
+      "ok": true,
+      "detail": "{\"ok\":true,\"data\":{\"deploymentId\":\"dep_mxyf95dc883246a8a991dc5e\",\"projectId\":\"proj_mxyf950f559f29d96bceed53\",\"status\":\"published\",\"publishedUrl\":\"http://127.0.0.1:59769/sites/cli-site/\"}}"
+    },
+    {
+      "name": "hosted content matches artifact",
+      "ok": true,
+      "detail": "<html>cli-deploy-ok</html>"
+    },
+    {
+      "name": "cli status published",
+      "ok": true,
+      "detail": "0 {\"ok\":true,\"data\":{\"schemaVersion\":1,\"id\":\"dep_mxyf95dc883246a8a991dc5e\",\"projectId\":\"proj_mxyf950f559f29d96bceed53\",\"initiatedBy\":\"user_mxyf94uad95efcdce2bb773"
+    },
+    {
+      "name": "release id resolved",
+      "ok": true,
+      "detail": "{\"schemaVersion\":1,\"id\":\"dep_mxyf95dc883246a8a991dc5e\",\"projectId\":\"proj_mxyf950f559f29d96bceed53\",\"initiatedBy\":\"user_mxyf94uad95efcdce2bb7734\",\"status\":\"publi"
+    },
+    {
+      "name": "cli releases list contains release",
+      "ok": true,
+      "detail": "0 {\"ok\":true,\"data\":[{\"schemaVersion\":1,\"id\":\"rel_mxyf95mn0a772e5eba518d9d\",\"projectId\":\"proj_mxyf950f559f29d96bceed53\",\"status\":\"published\",\"manifestHash\":\"e69b0"
+    },
+    {
+      "name": "cli preview created (signed)",
+      "ok": true,
+      "detail": "0 {\"ok\":true,\"data\":{\"preview\":{\"schemaVersion\":1,\"id\":\"prev_mxyf96r8109a2063544affae\",\"projectId\":\"proj_mxyf950f559f29d96bceed53\",\"releaseId\":\"rel_mxyf95mn0a772e5eba518d9d\",\"status\":\"active\",\"accessMod"
+    },
+    {
+      "name": "preview serves release content",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "read-only credential minted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "read-only credential deploy denied non-zero",
+      "ok": true,
+      "detail": "exit=1 stderr=Error: API credential is not scoped for deploy:write\n"
+    }
+  ]
+}

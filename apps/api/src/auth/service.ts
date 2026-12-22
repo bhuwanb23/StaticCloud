@@ -1,13 +1,21 @@
-import { timingSafeEqual } from "node:crypto";
-import type { SessionMetadata, UserMetadata } from "@staticcloud/shared";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type {
+  ApiCredentialAction,
+  ApiCredentialMetadata,
+  SessionMetadata,
+  UserMetadata,
+} from "@staticcloud/shared";
 import type { AppConfig } from "../config.js";
 import {
   conflictError,
   forbiddenError,
+  notFoundError,
   serviceUnavailableError,
   unauthorizedError,
 } from "../errors.js";
+import { newCredentialId } from "../storage/ids.js";
 import type { StorageServices } from "../storage/index.js";
+import { hasPlatformPermission } from "./permissions.js";
 import { AuditService } from "./audit.js";
 import { PasswordService } from "./passwords.js";
 import { SessionService, type CreatedSession } from "./sessions.js";
@@ -33,13 +41,66 @@ export interface RequestMeta {
 
 export interface IdentityContext {
   user: UserMetadata;
-  session: SessionMetadata;
+  /**
+   * Session record for cookie-authenticated identities. Phase 14.4:
+   * scoped API-credential identities have no session (`undefined`);
+   * session-only operations (logout, CSRF issuance) are unreachable
+   * for them because their routes keep `requireAuth`.
+   */
+  session: SessionMetadata | undefined;
 }
 
 export interface LoginResult {
   user: PublicUser;
   session: SessionMetadata;
   token: string;
+}
+
+/** Public credential view (token hash never serialized). */
+export interface ApiCredentialView {
+  id: string;
+  userId: string;
+  name: string;
+  projectIds: string[];
+  actions: ApiCredentialAction[];
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  revision: number;
+}
+
+export interface CreateApiCredentialInput {
+  name: string;
+  actions: ApiCredentialAction[];
+  projectIds?: string[];
+  expiresAt?: string | null;
+  userId?: string;
+}
+
+export interface CreatedApiCredential {
+  credential: ApiCredentialView;
+  /** Raw bearer token; returned once at creation, never stored. */
+  token: string;
+}
+
+function hashCredentialToken(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+function toApiCredentialView(record: ApiCredentialMetadata): ApiCredentialView {
+  return {
+    id: record.id,
+    userId: record.userId,
+    name: record.name,
+    projectIds: record.projectIds,
+    actions: record.actions,
+    expiresAt: record.expiresAt,
+    revokedAt: record.revokedAt,
+    lastUsedAt: record.lastUsedAt,
+    createdAt: record.createdAt,
+    revision: record.revision,
+  };
 }
 
 function secretsEqual(candidate: string, expected: string): boolean {
@@ -177,13 +238,15 @@ export class AuthService {
   }
 
   async logout(identity: IdentityContext, meta: RequestMeta = {}): Promise<void> {
-    await this.sessions.revoke(identity.session.id);
+    if (identity.session) {
+      await this.sessions.revoke(identity.session.id);
+    }
     await this.audit.record({
       actorUserId: identity.user.id,
       action: "auth.logout",
       outcome: "success",
       targetType: "session",
-      targetId: identity.session.id,
+      targetId: identity.session?.id,
       requestId: meta.requestId,
       ip: meta.ip,
     });
@@ -194,6 +257,163 @@ export class AuthService {
     const validated = await this.sessions.validate(token);
     if (!validated) return null;
     return { user: validated.user, session: validated.session };
+  }
+
+  // ---- Phase 14.4 scoped API credentials (ADV-04) -------------------
+  // Tokens are cryptographically random (`sc_…`); only their SHA-256
+  // hash is stored. Credentials are bound to a user, a non-empty
+  // action scope, an optional project scope (empty = all of the
+  // user's projects) and an optional expiry; revocation is
+  // immediate. Creation targets the caller unless the caller holds
+  // `users.create` (admin-managed service credentials).
+
+  async createApiCredential(
+    actor: UserMetadata,
+    input: CreateApiCredentialInput,
+    meta: RequestMeta = {},
+  ): Promise<CreatedApiCredential> {
+    const targetUserId = input.userId ?? actor.id;
+    if (targetUserId !== actor.id && !hasPlatformPermission(actor, "users.create")) {
+      throw forbiddenError("Access denied");
+    }
+    const target = await this.users.getByIdOr404(targetUserId);
+    if (target.platformRole === "super_admin" && actor.platformRole !== "super_admin") {
+      throw forbiddenError(
+        "Only a Super Admin can issue credentials for a Super Admin account",
+      );
+    }
+    if (target.status === "disabled") {
+      throw conflictError("Cannot issue credentials for a disabled account");
+    }
+    const projectIds = [...new Set(input.projectIds ?? [])];
+    for (const projectId of projectIds) {
+      try {
+        await this.#storage.repositories.projects.get(projectId);
+      } catch (error) {
+        if ((error as { category?: string }).category === "not-found") {
+          throw notFoundError("Project not found");
+        }
+        throw error;
+      }
+    }
+    const token = `sc_${randomBytes(32).toString("base64url")}`;
+    const record: ApiCredentialMetadata = {
+      schemaVersion: 1,
+      id: newCredentialId(),
+      userId: targetUserId,
+      name: input.name,
+      tokenHash: hashCredentialToken(token),
+      projectIds,
+      actions: [...new Set(input.actions)],
+      expiresAt: input.expiresAt ?? null,
+      revokedAt: null,
+      lastUsedAt: null,
+      createdAt: new Date().toISOString(),
+      revision: 1,
+    };
+    const created = await this.#storage.repositories.apiCredentials.create(record);
+    await this.audit.record({
+      actorUserId: actor.id,
+      action: "api-credential.created",
+      outcome: "success",
+      targetType: "api-credential",
+      targetId: created.id,
+      requestId: meta.requestId,
+      ip: meta.ip,
+      summary: `user=${targetUserId} name=${input.name} actions=${created.actions.join(",")} projects=${projectIds.length > 0 ? projectIds.join(",") : "all"}`,
+    });
+    return { credential: toApiCredentialView(created), token };
+  }
+
+  async listApiCredentials(
+    actor: UserMetadata,
+    userId?: string,
+  ): Promise<ApiCredentialView[]> {
+    const targetUserId = userId ?? actor.id;
+    if (targetUserId !== actor.id && !hasPlatformPermission(actor, "users.create")) {
+      throw forbiddenError("Access denied");
+    }
+    const { items } = await this.#storage.repositories.apiCredentials.list({
+      filter: (credential) => credential.userId === targetUserId,
+      pageSize: 100,
+    });
+    return items.map(toApiCredentialView);
+  }
+
+  async revokeApiCredential(
+    actor: UserMetadata,
+    credentialId: string,
+    meta: RequestMeta = {},
+  ): Promise<ApiCredentialView> {
+    let record: ApiCredentialMetadata;
+    try {
+      record = await this.#storage.repositories.apiCredentials.get(credentialId);
+    } catch (error) {
+      if ((error as { category?: string }).category === "not-found") {
+        throw notFoundError("API credential not found");
+      }
+      throw error;
+    }
+    if (record.userId !== actor.id && !hasPlatformPermission(actor, "users.create")) {
+      throw forbiddenError("Access denied");
+    }
+    if (record.revokedAt) return toApiCredentialView(record);
+    const updated = await this.#storage.repositories.apiCredentials.update(
+      record.id,
+      record.revision,
+      (draft) => ({ ...draft, revokedAt: new Date().toISOString() }),
+    );
+    await this.audit.record({
+      actorUserId: actor.id,
+      action: "api-credential.revoked",
+      outcome: "success",
+      targetType: "api-credential",
+      targetId: record.id,
+      requestId: meta.requestId,
+      ip: meta.ip,
+      summary: `user=${record.userId} name=${record.name}`,
+    });
+    return toApiCredentialView(updated);
+  }
+
+  /**
+   * Resolve a raw bearer token to its owner + credential record, or
+   * null for unknown/revoked/expired tokens and disabled owners.
+   * Callers treat every failure identically (401) so token validity
+   * is never oracle-leaked.
+   */
+  async verifyApiCredentialToken(
+    token: string,
+  ): Promise<{ user: UserMetadata; credential: ApiCredentialMetadata } | null> {
+    if (!token.startsWith("sc_")) return null;
+    const hash = hashCredentialToken(token);
+    let match: ApiCredentialMetadata | null = null;
+    for (let page = 1; page <= 10 && !match; page++) {
+      const { items, pagination } = await this.#storage.repositories.apiCredentials.list({
+        filter: (credential) => credential.tokenHash === hash,
+        page,
+        pageSize: 100,
+      });
+      match = items[0] ?? null;
+      if (page >= pagination.totalPages) break;
+    }
+    if (!match || match.revokedAt) return null;
+    if (match.expiresAt && Date.parse(match.expiresAt) <= Date.now()) return null;
+    const user = await this.users.getByIdOr404(match.userId).catch(() => null);
+    if (!user || user.status === "disabled") return null;
+    const lastUsed = match.lastUsedAt ? Date.parse(match.lastUsedAt) : 0;
+    if (Date.now() - lastUsed > 300_000) {
+      try {
+        await this.#storage.repositories.apiCredentials.update(
+          match.id,
+          match.revision,
+          (draft) => ({ ...draft, lastUsedAt: new Date().toISOString() }),
+        );
+      } catch {
+        // Best-effort usage stamp; authentication already succeeded.
+      }
+    }
+    return { user, credential: match };
   }
 
   async changePassword(
@@ -207,10 +427,9 @@ export class AuthService {
       currentPassword,
       newPassword,
     );
-    const revoked = await this.sessions.revokeAllForUser(
-      identity.user.id,
-      identity.session.id,
-    );
+    const revoked = identity.session
+      ? await this.sessions.revokeAllForUser(identity.user.id, identity.session.id)
+      : 0;
     await this.audit.record({
       actorUserId: identity.user.id,
       action: "auth.password_change",

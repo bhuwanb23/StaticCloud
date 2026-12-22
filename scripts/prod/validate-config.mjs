@@ -402,6 +402,52 @@ check(
     : "unset — defaults to package version; set from build-info at deploy time",
 );
 
+// C17 — Phase 14 preview URLs (mirrors loadConfig ranges; signed
+// previews use hash-stored random tokens, so no signing secret is
+// required at runtime — PREVIEW_SIGNING_SECRET is reserved)
+const previewBad = [];
+const previewTtlRaw = env.PREVIEW_TTL_MS;
+if (previewTtlRaw !== undefined && previewTtlRaw !== "") {
+  const n = Number(previewTtlRaw);
+  if (!Number.isInteger(n) || n < 60_000 || n > 2_592_000_000)
+    previewBad.push(`PREVIEW_TTL_MS=${previewTtlRaw} outside [60000,2592000000]`);
+}
+if (
+  env.PREVIEW_PUBLIC_ALLOWED !== undefined &&
+  env.PREVIEW_PUBLIC_ALLOWED !== "" &&
+  !["true", "false"].includes(env.PREVIEW_PUBLIC_ALLOWED)
+)
+  previewBad.push(
+    `PREVIEW_PUBLIC_ALLOWED=${env.PREVIEW_PUBLIC_ALLOWED} not in {true,false}`,
+  );
+check(
+  "C17",
+  "Preview URLs (Phase 14.1) configuration",
+  previewBad.length ? "error" : env.PREVIEW_PUBLIC_ALLOWED === "true" ? "warn" : "pass",
+  previewBad.length
+    ? previewBad.join("; ")
+    : env.PREVIEW_PUBLIC_ALLOWED === "true"
+      ? "PREVIEW_PUBLIC_ALLOWED=true — explicitly-public previews are enabled; reviewers can publish links anonymously"
+      : "preview TTL/public-access configuration valid (signed previews need no signing secret)",
+);
+
+// C18 — Phase 14 approval workflows
+const approvalTtlRaw = env.APPROVAL_TTL_MS;
+const approvalBad =
+  approvalTtlRaw !== undefined &&
+  approvalTtlRaw !== "" &&
+  (!Number.isInteger(Number(approvalTtlRaw)) ||
+    Number(approvalTtlRaw) < 60_000 ||
+    Number(approvalTtlRaw) > 2_592_000_000);
+check(
+  "C18",
+  "Approval workflow TTL (Phase 14.5)",
+  approvalBad ? "error" : "pass",
+  approvalBad
+    ? `APPROVAL_TTL_MS=${approvalTtlRaw} outside [60000,2592000000]`
+    : "APPROVAL_TTL_MS valid (default 7d approval-request expiry)",
+);
+
 let bootResult = null;
 async function freePort() {
   return new Promise((res, rej) => {

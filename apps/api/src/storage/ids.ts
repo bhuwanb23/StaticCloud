@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
-export type IdPrefix = "proj_" | "rel_" | "dep_" | "op_" | "user_" | "sess_" | "aud_";
+export type IdPrefix =
+  "proj_" | "rel_" | "dep_" | "op_" | "user_" | "sess_" | "aud_" | "prev_" | "cred_";
 
 /** Sortable-ish prefixed IDs (time36 + random hex). No external dependency. */
 export function newId(prefix: IdPrefix): string {
@@ -16,3 +17,5 @@ export const newOperationId = (): string => newId("op_");
 export const newUserId = (): string => newId("user_");
 export const newSessionId = (): string => newId("sess_");
 export const newAuditEventId = (): string => newId("aud_");
+export const newPreviewId = (): string => newId("prev_");
+export const newCredentialId = (): string => newId("cred_");

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   API_PREFIX,
+  approvalPolicySchema,
   deploymentStateSchema,
   paginationQuerySchema,
   projectHostingSettingsSchema,
@@ -10,8 +11,13 @@ import {
 } from "@staticcloud/shared";
 import { z } from "zod";
 import type { AuthService } from "../auth/index.js";
-import { csrfProtection, requireAuth, requestMeta } from "../auth/index.js";
-import { unauthorizedError, validationError } from "../errors.js";
+import {
+  csrfProtection,
+  requireAuth,
+  requireAuthOrCredential,
+  requestMeta,
+} from "../auth/index.js";
+import { notFoundError, unauthorizedError, validationError } from "../errors.js";
 import {
   mutationRateLimitPreHandler,
   type RateLimitService,
@@ -49,6 +55,7 @@ const updateConfigBodySchema = z
     hosting: projectHostingSettingsSchema.optional(),
     resources: projectResourcesSchema.optional(),
     visibility: projectVisibilitySchema.optional(),
+    approvalPolicy: approvalPolicySchema.optional(),
   })
   .strict();
 
@@ -126,6 +133,11 @@ export function registerProjectRoutes(
   rateLimit?: RateLimitService,
 ): void {
   const session = requireAuth(auth);
+  // Phase 14.4: CLI-facing credential access (project scope enforced
+  // in handlers; read actions for history/release listing).
+  const credential = requireAuthOrCredential(auth);
+  const credentialRead = requireAuthOrCredential(auth, "deploy:read");
+  const credentialReleaseRead = requireAuthOrCredential(auth, "release:read");
   const csrf = csrfProtection(auth);
   // Phase 8.9: per-user mutation bucket after session+CSRF.
   const mutation = mutationRateLimitPreHandler(rateLimit);
@@ -137,10 +149,18 @@ export function registerProjectRoutes(
     return request.identity.user;
   };
 
+  // Phase 14.4 credential project scope (empty = all owner's projects).
+  const assertCredentialProject = (request: FastifyRequest, projectId: string) => {
+    const cred = request.apiCredential;
+    if (cred && cred.projectIds.length > 0 && !cred.projectIds.includes(projectId)) {
+      throw notFoundError("Project not found");
+    }
+  };
+
   // 5.2 Creation (owner = session user).
   app.post(
     projects,
-    { preHandler: [session, csrf, mutation] },
+    { preHandler: [credential, csrf, mutation] },
     async (request, reply) => {
       const body = createProjectBodySchema.parse(request.body ?? {});
       const result = await service.createProject(body, {
@@ -159,7 +179,7 @@ export function registerProjectRoutes(
   );
 
   // 5.3 Listing (scoped to memberships for regular users).
-  app.get(projects, { preHandler: session }, async (request) => {
+  app.get(projects, { preHandler: credential }, async (request) => {
     const query = listProjectsQuerySchema.parse(request.query);
     const result = await service.listProjects(
       {
@@ -172,12 +192,26 @@ export function registerProjectRoutes(
       },
       userOf(request),
     );
+    // Phase 14.4: credential project scope narrows the listing.
+    const scoped = request.apiCredential?.projectIds ?? [];
+    if (scoped.length > 0) {
+      const items = result.items.filter((item) => scoped.includes(item.id));
+      return successEnvelope(
+        {
+          ...result,
+          items,
+          pagination: { ...result.pagination, total: items.length },
+        },
+        request.id,
+      );
+    }
     return successEnvelope(result, request.id);
   });
 
   // 5.4 Aggregated details.
-  app.get(project, { preHandler: session }, async (request) => {
+  app.get(project, { preHandler: credential }, async (request) => {
     const { id } = request.params as { id: string };
+    assertCredentialProject(request, id);
     return successEnvelope(
       await service.getProjectDetail(id, userOf(request), requestMeta(request)),
       request.id,
@@ -372,8 +406,9 @@ export function registerProjectRoutes(
   );
 
   // 5.9 Deployment history under the project (paths unchanged from Phase 4).
-  app.get(`${project}/deployments`, { preHandler: session }, async (request) => {
+  app.get(`${project}/deployments`, { preHandler: credentialRead }, async (request) => {
     const { id } = request.params as { id: string };
+    assertCredentialProject(request, id);
     const query = paginationQuerySchema.parse(request.query);
     const raw = request.query as { kind?: unknown; status?: unknown } | undefined;
     const kind = kindQuerySchema.parse(raw?.kind);
@@ -390,26 +425,36 @@ export function registerProjectRoutes(
     return successEnvelope(result.items, request.id);
   });
 
-  app.get(`${project}/releases`, { preHandler: session }, async (request) => {
-    const { id } = request.params as { id: string };
-    const query = paginationQuerySchema.parse(request.query);
-    const result = await service.listReleases(
-      id,
-      query.page,
-      query.pageSize,
-      userOf(request),
-      requestMeta(request),
-    );
-    return successEnvelope(result.items, request.id);
-  });
+  app.get(
+    `${project}/releases`,
+    { preHandler: credentialReleaseRead },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      assertCredentialProject(request, id);
+      const query = paginationQuerySchema.parse(request.query);
+      const result = await service.listReleases(
+        id,
+        query.page,
+        query.pageSize,
+        userOf(request),
+        requestMeta(request),
+      );
+      return successEnvelope(result.items, request.id);
+    },
+  );
 
-  app.get(`${project}/releases/:releaseId`, { preHandler: session }, async (request) => {
-    const { id, releaseId } = request.params as { id: string; releaseId: string };
-    return successEnvelope(
-      await service.getRelease(id, releaseId, userOf(request), requestMeta(request)),
-      request.id,
-    );
-  });
+  app.get(
+    `${project}/releases/:releaseId`,
+    { preHandler: credentialReleaseRead },
+    async (request) => {
+      const { id, releaseId } = request.params as { id: string; releaseId: string };
+      assertCredentialProject(request, id);
+      return successEnvelope(
+        await service.getRelease(id, releaseId, userOf(request), requestMeta(request)),
+        request.id,
+      );
+    },
+  );
 
   app.get(`${project}/activity`, { preHandler: session }, async (request) => {
     const { id } = request.params as { id: string };

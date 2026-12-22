@@ -24,6 +24,11 @@ import {
   type HostingServices,
 } from "./hosting/index.js";
 import {
+  parsePreviewPathname,
+  registerPreviewRoutes,
+  servePreviewRequest,
+} from "./hosting/previews.js";
+import {
   CleanupService,
   createDeploymentService,
   DeploymentPublisher,
@@ -337,8 +342,40 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       rawRelative,
     );
   };
+  // Phase 14.1: preview-origin serving (`previews.<base>` host).
+  const servePreviewOriginFile = async (
+    request: import("fastify").FastifyRequest,
+    reply: import("fastify").FastifyReply,
+    slug: string,
+    releaseId: string,
+    rawRelative: string,
+  ): Promise<void> => {
+    await servePreviewRequest(
+      app,
+      hosting,
+      authService,
+      request,
+      reply,
+      slug,
+      releaseId,
+      rawRelative,
+    );
+  };
   contentOriginServer.serve = async (request, reply) => {
     const classification = classifyHost(request.headers.host, config);
+    if (classification.surface === "preview") {
+      const pathname = request.url.split("?")[0] ?? "";
+      const parsed = parsePreviewPathname(pathname);
+      if (!parsed) return false;
+      await servePreviewOriginFile(
+        request,
+        reply,
+        parsed.slug,
+        parsed.releaseId,
+        parsed.rawRelative,
+      );
+      return true;
+    }
     if (classification.surface !== "content" || !classification.slug) {
       return false;
     }
@@ -356,6 +393,23 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       if (rewritten === null) return;
       if (rewritten.startsWith(ORIGIN_BLOCKED_PATH)) {
         reply.code(404).send(errorEnvelope("NOT_FOUND", "Route not found", request.id));
+        return;
+      }
+      // Phase 14.1 preview surface: parse + serve via preview pipeline.
+      if (classification.surface === "preview") {
+        const pathname = request.url.split("?")[0] ?? "";
+        const parsed = parsePreviewPathname(pathname);
+        if (!parsed) {
+          reply.code(404).send(errorEnvelope("NOT_FOUND", "Route not found", request.id));
+          return;
+        }
+        await servePreviewOriginFile(
+          request,
+          reply,
+          parsed.slug,
+          parsed.releaseId,
+          parsed.rawRelative,
+        );
         return;
       }
       // Content surface file request: serve from the origin root.
@@ -455,6 +509,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     reliability.releaseIntegrity.stopBackgroundDeepScan();
   });
   registerHostingRoutes(app, hosting, authService);
+  registerPreviewRoutes(app, hosting, authService, config, resources.rateLimit);
 
   const deploymentPublisher = new DeploymentPublisher(storage, config, {
     hosting,

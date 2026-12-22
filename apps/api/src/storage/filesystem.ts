@@ -35,6 +35,9 @@ const LAYOUT_DIRS: string[][] = [
   ["metadata", "users"],
   ["metadata", "sessions"],
   ["metadata", "audit-events"],
+  // Phase 14: preview records + scoped API credentials.
+  ["metadata", "previews"],
+  ["metadata", "api-credentials"],
   ["projects"],
   ["staging"],
   ["transactions", "pending"],

@@ -69,6 +69,10 @@ async function handleSiteRequest(
   // routing, so slug + still-encoded relative path are supplied by
   // the origin guard instead of route params / URL slicing.
   contentOriginPath?: { slug: string; rawRelative: string },
+  // Phase 14.1: when set, serve this (unpublished) release instead of
+  // the active one, bypassing availability + visibility gates (the
+  // preview access check has already run — see hosting/previews.ts).
+  previewOverride?: { releaseId: string },
 ): Promise<unknown> {
   const { slug } = contentOriginPath ?? (request.params as { slug: string });
   const services = errorServices(app, hosting);
@@ -98,10 +102,12 @@ async function handleSiteRequest(
   // Phase 9.2: stamp resolved project for request-metrics attribution.
   (request as unknown as { obsProjectId?: string }).obsProjectId = entry.projectId;
 
-  const availability = deriveAvailability(entry);
-  const ref = entry.activeReleaseId
-    ? { projectId: entry.projectId, releaseId: entry.activeReleaseId }
-    : null;
+  const availability = previewOverride ? "active" : deriveAvailability(entry);
+  const ref = previewOverride
+    ? { projectId: entry.projectId, releaseId: previewOverride.releaseId }
+    : entry.activeReleaseId
+      ? { projectId: entry.projectId, releaseId: entry.activeReleaseId }
+      : null;
   if (availability === "suspended") {
     logHostingFailure(request, "suspended", {
       projectId: entry.projectId,
@@ -173,7 +179,7 @@ async function handleSiteRequest(
   // anonymously; `authenticated` requires any valid session;
   // `restricted` additionally requires membership or platform admin.
   const visibility = entry.visibility ?? "public";
-  if (visibility !== "public" && auth) {
+  if (visibility !== "public" && auth && !previewOverride) {
     const identity = await resolveIdentity(auth, request);
     if (!identity) {
       logHostingFailure(request, "visibility-unauthorized", {
@@ -292,7 +298,7 @@ async function handleSiteRequest(
     // Non-public sites must never enter shared caches (AUTH-09).
     .header(
       "Cache-Control",
-      visibility !== "public"
+      visibility !== "public" || previewOverride
         ? "private, no-store"
         : cacheControlFor({
             relativePath: resolved.relativePath,
@@ -417,6 +423,34 @@ export async function serveContentOriginFile(
   rawRelative: string,
 ): Promise<void> {
   await handleSiteRequest(app, hosting, request, reply, auth, { slug, rawRelative });
+}
+
+/**
+ * Phase 14.1: serve one file of an unpublished preview release.
+ * The caller (hosting/previews.ts) has already authorized access;
+ * the shared pipeline applies the same single-decode, containment,
+ * and rate-limit rules, but never falls through to the active
+ * release and ignores site availability/visibility state.
+ */
+export async function servePreviewFile(
+  app: FastifyInstance,
+  hosting: HostingServices,
+  auth: AuthService | undefined,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  slug: string,
+  releaseId: string,
+  rawRelative: string,
+): Promise<void> {
+  await handleSiteRequest(
+    app,
+    hosting,
+    request,
+    reply,
+    auth,
+    { slug, rawRelative },
+    { releaseId },
+  );
 }
 
 export function registerHostingRoutes(

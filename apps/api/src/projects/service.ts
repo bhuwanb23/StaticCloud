@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   isReservedProjectSlug,
   projectSlugSchema,
+  type ApprovalPolicy,
   type DeploymentKind,
   type DeploymentState,
   type OwnershipMetadata,
@@ -93,6 +94,7 @@ export interface UpdateProjectConfigPatch {
   hosting?: ProjectHostingSettings;
   resources?: ProjectResources;
   visibility?: "public" | "authenticated" | "restricted";
+  approvalPolicy?: ApprovalPolicy;
 }
 
 export interface CreateProjectResult {
@@ -693,6 +695,7 @@ export class ProjectService {
       },
       resources: project.resources ?? {},
       visibility: project.visibility ?? "public",
+      approvalPolicy: project.approvalPolicy ?? "automatic",
     };
   }
 
@@ -717,6 +720,12 @@ export class ProjectService {
       }
       if (patch.resources !== undefined) {
         await this.#assertProjectPerm(actor, "project.resources", project, meta);
+      }
+      // Phase 14.5: changing the approval policy needs member-admin
+      // rights (owner-level), not just config edit rights — otherwise
+      // a developer could switch a gated project back to automatic.
+      if (patch.approvalPolicy !== undefined) {
+        await this.#assertProjectPerm(actor, "project.members.manage", project, meta);
       }
       this.#assertRevision(project, expectedRevision);
       if (project.status === "deleting" || project.status === "recovery_required") {
@@ -747,6 +756,7 @@ export class ProjectService {
             ? { resources: { ...(current.resources ?? {}), ...patch.resources } }
             : {}),
           ...(patch.visibility ? { visibility: patch.visibility } : {}),
+          ...(patch.approvalPolicy ? { approvalPolicy: patch.approvalPolicy } : {}),
           updatedAt: new Date().toISOString(),
         }),
       );

@@ -43,6 +43,10 @@ const METADATA_KINDS = [
   "ownership",
   "users",
   "audit-events",
+  // Phase 14: previews + API credentials are platform state; back them up
+  // (credential hashes are safe to store; sessions remain excluded).
+  "previews",
+  "api-credentials",
 ] as const;
 
 const PIN_TTL_MS = 2 * 60 * 60 * 1000;

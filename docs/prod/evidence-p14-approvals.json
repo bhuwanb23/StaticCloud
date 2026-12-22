@@ -1,0 +1,42 @@
+{
+  "phase": 14,
+  "workstream": "14.5 Approval Workflows (ADV-05)",
+  "date": "2026-12-22",
+  "scope": {
+    "policy": "per-project approvalPolicy: automatic (default) | owner | admin | two-person; changed via PATCH /projects/:id/config (If-Match guarded, requires project.members.manage — developers holding only project.config cannot disarm the gate); exposed in config view",
+    "gate": "DeploymentPublisher.#approvalGate inside attemptPublish, after identity rechecks and before integrity/force handling; force never bypasses approval. Blocked deployments stay ready with approvalStatus=pending (approvalPolicy snapshot, approvalRequestedBy, approvalExpiresAt = now+APPROVAL_TTL_MS (default 7d), approvalProjectRevision snapshot)",
+    "decisions": "POST /deployments/:id/approve|reject {reason?} (session+CSRF only — API credentials cannot approve); GET /projects/:id/approvals lists pending (deployment.view). Approver rules: owner = project owner or platform admin; admin = platform admin; two-person = owner-level and approver != submitter",
+    "staleRule": "approval binds to immutable release + project revision snapshot; approve/publish rechecks revision+policy+expiry — stale/expired approvals persist as expired and can never publish; a fresh publish attempt re-requests against the current revision",
+    "approvePublish": "approval is the explicit operator decision point: approveDeployment re-enters attemptPublish with force (gate + initiator/actor permission rechecks still apply), so intervening project changes validated by the stale check cannot veto via the upload-time precondition",
+    "audit": "deployment.approval_approved / deployment.approval_rejected with actor, deployment, policy, project, reason"
+  },
+  "tests": {
+    "file": "apps/api/src/deployments/approvals.test.ts",
+    "passed": 8,
+    "failed": 0,
+    "cases": [
+      "automatic default publishes with no approval state (legacy behavior preserved)",
+      "owner policy: pending gate, force publish 409, developer approve 403, approvals list, owner approve publishes + audit row + reason recorded",
+      "admin policy: owner 403, platform admin publishes",
+      "two-person: developer self-approve 403 then owner approves; owner-submitted also blocked for owner, admin approves",
+      "reject: stays unpublished; republish re-requests (fresh pending, decider cleared) then approve publishes",
+      "stale: project revision bump after request -> approve 409 + expired; republish re-requests at new revision; approve publishes",
+      "expired request: approve 409 + expired",
+      "config API: developer policy change 403 (members.manage), owner 200; API-set policy drives the gate"
+    ]
+  },
+  "regressions": {
+    "suites": [
+      "deployments/deployment-publish.test.ts",
+      "deployments/crash-recovery.test.ts"
+    ],
+    "passed": 14,
+    "failed": 0
+  },
+  "typecheck": "api workspace clean; lint clean on touched files",
+  "ui": "Dashboard review surface deferred by recorded decision: DeploymentDetailPage.tsx is 613 lines and wiring approve/reject state into it was judged destabilizing for this phase (plan: only if it stays small). The API is the contract: approval state is on the deployment record (approvalStatus et al.), decisions via endpoints above; follow-up can add buttons + a SettingsTab policy select (config view already exposes approvalPolicy).",
+  "notes": [
+    "Notify hook is audit-only (no email infrastructure exists) — recorded decision from the plan.",
+    "Rollback deployments are not gated (reference-switch to an already-published release; policy applies to new publication)."
+  ]
+}

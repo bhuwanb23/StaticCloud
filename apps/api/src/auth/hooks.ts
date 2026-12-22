@@ -12,9 +12,19 @@ import type { AuthService, IdentityContext, RequestMeta } from "./service.js";
  * mutations additionally require the per-session CSRF token.
  */
 
+/** Phase 14.4: scoped API-credential context attached by the credential guard. */
+export interface ApiCredentialContext {
+  id: string;
+  userId: string;
+  actions: import("@staticcloud/shared").ApiCredentialAction[];
+  /** Empty = all of the user's projects. */
+  projectIds: string[];
+}
+
 declare module "fastify" {
   interface FastifyRequest {
     identity?: IdentityContext;
+    apiCredential?: ApiCredentialContext;
   }
 }
 
@@ -56,6 +66,45 @@ export function requireAuth(auth: AuthService, options: AuthHookOptions = {}) {
     if (identity.user.passwordChangeRequired && !options.allowPasswordChangeRequired) {
       throw forbiddenError("Password change required before using the management API");
     }
+  };
+}
+
+/**
+ * Phase 14.4 (ADV-04): accept either a session (existing rules,
+ * including the forced password-change gate) or a scoped API
+ * credential presented as `Authorization: Bearer <token>`.
+ * Credential calls skip CSRF (see csrfProtection) but are checked
+ * against the optional required `action` scope here; project scope
+ * is enforced by the route handlers. Sets both `request.identity`
+ * (the credential owner, session-less) and `request.apiCredential`.
+ */
+export function requireAuthOrCredential(
+  auth: AuthService,
+  action?: import("@staticcloud/shared").ApiCredentialAction,
+) {
+  return async (request: FastifyRequest): Promise<void> => {
+    const identity = await resolveIdentity(auth, request);
+    if (identity) {
+      if (identity.user.passwordChangeRequired) {
+        throw forbiddenError("Password change required before using the management API");
+      }
+      return;
+    }
+    const header = request.headers.authorization;
+    const bearer = header && header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    if (!bearer) throw unauthorizedError("Authentication required");
+    const verified = await auth.verifyApiCredentialToken(bearer);
+    if (!verified) throw unauthorizedError("Invalid API credential");
+    if (action && !verified.credential.actions.includes(action)) {
+      throw forbiddenError(`API credential is not scoped for ${action}`);
+    }
+    request.apiCredential = {
+      id: verified.credential.id,
+      userId: verified.user.id,
+      actions: verified.credential.actions,
+      projectIds: verified.credential.projectIds,
+    };
+    request.identity = { user: verified.user, session: undefined };
   };
 }
 
@@ -109,6 +158,14 @@ export function csrfProtection(auth: AuthService) {
     if (method === "GET" || method === "HEAD" || method === "OPTIONS") return;
     const identity = await resolveIdentity(auth, request);
     if (!identity) return; // unauthenticated: the auth hook rejects first
+    // Phase 14.4: Bearer API credentials are not ambient authority, so
+    // the cookie-CSRF check does not apply to credential-backed calls.
+    if (request.apiCredential) return;
+    if (!identity.session) {
+      throw forbiddenError(
+        "Missing or invalid CSRF token; fetch one from GET /api/v1/auth/csrf",
+      );
+    }
     assertOriginMatchesHost(request);
     const raw = request.headers["x-csrf-token"];
     const candidate = Array.isArray(raw) ? raw[0] : raw;

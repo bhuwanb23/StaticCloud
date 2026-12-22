@@ -1,0 +1,50 @@
+{
+  "phase": 14,
+  "workstream": "14.1 Preview URLs (ADV-01)",
+  "date": "2026-12-22",
+  "scope": {
+    "create": "POST /api/v1/projects/:id/previews {releaseId, accessMode?, ttlMs?} (session+CSRF, deployment.publish)",
+    "list": "GET /api/v1/projects/:id/previews (deployment.view; tokenHash never serialized)",
+    "revoke": "DELETE /api/v1/previews/:previewId (deployment.publish, audited as preview.created/preview.revoked)",
+    "servePathMode": "/previews/<slug>/<releaseId>/…",
+    "serveIsolated": "previews.<SITES_BASE_DOMAIN> origin, same path shape; management + content hosts refuse /previews/*",
+    "accessModes": [
+      "members (default)",
+      "signed (?preview_token=, SHA-256 hash stored, token returned once)",
+      "public (requires PREVIEW_PUBLIC_ALLOWED=true)"
+    ],
+    "ttl": "PREVIEW_TTL_MS default 604800000 (7d), per-request override capped at 30d; lazy expiry sweep on serve",
+    "isolation": "preview serving bypasses availability/visibility but never falls through to the active release; cross-project release IDs return 404"
+  },
+  "tests": {
+    "file": "apps/api/src/hosting/previews.test.ts",
+    "passed": 9,
+    "failed": 0,
+    "cases": [
+      "superseded release served byte-equal (index + asset); active release untouched",
+      "access matrix: anonymous 401, outsider 403, developer/owner 200",
+      "viewer cannot create (403)",
+      "signed: token once, wrong 403, correct 200, no hash in list",
+      "public requires opt-in (403 default, 200 when enabled)",
+      "expiry: past expiresAt -> 404 + status sweeps to expired",
+      "revoke: 403 for viewer, 200 owner, then 404",
+      "cross-project release/slug indistinguishable from missing (404)",
+      "isolated mode: previews host 200, content+management hosts 404, active content intact"
+    ]
+  },
+  "regressions": {
+    "suites": [
+      "security/browser-origin.test.ts",
+      "security/hosting-traversal.test.ts",
+      "storage/filesystem.test.ts"
+    ],
+    "passed": 25,
+    "failed": 0
+  },
+  "typecheck": "api workspace clean",
+  "configValidator": "scripts/prod/validate-config.mjs extended with C17 (preview TTL range + public-access enum); .env.production.example documents Phase 14 vars",
+  "notes": [
+    "Signed links use crypto-random tokens with SHA-256 hashes stored server-side; PREVIEW_SIGNING_SECRET config reserved/unused (validator C17 notes this).",
+    "Bug found by tests and fixed: storage LAYOUT_DIRS lacked metadata/previews + metadata/api-credentials (create failed ENOENT->404); both dirs now provisioned, and reliability backup METADATA_KINDS extended."
+  ]
+}

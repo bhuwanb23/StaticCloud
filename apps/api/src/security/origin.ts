@@ -24,7 +24,11 @@ import { normalizeHostname, type AppConfig } from "../config.js";
  * (docs/security/browser-origin-policy.md).
  */
 
-export type OriginSurface = "management" | "content" | "unknown" | "path-mode";
+// Phase 14.1: "preview" is the dedicated preview origin
+// (`previews.<base>`) serving unpublished releases under access
+// control; it never routes to the management plane.
+export type OriginSurface =
+  "management" | "content" | "preview" | "unknown" | "path-mode";
 
 export interface OriginClassification {
   surface: OriginSurface;
@@ -64,6 +68,12 @@ export function classifyHost(
   if (host && config.managementHosts.includes(host)) {
     return { surface: "management", host };
   }
+  // Phase 14.1: dedicated preview origin. Checked before the content
+  // suffix (the "previews" label is also a reserved slug, so it could
+  // never classify as content).
+  if (host === `previews.${config.sitesBaseDomain}`) {
+    return { surface: "preview", host };
+  }
   const suffix = `.${config.sitesBaseDomain}`;
   if (host.endsWith(suffix)) {
     const label = host.slice(0, -suffix.length);
@@ -101,13 +111,30 @@ export function rewriteForOrigin(
   if (classification.surface === "path-mode" || classification.surface === "management") {
     if (classification.surface === "path-mode") return null;
     const { pathname, query } = splitUrl(url);
-    if (pathname === "/sites" || pathname.startsWith("/sites/")) {
+    // Phase 14.1: preview files are never served from the
+    // session-cookie (management) origin in isolated mode.
+    if (
+      pathname === "/sites" ||
+      pathname.startsWith("/sites/") ||
+      pathname === "/previews" ||
+      pathname.startsWith("/previews/")
+    ) {
       return ORIGIN_BLOCKED_PATH + query;
     }
     return null;
   }
   if (classification.surface === "unknown") {
     const { query } = splitUrl(url);
+    return ORIGIN_BLOCKED_PATH + query;
+  }
+  // Phase 14.1 preview surface: only /previews/<slug>/<releaseId>/…
+  // passes (unchanged — the app guard parses it and serves via the
+  // preview pipeline); every management/content surface is blocked.
+  if (classification.surface === "preview") {
+    const { pathname, query } = splitUrl(url);
+    if (pathname === "/previews" || pathname.startsWith("/previews/")) {
+      return pathname + query;
+    }
     return ORIGIN_BLOCKED_PATH + query;
   }
   // content surface
@@ -120,7 +147,9 @@ export function rewriteForOrigin(
     pathname === "/admin" ||
     pathname.startsWith("/admin/") ||
     pathname === "/sites" ||
-    pathname.startsWith("/sites/")
+    pathname.startsWith("/sites/") ||
+    pathname === "/previews" ||
+    pathname.startsWith("/previews/")
   ) {
     return ORIGIN_BLOCKED_PATH + query;
   }

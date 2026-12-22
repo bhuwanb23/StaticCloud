@@ -1,6 +1,6 @@
 {
   "tool": "staticcloud-prod-smoke-production (13.8)",
-  "generatedAt": "2026-12-22T07:16:03.562Z",
+  "generatedAt": "2026-12-22T09:30:43.215Z",
   "config": "production values (quotas/admission/rate-limits/observability), path-mode serving, fresh DATA_ROOT",
   "checks": [
     {
@@ -19,7 +19,7 @@
       "id": "K3",
       "name": "Create project",
       "status": "pass",
-      "detail": "status=201, id=proj_mxyddw0g8d622a33d7a3049f"
+      "detail": "status=201, id=proj_mxyi72t70d05c4845cb7caeb"
     },
     {
       "id": "K4",
@@ -55,7 +55,7 @@
       "id": "K9",
       "name": "Platform backup + SHA-256 header",
       "status": "pass",
-      "detail": "status=200, bytes=12669, plaintextShaHeader=present(64-hex), sha256(body)=cb8b3a85c291…"
+      "detail": "status=200, bytes=12660, plaintextShaHeader=present(64-hex), sha256(body)=ff97bfd4a148…"
     },
     {
       "id": "K10",

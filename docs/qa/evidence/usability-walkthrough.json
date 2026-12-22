@@ -1,25 +1,25 @@
 {
   "kind": "scripted-operator substitute (no representative users; formal UAT is a Phase 13 limitation)",
-  "slug": "walkthrough-mxyc7qtk",
-  "projectId": "proj_mxyc7umf9b908b789603d1ce",
+  "slug": "walkthrough-mxyi7ly3",
+  "projectId": "proj_mxyi7pxa444a444e66e939fa",
   "targetCreateToPublishMs": 120000,
-  "createToPublishMs": 12170,
+  "createToPublishMs": 12426,
   "createToPublishMet": true,
   "timingsMs": {
-    "login": 2861,
-    "create_project": 10959,
-    "upload_and_publish_v1": 1211,
-    "create_to_publish_total": 12170,
-    "copy_url": 1412,
-    "update_v2": 1499,
-    "rollback": 1141,
-    "manage_collaborator": 1346,
-    "total_walkthrough": 32599
+    "login": 3023,
+    "create_project": 11120,
+    "upload_and_publish_v1": 1306,
+    "create_to_publish_total": 12426,
+    "copy_url": 1458,
+    "update_v2": 1821,
+    "rollback": 1536,
+    "manage_collaborator": 1639,
+    "total_walkthrough": 34329
   },
   "errorsEncountered": 0,
   "assistanceRequired": 0,
   "notes": [
-    "published URL copied via Copy live URL: http://127.0.0.1:59840/sites/walkthrough-mxyc7qtk/"
+    "published URL copied via Copy live URL: http://127.0.0.1:51811/sites/walkthrough-mxyi7ly3/"
   ],
-  "finishedAt": "2026-12-22T06:43:35.510Z"
+  "finishedAt": "2026-12-22T09:31:28.287Z"
 }
