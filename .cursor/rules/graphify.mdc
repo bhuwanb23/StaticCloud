@@ -1,0 +1,48 @@
+---
+description: Graphify knowledge graph — default token-saving codebase navigation
+alwaysApply: true
+---
+
+# Graphify first (token saving)
+
+A Graphify AST knowledge graph of this repo lives at
+`graphify-out/graph.json` (~1,760 nodes, ~4,400 edges, 105 labeled
+communities; see `graphify-out/GRAPH_REPORT.md`). It is rebuilt
+automatically by the husky post-commit hook after every commit and is
+gitignored (regenerable). Benchmark: ~29× fewer tokens per query than
+reading the corpus naively (~16k vs ~481k tokens).
+
+## Default workflow — query before you grep/read
+
+Before broad codebase exploration (directory-wide greps, reading many
+files), query the graph first:
+
+- `python -m graphify query "<question>"` — BFS traversal, token-budgeted
+  (~2,000 tokens by default; raise `--budget` only if truncated output
+  is insufficient)
+- `python -m graphify path "SymbolA" "SymbolB"` — shortest path between concepts
+- `python -m graphify explain "SymbolName"` — a node's connections with
+  source file + line citations
+
+Then read only the specific source files/lines the subgraph cites.
+Do not re-read whole directories the graph already maps (god nodes:
+`buildApp()`, `StorageFilesystem`, `requestJson()`, `ProjectService`).
+
+## Scope and freshness
+
+- The graph covers **code structure only** (AST). Docs/plans under
+  `docs/` are not in it — for documentation questions, search `docs/`
+  directly (or run `/graphify docs --mode deep` once to add a semantic
+  layer).
+- After commits the hook keeps the graph fresh. For brand-new
+  uncommitted code the graph may lag — fall back to targeted grep for
+  those files only.
+- If `graphify-out/graph.json` is missing, rebuild with `/graphify .`
+  before falling back to broad reads.
+
+## Answer discipline
+
+Answer from the graph subgraph plus cited sources; quote
+`source_file:line` when citing a fact. If the subgraph lacks the
+answer, say so and only then widen with targeted reads — do not
+hallucinate edges.
