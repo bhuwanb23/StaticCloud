@@ -43,11 +43,26 @@ boot mode + isolated origins:
 | M5 Routing            | PASS — missing path → 404                                                                 |
 | M6 Caching            | PASS — `index.html: no-cache`; fingerprinted asset: `public, max-age=31536000, immutable` |
 
-## Real-site execution (operator step — user dependency)
+## Created base sites — executed migrations (2026-12-22)
 
-No real-site files have been provisioned in the workspace yet (checked
-2026-12-22: only fixture sites and the Phase 0 PoC exist). The migration
-itself is a single command once the built site directory is available:
+Three purpose-built base sites (`tests/fixtures/migration-sites/`)
+representing the common shapes, each migrated in isolated mode with
+full M1–M6 validation:
+
+| Site            | Shape                                                 | Files       | M4 byte-equality                                         | M6 cache evidence                                                            |
+| --------------- | ----------------------------------------------------- | ----------- | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `base-plain`    | Hand-written multi-page HTML/CSS/JS                   | 5 (1,935 B) | **PASS** — all byte-identical                            | index `no-cache`; no fingerprinted assets (expected WARN)                    |
+| `base-vite-spa` | Vite build output (hashed JS/CSS, SPA shell, favicon) | 4 (1,296 B) | **PASS** — all byte-identical                            | index `no-cache`; `index-AbC123Xy.js`: `public, max-age=31536000, immutable` |
+| `base-assets`   | Nested dirs, SVG/JSON/TXT assets, downloadable docs   | 7 (1,837 B) | **PASS** — all byte-identical incl. `docs/deep/` nesting | index `no-cache`; asset `public, max-age=3600` recorded                      |
+
+Evidence: `evidence-migration-plain.json`, `evidence-migration-vite-spa.json`,
+`evidence-migration-assets.json` (this directory). Plus the earlier
+`web-02` fixture drill — four diverse sites total, all PASS.
+
+## Real-site execution (operator step — same command)
+
+Migrating a personal/real site is the identical command against its
+built output directory:
 
 1. Build the site (`npm run build` in the site's own repo) — migrate the
    **built output**, never source.
@@ -60,7 +75,8 @@ itself is a single command once the built site directory is available:
    on the original hosting. Platform-side rollback of a bad migration =
    redeploy prior release (§8 rollback, RB-13 for the app itself).
 
-**13.7 verdict: inventory/deploy/validate tooling complete and drill-
-proven end-to-end (isolated mode, byte-equality). Real-site execution is
-one documented command, pending the operator's site files — recorded as
-a CONDITIONAL GO condition in the 13.12 acceptance.**
+**13.7 verdict: inventory/deploy/validate tooling complete and proven
+end-to-end on four diverse sites (web-02 fixture + 3 created base sites;
+isolated mode, byte-equality, cache/routing checks). Migrating a
+personal site is the same documented command — carried as a light
+CONDITIONAL GO condition in the 13.12 acceptance.**

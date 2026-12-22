@@ -1,0 +1,58 @@
+{
+  "tool": "staticcloud-prod-migrate-site (13.7)",
+  "generatedAt": "2026-12-22T07:23:29.000Z",
+  "mode": "boot+isolated",
+  "siteDir": "C:\\Users\\bhuwan.bhawarlal\\Desktop\\projects\\stoud\\tests\\fixtures\\migration-sites\\base-plain",
+  "slug": "mig-plain",
+  "inventory": {
+    "files": [
+      "about.html",
+      "assets/app.js",
+      "assets/style.css",
+      "index.html",
+      "menu.html"
+    ],
+    "fileCount": 5,
+    "totalBytes": 1935,
+    "absoluteRefWarnings": []
+  },
+  "checks": [
+    {
+      "id": "M1",
+      "name": "Site inventory",
+      "status": "pass",
+      "detail": "5 files, 1935 bytes, root index.html=true, slug=mig-plain"
+    },
+    {
+      "id": "M2",
+      "name": "Absolute-path reference scan",
+      "status": "pass",
+      "detail": "no root-absolute src/href/url() references found"
+    },
+    {
+      "id": "M3",
+      "name": "Migration deploy published",
+      "status": "pass",
+      "detail": "deployment=published (zip 2453 bytes)"
+    },
+    {
+      "id": "M4",
+      "name": "Content/assets byte-equality (§13.7.6)",
+      "status": "pass",
+      "detail": "all 5 files served byte-identical"
+    },
+    {
+      "id": "M5",
+      "name": "Routing for missing paths",
+      "status": "pass",
+      "detail": "GET missing -> 404 (404 expected with SPA fallback off)"
+    },
+    {
+      "id": "M6",
+      "name": "Cache headers (index + fingerprinted assets)",
+      "status": "warn",
+      "detail": "index.html: no-cache; no fingerprinted asset in set"
+    }
+  ],
+  "verdict": "PASS"
+}

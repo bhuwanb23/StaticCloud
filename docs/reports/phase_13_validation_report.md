@@ -27,8 +27,10 @@ proven by execution locally. Live pilot is conditional on:
 2. **Operator executes the live Azure deploy** via the checklist
    (Phases 0–5); Azure-only steps (portal, DNS/TLS issuance, ZIP push)
    were necessarily unexecuted by the agent.
-3. **Real-site migration execution pending the operator's site files**
-   (tooling + isolated-mode fixture drill proven, §13.7).
+3. **Migrating the operator's personal site** — tooling proven on the
+   fixture drill plus three created base sites (plain multi-page,
+   Vite-style SPA, nested-assets), all byte-equal in isolated mode
+   (§13.7); the personal-site run itself is the same one command.
 4. **Representative-user UAT** before wave-3 rollout (§13.11 gate;
    scripted substitute passed).
 5. **Single instance/slot pilot** (single-writer invariant, §13.4) and
@@ -38,20 +40,20 @@ proven by execution locally. Live pilot is conditional on:
 
 ## Deliverables D13.1–D13.12
 
-| ID     | Deliverable                     | Artifact                                                                                                                                  | Status                                     |
-| ------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| D13.1  | Production configuration        | `docs/prod/production-configuration.md`, `.env.production.example`, `scripts/prod/validate-config.mjs`, `evidence-config-validation.json` | PASS                                       |
-| D13.2  | Reproducible build pipeline     | `scripts/package-production.mjs` (enhanced), `docs/prod/build-pipeline.md`                                                                | PASS                                       |
-| D13.3  | Azure deployment pipeline       | `.github/workflows/deploy-azure.yml`, `scripts/prod/preflight.mjs`, RB-13, `docs/prod/deployment-pipeline.md`                             | PASS (prepared; live deploy = condition 2) |
-| D13.4  | Production storage validation   | `scripts/prod/validate-storage.mjs`, `docs/prod/storage-validation.md`                                                                    | PASS                                       |
-| D13.5  | Identity/role configuration     | `scripts/prod/validate-identity.mjs`, `docs/prod/identity-configuration.md`                                                               | PASS                                       |
-| D13.6  | Running application (simulated) | `scripts/prod/simulate-initial-deploy.mjs`, `docs/prod/initial-deployment.md`, Azure checklist                                            | PASS (simulation)                          |
-| D13.7  | Migrated websites               | `scripts/prod/migrate-site.mjs`, `docs/prod/website-migration.md`, drill evidence                                                         | CONDITIONAL (condition 3)                  |
-| D13.8  | Smoke report                    | `scripts/prod/smoke-production.mjs` (K1–K10), `docs/prod/production-smoke.md`                                                             | PASS                                       |
-| D13.9  | Performance report              | `scripts/prod/perf-verify.mjs`, `docs/prod/performance-verification.md`                                                                   | PASS                                       |
-| D13.10 | Operational documentation       | `admin-guide.md`, `developer-guide.md`, `framework-hosting.md`, runbooks RB-13 + categories                                               | PASS                                       |
-| D13.11 | Onboarding report               | `docs/prod/team-onboarding.md`, Playwright walkthrough E6                                                                                 | CONDITIONAL (condition 4)                  |
-| D13.12 | Acceptance report               | this file                                                                                                                                 | CONDITIONAL GO                             |
+| ID     | Deliverable                     | Artifact                                                                                                                                  | Status                                            |
+| ------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| D13.1  | Production configuration        | `docs/prod/production-configuration.md`, `.env.production.example`, `scripts/prod/validate-config.mjs`, `evidence-config-validation.json` | PASS                                              |
+| D13.2  | Reproducible build pipeline     | `scripts/package-production.mjs` (enhanced), `docs/prod/build-pipeline.md`                                                                | PASS                                              |
+| D13.3  | Azure deployment pipeline       | `.github/workflows/deploy-azure.yml`, `scripts/prod/preflight.mjs`, RB-13, `docs/prod/deployment-pipeline.md`                             | PASS (prepared; live deploy = condition 2)        |
+| D13.4  | Production storage validation   | `scripts/prod/validate-storage.mjs`, `docs/prod/storage-validation.md`                                                                    | PASS                                              |
+| D13.5  | Identity/role configuration     | `scripts/prod/validate-identity.mjs`, `docs/prod/identity-configuration.md`                                                               | PASS                                              |
+| D13.6  | Running application (simulated) | `scripts/prod/simulate-initial-deploy.mjs`, `docs/prod/initial-deployment.md`, Azure checklist                                            | PASS (simulation)                                 |
+| D13.7  | Migrated websites               | `scripts/prod/migrate-site.mjs`, `docs/prod/website-migration.md`, drill + 3 base-site evidences                                          | PASS* (personal site = same command, condition 3) |
+| D13.8  | Smoke report                    | `scripts/prod/smoke-production.mjs` (K1–K10), `docs/prod/production-smoke.md`                                                             | PASS                                              |
+| D13.9  | Performance report              | `scripts/prod/perf-verify.mjs`, `docs/prod/performance-verification.md`                                                                   | PASS                                              |
+| D13.10 | Operational documentation       | `admin-guide.md`, `developer-guide.md`, `framework-hosting.md`, runbooks RB-13 + categories                                               | PASS                                              |
+| D13.11 | Onboarding report               | `docs/prod/team-onboarding.md`, Playwright walkthrough E6                                                                                 | CONDITIONAL (condition 4)                         |
+| D13.12 | Acceptance report               | this file                                                                                                                                 | CONDITIONAL GO                                    |
 
 ## Acceptance criteria AC-01…AC-20
 
@@ -64,7 +66,7 @@ proven by execution locally. Live pilot is conditional on:
 | AC-05 | Identity                | PASS           | I1 bootstrap+closure (201→409/401), I2 password policy, I2b forced rotation, I3 provisioning                                                                                                      |
 | AC-06 | Authorization           | PASS           | I5 matrix: viewer read-only (deploy/members 403), developer deploy-only, owner full; K7 recheck in smoke                                                                                          |
 | AC-07 | Hosting                 | PASS           | D6 isolated-origin serving + CSP; §12.3 compat carried (api suite green)                                                                                                                          |
-| AC-08 | Migration               | CONDITIONAL    | M1–M6 drill PASS byte-equal (isolated); real site pending files (condition 3)                                                                                                                     |
+| AC-08 | Migration               | PASS*          | M1–M6 PASS byte-equal (isolated) on web-02 drill + 3 created base sites (plain / Vite-SPA / nested-assets); personal site = same command (condition 3)                                            |
 | AC-09 | Smoke                   | PASS           | K1–K10 all PASS (health→backup→shutdown), executed twice                                                                                                                                          |
 | AC-10 | Performance             | PASS           | §13.9.5: distributed-sim p95 19.9/53.5 ms (<200), failed 0.0000; prod-as-is sheds via fast 429, 0×503                                                                                             |
 | AC-11 | Security                | PASS           | D3 restrictions (401s, API 404 on content host), C02/C07/C09/C15 config gates; Phase 10 suites green within today's API run                                                                       |

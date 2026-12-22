@@ -1,0 +1,60 @@
+{
+  "tool": "staticcloud-prod-migrate-site (13.7)",
+  "generatedAt": "2026-12-22T07:23:40.541Z",
+  "mode": "boot+isolated",
+  "siteDir": "C:\\Users\\bhuwan.bhawarlal\\Desktop\\projects\\stoud\\tests\\fixtures\\migration-sites\\base-assets",
+  "slug": "mig-assets",
+  "inventory": {
+    "files": [
+      "css/site.css",
+      "data/site.json",
+      "docs/deep/nested-note.txt",
+      "docs/guide.txt",
+      "images/logo.svg",
+      "index.html",
+      "js/site.js"
+    ],
+    "fileCount": 7,
+    "totalBytes": 1837,
+    "absoluteRefWarnings": []
+  },
+  "checks": [
+    {
+      "id": "M1",
+      "name": "Site inventory",
+      "status": "pass",
+      "detail": "7 files, 1837 bytes, root index.html=true, slug=mig-assets"
+    },
+    {
+      "id": "M2",
+      "name": "Absolute-path reference scan",
+      "status": "pass",
+      "detail": "no root-absolute src/href/url() references found"
+    },
+    {
+      "id": "M3",
+      "name": "Migration deploy published",
+      "status": "pass",
+      "detail": "deployment=published (zip 2591 bytes)"
+    },
+    {
+      "id": "M4",
+      "name": "Content/assets byte-equality (§13.7.6)",
+      "status": "pass",
+      "detail": "all 7 files served byte-identical"
+    },
+    {
+      "id": "M5",
+      "name": "Routing for missing paths",
+      "status": "pass",
+      "detail": "GET missing -> 404 (404 expected with SPA fallback off)"
+    },
+    {
+      "id": "M6",
+      "name": "Cache headers (index + fingerprinted assets)",
+      "status": "pass",
+      "detail": "index.html: no-cache; docs/deep/nested-note.txt: public, max-age=3600"
+    }
+  ],
+  "verdict": "PASS"
+}
