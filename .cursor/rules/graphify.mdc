@@ -1,48 +1,62 @@
 ---
-description: Graphify knowledge graph — default token-saving codebase navigation
+description: Serena-first codebase navigation, Graphify for architecture, Headroom for large payloads
 alwaysApply: true
 ---
 
-# Graphify first (token saving)
+# Serena first, Graphify for architecture, Headroom for big outputs
 
-A Graphify AST knowledge graph of this repo lives at
-`graphify-out/graph.json` (~1,760 nodes, ~4,400 edges, 105 labeled
-communities; see `graphify-out/GRAPH_REPORT.md`). It is rebuilt
-automatically by the husky post-commit hook after every commit and is
-gitignored (regenerable). Benchmark: ~29× fewer tokens per query than
-reading the corpus naively (~16k vs ~481k tokens).
+Token-saving stack (configured via `.cursor/mcp.json`):
 
-## Default workflow — query before you grep/read
+- **Serena (primary read/edit layer)** — live TypeScript LSP over MCP
+  (`.serena/project.yml`, backend LSP, no stored index to go stale).
+  Prefer its symbolic tools over grep-then-read:
+  `find_symbol` (returns body/location in one call),
+  `get_symbols_overview`, `find_referencing_symbols`,
+  `find_declaration`, `find_implementations`,
+  `get_diagnostics_for_file`, and for edits
+  `replace_symbol_body` / `insert_after_symbol` / `insert_before_symbol` /
+  `rename_symbol` / `safe_delete_symbol`. Fall back to
+  `search_for_pattern` or targeted grep for literals/config.
+- **Headroom (large-payload compression)** — `headroom mcp serve`
+  with `HEADROOM_DETECT_BACKEND=rust` (required on Windows: without it
+  compression silently no-ops). Use `headroom_compress` on unavoidably
+  large repetitive outputs (JSON dumps, search results, diffs, suite
+  logs), `headroom_retrieve` by hash when exact lines matter, and
+  `headroom_stats` to verify savings. On-demand only — no proxy.
+- **Graphify (architecture questions only)** — AST knowledge graph at
+  `graphify-out/graph.json` (rebuilt by husky post-commit hook,
+  gitignored; see `graphify-out/GRAPH_REPORT.md` for current size).
+  Demoted from default exploration: it returns locations, not code,
+  so reads were still needed. Keep it for call-path tracing and
+  community/architecture questions where it is strongest:
+  `python -m graphify query "<question>"` (budget ≤900),
+  `python -m graphify path "A" "B"`,
+  `python -m graphify explain "Symbol"`.
 
-Before broad codebase exploration (directory-wide greps, reading many
-files), query the graph first:
+## Default workflow
 
-- `python -m graphify query "<question>"` — BFS traversal, token-budgeted
-  (~2,000 tokens by default; raise `--budget` only if truncated output
-  is insufficient)
-- `python -m graphify path "SymbolA" "SymbolB"` — shortest path between concepts
-- `python -m graphify explain "SymbolName"` — a node's connections with
-  source file + line citations
+1. Serena symbolic lookup first (overview → symbol body/references);
+   then read only the specific ranges it cites (≤60–120 lines).
+2. Graphify only for cross-module architecture/call-path questions.
+3. Docs/plans under `docs/` are not in any index — search `docs/`
+   directly for documentation questions.
+4. Keep shell outputs capped (tail/`Select-String`); compress large
+   payloads with Headroom instead of raw-reading them. Neither tool
+   replaces targeted tests or output caps.
+5. Small 1–3 line edits: plain search/replace is fine and faster;
+   use Serena symbolic edits for structural changes/refactors.
 
-Then read only the specific source files/lines the subgraph cites.
-Do not re-read whole directories the graph already maps (god nodes:
-`buildApp()`, `StorageFilesystem`, `requestJson()`, `ProjectService`).
+## Freshness
 
-## Scope and freshness
-
-- The graph covers **code structure only** (AST). Docs/plans under
-  `docs/` are not in it — for documentation questions, search `docs/`
-  directly (or run `/graphify docs --mode deep` once to add a semantic
-  layer).
-- After commits the hook keeps the graph fresh. For brand-new
-  uncommitted code the graph may lag — fall back to targeted grep for
-  those files only.
-- If `graphify-out/graph.json` is missing, rebuild with `/graphify .`
-  before falling back to broad reads.
+- Serena: live language server, always fresh (first call per session
+  warms its cache).
+- Graphify: fresh only after the post-commit rebuild; for brand-new
+  uncommitted code use Serena/grep. If `graphify-out/graph.json` is
+  missing, rebuild with `/graphify .` before architecture queries.
 
 ## Answer discipline
 
-Answer from the graph subgraph plus cited sources; quote
-`source_file:line` when citing a fact. If the subgraph lacks the
+Answer from Serena/Graphify results plus cited sources; quote
+`source_file:line` when citing a fact. If the lookup lacks the
 answer, say so and only then widen with targeted reads — do not
-hallucinate edges.
+hallucinate edges or symbol bodies.

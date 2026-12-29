@@ -12,9 +12,14 @@ import type { DeployFailureCode } from "./errors.js";
  * Website validation (DEP-05, Phase 4.5). Three levels:
  * - Structural (blocking errors): entry point present/regular/non-empty,
  *   reserved manifest name absent, count/size limits respected.
- * - Compatibility (warnings): absolute asset paths that cannot resolve
- *   under /sites/<slug>/, missing referenced local assets, oversized
- *   bundles/images, missing favicon.
+ * - Compatibility (warnings): missing referenced local assets,
+ *   oversized bundles/images, missing favicon. Exception: in path
+ *   mode only, a root-absolute reference in ANY html file that cannot
+ *   resolve under /sites/<slug>/ is a blocking error
+ *   (base_path_absolute). In isolated mode such references resolve on
+ *   the tenant origin and are existence-checked root-relative.
+ *   Static scanning cannot catch JS-runtime-generated absolute paths
+ *   or client-router navigation; isolated mode is the remedy there.
  * - Functional: referenced-asset existence only. Uploaded code is never
  *   executed; browser smoke testing is Phase 12.
  */
@@ -67,7 +72,7 @@ async function readEntryHead(
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** Resolve a relative reference against the entry directory (pure). */
+/** Resolve a relative reference against the containing file's directory (pure). */
 function resolveRelative(entryPoint: string, refPath: string): string | null {
   const base = entryPoint.split("/").slice(0, -1);
   const out: string[] = [...base];
@@ -88,8 +93,14 @@ export async function validateWebsite(
   workDir: string,
   project: WebsiteProjectInfo,
   limits: ArchiveValidationLimits,
-  options: { onFile?: (done: number, total: number) => void } = {},
+  options: {
+    onFile?: (done: number, total: number) => void;
+    /** Isolated (per-slug subdomain) serving: root-absolute refs resolve
+     *  on the tenant origin instead of escaping the site subpath. */
+    isolatedOrigins?: boolean;
+  } = {},
 ): Promise<DeploymentValidationReport> {
+  const isolatedOrigins = options.isolatedOrigins === true;
   const errors: DeploymentFinding[] = [];
   const warnings: DeploymentFinding[] = [];
   const warn = (code: string, message: string, refPath?: string) => {
@@ -102,6 +113,16 @@ export async function validateWebsite(
       )
     ) {
       warnings.push(finding);
+    }
+  };
+  const err = (code: string, message: string, refPath?: string) => {
+    const finding: DeploymentFinding = refPath
+      ? { code, message, path: refPath }
+      : { code, message };
+    if (
+      !errors.some((w) => w.code === code && w.message === message && w.path === refPath)
+    ) {
+      errors.push(finding);
     }
   };
 
@@ -192,67 +213,106 @@ export async function validateWebsite(
     }
   }
 
-  const html = await readEntryHead(storage, entry.absolutePath);
+  const entryHtml = await readEntryHead(storage, entry.absolutePath);
   const sitePrefix = `/sites/${project.slug}/`;
-  const refs = new Set<string>();
-  for (const match of html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
-    if (match[1]) refs.add(match[1]);
-  }
+  // Directory references resolve to their index page: "./about/" is
+  // satisfied by about/index.html, and "" (site root) by the entry.
+  const hasSiteFile = (rel: string): boolean => {
+    if (rel === "") return true;
+    if (byPath.has(rel)) return true;
+    const dirIndex = rel.endsWith("/") ? `${rel}index.html` : `${rel}/index.html`;
+    return byPath.has(dirIndex);
+  };
 
-  for (const rawRef of refs) {
-    const ref = rawRef.trim();
-    if (ref.length === 0 || ref.startsWith("#") || ref.startsWith("//")) continue;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) continue; // external/data/mailto/etc.
-    const refPath = ref.split(/[?#]/)[0];
-    if (!refPath) continue;
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(refPath);
-    } catch {
-      warn(
-        "bad_reference_encoding",
-        "Asset reference is not valid URL encoding",
-        entryPoint,
-      );
-      continue;
+  // Scan every HTML file (not just the entry) so absolute references in
+  // nested pages are caught too. References resolve against the
+  // containing file, mirroring browser relative-URL resolution.
+  const htmlFiles = files.filter((f) => /\.html?$/i.test(f.relativePath));
+  for (const htmlFile of htmlFiles) {
+    const sourcePath = htmlFile.relativePath;
+    const html =
+      sourcePath === entryPoint
+        ? entryHtml
+        : await readEntryHead(storage, htmlFile.absolutePath);
+    const refs = new Set<string>();
+    for (const match of html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
+      if (match[1]) refs.add(match[1]);
     }
-    if (decoded.startsWith("/")) {
-      if (decoded === `/sites/${project.slug}` || decoded.startsWith(sitePrefix)) {
-        const rel = decoded.slice(sitePrefix.length);
-        if (rel.length > 0 && !byPath.has(rel)) {
-          warn(
-            "referenced_asset_missing",
-            `Referenced asset ${decoded} does not exist in the website`,
-            entryPoint,
+    for (const rawRef of refs) {
+      const ref = rawRef.trim();
+      if (ref.length === 0 || ref.startsWith("#") || ref.startsWith("//")) continue;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) continue; // external/data/mailto/etc.
+      const refPath = ref.split(/[?#]/)[0];
+      if (!refPath) continue;
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(refPath);
+      } catch {
+        warn(
+          "bad_reference_encoding",
+          "Asset reference is not valid URL encoding",
+          sourcePath,
+        );
+        continue;
+      }
+      if (decoded.startsWith("/")) {
+        if (isolatedOrigins) {
+          // Tenant-origin root: "/" and "/assets/..." resolve inside
+          // this site. /sites/<slug>/ URLs are blocked on tenant
+          // hosts, so flag those instead of existence-checking them.
+          if (decoded === `/sites/${project.slug}` || decoded.startsWith(sitePrefix)) {
+            warn(
+              "base_path_absolute",
+              `Absolute path ${decoded} is blocked on tenant origins; use root-relative or relative references`,
+              sourcePath,
+            );
+          } else if (!hasSiteFile(decoded.slice(1))) {
+            warn(
+              "referenced_asset_missing",
+              `Referenced asset ${decoded} does not exist in the website`,
+              sourcePath,
+            );
+          }
+        } else if (
+          decoded === `/sites/${project.slug}` ||
+          decoded.startsWith(sitePrefix)
+        ) {
+          const rel = decoded.slice(sitePrefix.length);
+          if (!hasSiteFile(rel)) {
+            warn(
+              "referenced_asset_missing",
+              `Referenced asset ${decoded} does not exist in the website`,
+              sourcePath,
+            );
+          }
+        } else {
+          err(
+            "base_path_absolute",
+            `Absolute asset path ${decoded} will not resolve under ${sitePrefix}; set the build base path to the site subpath or serve from an isolated tenant origin`,
+            sourcePath,
           );
         }
-      } else {
+        continue;
+      }
+      const resolved = resolveRelative(sourcePath, decoded);
+      if (resolved === null) {
         warn(
-          "base_path_absolute",
-          `Absolute asset path ${decoded} will not resolve under ${sitePrefix}; set the build base path to the site subpath`,
-          entryPoint,
+          "reference_escapes_root",
+          `Asset reference ${decoded} escapes the website root`,
+          sourcePath,
+        );
+      } else if (!hasSiteFile(resolved)) {
+        warn(
+          "referenced_asset_missing",
+          `Referenced asset ${decoded} does not exist in the website`,
+          sourcePath,
         );
       }
-      continue;
-    }
-    const resolved = resolveRelative(entryPoint, decoded);
-    if (resolved === null) {
-      warn(
-        "reference_escapes_root",
-        `Asset reference ${decoded} escapes the website root`,
-        entryPoint,
-      );
-    } else if (resolved.length > 0 && !byPath.has(resolved)) {
-      warn(
-        "referenced_asset_missing",
-        `Referenced asset ${decoded} does not exist in the website`,
-        entryPoint,
-      );
     }
   }
 
   const hasFaviconFile = byPath.has("favicon.ico");
-  const hasIconLink = /rel\s*=\s*["'][^"']*icon/i.test(html);
+  const hasIconLink = /rel\s*=\s*["'][^"']*icon/i.test(entryHtml);
   if (!hasFaviconFile && !hasIconLink) {
     warn("missing_favicon", "Website has no favicon (favicon.ico or an icon link)");
   }

@@ -373,7 +373,8 @@ export type AppConfig = {
   previewTtlMs: number;
   /** Phase 14.1: whether public (unauthenticated) previews may be created. */
   previewPublicAllowed: boolean;
-  /** Phase 14.1: HMAC key for signed preview tokens (never logged). */
+  /** Phase 14.1: RESERVED — currently unused. Signed previews use
+   * hash-stored random tokens; setting this has no effect. */
   previewSigningSecret?: string;
   /** Phase 14.5: approval request lifetime (ms). */
   approvalTtlMs: number;

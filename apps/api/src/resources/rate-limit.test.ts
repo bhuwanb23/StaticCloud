@@ -6,7 +6,11 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../app.js";
 import { superAdminAuth, type TestSession } from "../auth/test-helpers.js";
 import { buildZip } from "../deployments/fixtures.js";
-import { TokenBucketLimiter } from "./rate-limit.js";
+import {
+  RateLimitService,
+  TokenBucketLimiter,
+  mutationRateLimitPreHandler,
+} from "./rate-limit.js";
 
 /**
  * Phase 8.9 rate limiting: token-bucket mechanics (unit, injected
@@ -62,6 +66,58 @@ describe("TokenBucketLimiter", () => {
     const removed = limiter.prune(t0 + 2000);
     expect(removed).toBeGreaterThanOrEqual(1);
     expect(limiter.size).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("credential-scoped rate-limit keys (audit F-05)", () => {
+  function fakeReply() {
+    const reply: Record<string, unknown> = {};
+    reply.code = vi.fn(() => reply);
+    reply.header = vi.fn(() => reply);
+    reply.type = vi.fn(() => reply);
+    reply.send = vi.fn(() => reply);
+    return reply;
+  }
+  const asRequest = (extra: Record<string, unknown>) =>
+    ({ ip: "127.0.0.1", ...extra }) as never;
+
+  it("buckets API-credential calls per credential, sessions per user", async () => {
+    const service = new RateLimitService({
+      enabled: true,
+      loginIpMax: 100,
+      loginIpUserMax: 100,
+      mutationMax: 1,
+      deploymentMax: 1,
+      hostingMax: 100,
+    });
+    const preHandler = mutationRateLimitPreHandler(service);
+    const credA = asRequest({
+      identity: { user: { id: "user1" } },
+      apiCredential: { id: "cred_a" },
+    });
+    const credB = asRequest({
+      identity: { user: { id: "user1" } },
+      apiCredential: { id: "cred_b" },
+    });
+    const session = asRequest({ identity: { user: { id: "user1" } } });
+
+    const first = fakeReply();
+    await preHandler(credA, first as never);
+    expect(first.send).not.toHaveBeenCalled();
+
+    const second = fakeReply();
+    await preHandler(credA, second as never);
+    expect(second.code).toHaveBeenCalledWith(429);
+
+    // A different credential for the same owner has its own bucket.
+    const otherCred = fakeReply();
+    await preHandler(credB, otherCred as never);
+    expect(otherCred.send).not.toHaveBeenCalled();
+
+    // Session calls keep the per-user bucket, separate from credentials.
+    const sess = fakeReply();
+    await preHandler(session, sess as never);
+    expect(sess.send).not.toHaveBeenCalled();
   });
 });
 

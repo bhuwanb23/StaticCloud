@@ -8,7 +8,8 @@ import { errorEnvelope } from "@staticcloud/shared";
  *
  * Categories: login (per IP and per IP+username — complements, never
  * replaces, the durable Phase 6 account lockout), authenticated
- * mutations (per user), deployment creation (per user, hourly), and
+ * mutations (per user, or per credential for API-credential calls),
+ * deployment creation (same keying, hourly), and
  * hosting (per IP+project, generous, disable-able via capacity 0).
  *
  * Keys derive only from the socket-level `request.ip` (Fastify does
@@ -284,6 +285,11 @@ function denyTooManyRequests(
 }
 
 function identityUserId(request: FastifyRequest): string {
+  // Audit F-05: credential-backed calls bucket per credential (set by
+  // requireAuthOrCredential after verification), so two scoped tokens
+  // for one owner do not share a bucket; sessions stay per-user.
+  const credential = (request as { apiCredential?: { id?: string } }).apiCredential;
+  if (credential?.id) return `cred:${credential.id}`;
   const identity = (request as { identity?: { user?: { id?: string } } }).identity;
   return identity?.user?.id ?? `ip:${request.ip}`;
 }

@@ -37,9 +37,22 @@ Isolated mode publishes `https://<slug>.<SITES_BASE_DOMAIN>/` (scheme
 from `PUBLIC_BASE_URL`); path mode keeps `<PUBLIC_BASE_URL>/sites/<slug>/`.
 URLs are always derived from server configuration, never `Host`.
 
+## Production requirement (pilot gate)
+
+Isolated mode is **mandatory** for any production deployment serving
+untrusted or public tenants. The production config validator
+(`scripts/prod/validate-config.mjs`, check C07) fails when
+`SITES_BASE_DOMAIN` is unset; passing `--allow-path-mode` is a signed
+trusted-internal risk acknowledgement, never a public-deployment
+option. The API process itself does not enforce this (local
+development uses path mode); enforcement lives in the validator gate
+and the deployment checklist.
+
 ## Path mode limitation (honest profile)
 
 With `SITES_BASE_DOMAIN` unset (local development), dashboard and
 hosted sites share one origin. Uploaded JavaScript can then reach the
-management API in a signed-in admin's browser. **Path mode is
+management API in a signed-in admin's browser, and root-absolute
+references (`href="/"`, `src="/assets/…"`) resolve against the
+management origin instead of the site. **Path mode is
 trusted-internal only** and must not be exposed to untrusted tenants.

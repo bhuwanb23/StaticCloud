@@ -171,7 +171,7 @@ if (!sitesBase) {
     "Isolated origins: SITES_BASE_DOMAIN set",
     allowPathMode ? "warn" : "error",
     allowPathMode
-      ? "path mode accepted via --allow-path-mode (signed risk acceptance required; NOT recommended for pilot)"
+      ? "path mode accepted via --allow-path-mode — TRUSTED-INTERNAL ONLY risk acknowledgement: tenant JS shares the management origin and root-absolute site links break; NEVER for untrusted/public tenants (audit F-01/F-02)"
       : "unset — path mode shares one origin with hosted sites; Phase 12 gate requires isolated mode for pilot",
   );
 } else {
@@ -428,7 +428,7 @@ check(
     ? previewBad.join("; ")
     : env.PREVIEW_PUBLIC_ALLOWED === "true"
       ? "PREVIEW_PUBLIC_ALLOWED=true — explicitly-public previews are enabled; reviewers can publish links anonymously"
-      : "preview TTL/public-access configuration valid (signed previews need no signing secret)",
+      : "preview TTL/public-access configuration valid (signed previews use hash-stored tokens; PREVIEW_SIGNING_SECRET is reserved/unused)",
 );
 
 // C18 — Phase 14 approval workflows

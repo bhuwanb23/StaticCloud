@@ -21,3 +21,4 @@ tests/fixtures/
 # query with /graphify query "<question>" instead of re-reading files)
 graphify-out/
 .graphify_python
+.cursor/

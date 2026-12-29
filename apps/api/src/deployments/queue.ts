@@ -11,6 +11,7 @@ import { transitionDeployment, updateDeploymentRecord } from "./records.js";
 import { deploymentArchivePath } from "./service.js";
 import type { DeploymentPublisher } from "./publish.js";
 import { publicUrlForSlug } from "./url.js";
+import { originIsolationEnabled } from "../security/origin.js";
 import { validateWebsite, validationFailureCode } from "./website-validation.js";
 import { newReleaseId } from "../storage/ids.js";
 import { contentTypeFor } from "../hosting/mime.js";
@@ -715,6 +716,7 @@ export class DeploymentQueue {
           },
           limits,
           {
+            isolatedOrigins: originIsolationEnabled(this.#config),
             onFile: (done, total) =>
               reportProgress({ stage: "verifying", done, total, unit: "files" }),
           },

@@ -26,12 +26,17 @@ async function writeSite(files: Record<string, string | Buffer>): Promise<void> 
   }
 }
 
-function validate(hosting?: ProjectHostingSettings, slug = "sophie") {
+function validate(
+  hosting?: ProjectHostingSettings,
+  slug = "sophie",
+  isolatedOrigins = false,
+) {
   return validateWebsite(
     storage,
     workDir,
     { slug, ...(hosting ? { hosting } : {}) },
     LIMITS,
+    { isolatedOrigins },
   );
 }
 
@@ -100,7 +105,7 @@ describe("website validation (4.5)", () => {
     expect(validationFailureCode(report)).toBe("manifest_reserved");
   });
 
-  it("warns on absolute base paths but accepts site-prefixed paths", async () => {
+  it("errors on absolute base paths in path mode but accepts site-prefixed paths", async () => {
     await writeSite({
       "index.html":
         '<script src="/assets/app.js"></script>' +
@@ -112,9 +117,9 @@ describe("website validation (4.5)", () => {
       "favicon.ico": "ico",
     });
     const report = await validate();
-    expect(report.errors).toEqual([]);
+    expect(report.errors.map((e) => e.code)).toContain("base_path_absolute");
     const codes = report.warnings.map((w) => w.code);
-    expect(codes).toContain("base_path_absolute");
+    expect(codes).not.toContain("base_path_absolute");
     expect(codes).toContain("referenced_asset_missing");
     expect(
       report.warnings.filter((w) => w.code === "referenced_asset_missing"),
@@ -161,5 +166,45 @@ describe("website validation (4.5)", () => {
     const report = await validate();
     expect(report.errors).toEqual([]);
     expect(report.warnings).toEqual([]);
+  });
+
+  it("catches absolute references in nested HTML files (path mode)", async () => {
+    await writeSite({
+      "index.html": "<html>ok</html>",
+      "about/index.html": '<html><a href="/">home</a></html>',
+      "favicon.ico": "ico",
+    });
+    const report = await validate();
+    const found = report.errors.filter((e) => e.code === "base_path_absolute");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.path).toBe("about/index.html");
+  });
+
+  it("accepts root-absolute references in isolated mode (existence-checked)", async () => {
+    await writeSite({
+      "index.html":
+        '<a href="/">home</a>' +
+        '<script src="/assets/app.js"></script>' +
+        '<script src="/missing.js"></script>' +
+        '<link rel="icon" href="favicon.ico">',
+      "assets/app.js": "console.log(1)",
+      "favicon.ico": "ico",
+    });
+    const report = await validate(undefined, "sophie", true);
+    expect(report.errors).toEqual([]);
+    const codes = report.warnings.map((w) => w.code);
+    expect(codes).not.toContain("base_path_absolute");
+    expect(codes).toContain("referenced_asset_missing");
+  });
+
+  it("resolves directory references to their index page", async () => {
+    await writeSite({
+      "index.html": '<a href="./about/">about</a><link rel="icon" href="favicon.ico">',
+      "about/index.html": "<html>about</html>",
+      "favicon.ico": "ico",
+    });
+    const report = await validate();
+    expect(report.errors).toEqual([]);
+    expect(report.warnings.map((w) => w.code)).not.toContain("referenced_asset_missing");
   });
 });
