@@ -4,6 +4,9 @@ Day-2 operation of a production StaticCloud instance. Normative detail
 lives in the linked Phase 13 documents; this guide is the task entry
 point. Incident procedures are in
 [`docs/reliability/runbooks.md`](../reliability/runbooks.md) (RB-01…RB-13).
+End-user-facing guides (getting started, deploying, CLI/API, and the full
+[error catalog](../user-guide/error-catalog.md)) live in
+[`docs/user-guide/`](../user-guide/README.md).
 
 ## Configuration
 

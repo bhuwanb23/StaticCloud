@@ -93,6 +93,31 @@ Open items are P4 only.
 - **Severity:** P3 (transient loading states; screen-reader users lose the loading announcement) · **Root cause:** copy-pasted skeleton pattern `aria-label` without a role.
 - **Fix (§12.14, pre-freeze approved):** `role="status"` on all 17 loading containers (systematic sweep of the pattern class per §12.14.3). **Verification:** full `test:e2e` re-run green incl. dashboard axe (see validation report). **Regression test:** `e2e/responsive-a11y.spec.ts` dashboard axe scan. **Status: Fixed + verified (§12.14).**
 
+## DEFECT-012 — Deploy validator missed root-absolute `<form action>` and `<img srcset>`
+
+- **Module:** `apps/api/src/deployments/website-validation.ts` · **Environment:** live hunt probe (compiled API, path mode, 2026-12-29)
+- **Reproduction:** fixture sites with `<form action="/submit">` and `<img srcset="/assets/app.js 1x">` **published successfully** in path mode — both resolve against the management origin at runtime (same breakage class as `href="/"`).
+- **Severity:** P2 (user-visible breakage in path mode; isolated mode unaffected) · **Root cause:** reference regex covered only `src|href`.
+- **Fix:** scanner now matches `srcset|src|href|action` and parses srcset candidate lists; regression tests in `website-validation.test.ts` ("catches root-absolute form action and srcset references"). **Verification:** suite 14/14 green. **Status: Fixed + verified (bug-hunt, 2026-12-29).**
+
+## DEFECT-013 — Deploy validator does not scan CSS `url()` or JS-string absolute paths
+
+- **Module:** `apps/api/src/deployments/website-validation.ts` · **Environment:** live hunt probe (path mode)
+- **Reproduction:** `styles.css` containing `background:url(/assets/app.js)` **published**; JS strings such as `location.href = "/about"` are likewise unscanned (HTML-attribute scanner only; confirmed by unit test documenting the residual).
+- **Severity:** P3 (path mode only; isolated tenant origin resolves these correctly) · **Status: Open (documented residual).** `docs/user-guide/error-catalog.md` states the scanning limits and the isolated-mode remedy; a CSS/JS-aware scanner is backlog if path mode ever becomes a public mode.
+
+## DEFECT-014 — CLI `--json` failures print to stderr only (undocumented)
+
+- **Module:** `packages/cli` · **Environment:** live hunt probes (no token; bogus token)
+- **Reproduction:** `staticcloud projects list --json` without a token exits 1 with **empty stdout**; the `{ok:false,error:{message}}` JSON goes to stderr (bogus token: message `Invalid API credential`).
+- **Severity:** P4 (behavior is conventional — errors to stderr — but scripts capturing stdout only see nothing) · **Status: Fixed by documentation** (`docs/user-guide/cli-and-api.md` + error catalog state channel and exit codes); no code change.
+
+## DEFECT-015 — Asset serving is case-sensitive (`INDEX.HTML` 404s)
+
+- **Module:** hosting asset resolution (manifest-bound) · **Environment:** live hunt probe
+- **Reproduction:** `GET /sites/<slug>/INDEX.HTML` → 404 (custom 404 page when provided) although `index.html` exists; manifest paths match exactly-case.
+- **Severity:** P4 informational (correct-by-design exact matching; user surprise when links/assets differ in case from deployed filenames) · **Status: Open (documentation alignment).** User guide notes filenames deploy case-preserved and links must match case.
+
 ## Environmental observations (not product defects)
 
 | ID     | Observation                                                                                                                                                       | Disposition                                                                                      |

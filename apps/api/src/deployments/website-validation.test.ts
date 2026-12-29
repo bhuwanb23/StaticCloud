@@ -207,4 +207,37 @@ describe("website validation (4.5)", () => {
     expect(report.errors).toEqual([]);
     expect(report.warnings.map((w) => w.code)).not.toContain("referenced_asset_missing");
   });
+
+  it("catches root-absolute form action and srcset references (path mode)", async () => {
+    await writeSite({
+      "index.html":
+        '<form action="/submit"></form>' +
+        '<img srcset="/assets/app.js 1x">' +
+        '<link rel="icon" href="favicon.ico">',
+      "assets/app.js": "console.log(1)",
+      "favicon.ico": "ico",
+    });
+    const report = await validate();
+    const found = report.errors.filter((e) => e.code === "base_path_absolute");
+    expect(found.map((e) => e.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("/submit"),
+        expect.stringContaining("/assets/app.js"),
+      ]),
+    );
+  });
+
+  it("accepts relative srcset candidates and ignores JS-string paths (known residual)", async () => {
+    await writeSite({
+      "index.html":
+        '<img srcset="./assets/app.js 1x, ./assets/app.js 2x">' +
+        '<link rel="icon" href="favicon.ico">',
+      // JS-string absolute paths are not scanned (documented residual).
+      "assets/app.js": 'location.href = "/about";',
+      "favicon.ico": "ico",
+    });
+    const report = await validate();
+    expect(report.errors).toEqual([]);
+    expect(report.warnings.map((w) => w.code)).not.toContain("referenced_asset_missing");
+  });
 });

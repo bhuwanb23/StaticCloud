@@ -1,6 +1,8 @@
 # Developer Guide (Phase 13.10)
 
-Building, testing, and releasing StaticCloud.
+Building, testing, and releasing StaticCloud. User-facing guides (deploy
+flow, CLI/API credentials, error catalog) live in
+[`docs/user-guide/`](../user-guide/README.md).
 
 ## Repository layout
 

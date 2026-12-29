@@ -225,8 +225,10 @@ export async function validateWebsite(
   };
 
   // Scan every HTML file (not just the entry) so absolute references in
-  // nested pages are caught too. References resolve against the
-  // containing file, mirroring browser relative-URL resolution.
+  // nested pages are caught too. Attributes scanned: src, href,
+  // action, srcset. CSS url() and JS-string paths are NOT scanned
+  // (known residual; see docs/user-guide/error-catalog.md). References
+  // resolve against the containing file, mirroring browser resolution.
   const htmlFiles = files.filter((f) => /\.html?$/i.test(f.relativePath));
   for (const htmlFile of htmlFiles) {
     const sourcePath = htmlFile.relativePath;
@@ -235,8 +237,21 @@ export async function validateWebsite(
         ? entryHtml
         : await readEntryHead(storage, htmlFile.absolutePath);
     const refs = new Set<string>();
-    for (const match of html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
-      if (match[1]) refs.add(match[1]);
+    for (const match of html.matchAll(
+      /\b(srcset|src|href|action)\s*=\s*["']([^"']+)["']/gi,
+    )) {
+      const attr = match[1]?.toLowerCase();
+      const value = match[2];
+      if (!value) continue;
+      if (attr === "srcset") {
+        // Candidate list: "<url> <descriptor>, <url> <descriptor>, …"
+        for (const candidate of value.split(",")) {
+          const url = candidate.trim().split(/\s+/)[0];
+          if (url) refs.add(url);
+        }
+      } else {
+        refs.add(value);
+      }
     }
     for (const rawRef of refs) {
       const ref = rawRef.trim();
