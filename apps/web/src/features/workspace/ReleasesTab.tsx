@@ -123,11 +123,11 @@ function ManifestDialog({
         ) : query.isError ? (
           <ErrorState error={query.error} onRetry={() => void query.refetch()} />
         ) : !query.data?.files ? (
-          <p className="py-6 text-center text-sm text-ink-muted">
+          <p className="py-6 text-center text-[13px] text-ink-muted">
             This release has no readable manifest (it may have been cleaned up).
           </p>
         ) : files.length === 0 ? (
-          <p className="py-6 text-center text-sm text-ink-muted">
+          <p className="py-6 text-center text-[13px] text-ink-muted">
             No files match “{filter}”.
           </p>
         ) : (
@@ -136,7 +136,10 @@ function ManifestDialog({
             aria-label="Release manifest files"
           >
             {files.map((file) => (
-              <li key={file.path} className="flex items-center gap-3 px-3.5 py-2 text-sm">
+              <li
+                key={file.path}
+                className="flex items-center gap-3 px-3.5 py-2 text-[13px]"
+              >
                 <span
                   className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink"
                   title={file.path}
@@ -216,9 +219,9 @@ function StatCard({
   return (
     <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-surface p-4">
       <div className="min-w-0">
-        <p className="text-sm text-ink-muted">{label}</p>
+        <p className="text-[13px] text-ink-muted">{label}</p>
         <div className="mt-1">{children}</div>
-        <p className="mt-1 text-sm text-ink-muted">{sub}</p>
+        <p className="mt-1 text-[13px] text-ink-muted">{sub}</p>
       </div>
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-bg-subtle text-accent-strong">
         {chip}
@@ -346,7 +349,7 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
                     {hasNext ? "+" : ""} total
                   </Badge>
                 </div>
-                <p className="mt-1 text-sm text-ink-muted">
+                <p className="mt-1 text-[13px] text-ink-muted">
                   Immutable build snapshots, retention pins, and instant rollback targets
                 </p>
               </div>
@@ -378,7 +381,7 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
               </div>
             ) : (
               <div className="mt-4 max-h-[340px] overflow-y-auto">
-                <Table className="text-[13px]">
+                <Table className="text-[13px] [&_td]:py-2 [&_th]:h-8">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Release</TableHead>
@@ -404,7 +407,7 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
                                 aria-hidden="true"
                               />
                               <span
-                                className="font-mono text-sm font-medium text-ink"
+                                className="font-mono text-[13px] font-medium text-ink"
                                 title={release.id}
                               >
                                 {shortId(release.id, 12, 5)}
@@ -419,8 +422,8 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
                               <span
                                 className={
                                   subline.pinned
-                                    ? "mt-0.5 flex items-center gap-1 text-xs text-accent-strong"
-                                    : "mt-0.5 block text-xs text-ink-muted"
+                                    ? "mt-px flex items-center gap-1 text-xs text-accent-strong"
+                                    : "mt-px block text-xs text-ink-muted"
                                 }
                               >
                                 {subline.pinned && (
@@ -435,7 +438,7 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
                               {pill.label}
                             </Badge>
                           </TableCell>
-                          <TableCell className="hidden font-mono text-sm text-ink-muted md:table-cell">
+                          <TableCell className="hidden font-mono text-[13px] text-ink-muted md:table-cell">
                             {release.fileCount} files · {formatBytes(release.totalBytes)}
                           </TableCell>
                           <TableCell className="hidden text-ink-muted lg:table-cell">
@@ -472,7 +475,7 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
                   </TableBody>
                 </Table>
                 <div className="mt-4 flex items-center justify-between">
-                  <p className="text-sm text-ink-muted">Page {page}</p>
+                  <p className="text-[13px] text-ink-muted">Page {page}</p>
                   <div className="flex gap-2">
                     <Button
                       variant="secondary"

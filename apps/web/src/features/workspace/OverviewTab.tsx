@@ -73,7 +73,9 @@ function ActivityList({ projectId }: { projectId: string }) {
   const events = activity.data?.items ?? [];
   if (events.length === 0) {
     return (
-      <p className="py-6 text-center text-sm text-ink-muted">No activity recorded yet.</p>
+      <p className="py-6 text-center text-[13px] text-ink-muted">
+        No activity recorded yet.
+      </p>
     );
   }
 
@@ -115,7 +117,7 @@ function ActivityList({ projectId }: { projectId: string }) {
               <Icon className="size-4" aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-ink">
+              <span className="block truncate text-[13px] font-medium text-ink">
                 {label}
                 {event.active && (
                   <Badge tone="success" className="ml-2">
@@ -178,7 +180,7 @@ function deploymentStatePill(status: string) {
   );
 }
 
-const cardClass = "flex flex-col rounded-xl border border-line bg-surface p-4";
+const cardClass = "flex h-full flex-col rounded-xl border border-line bg-surface p-4";
 
 function WorkspaceCounts({ projectId }: { projectId: string }) {
   const deployments = useProjectDeployments(projectId, { page: 1, pageSize: 100 });
@@ -206,12 +208,12 @@ function WorkspaceCounts({ projectId }: { projectId: string }) {
     <section aria-label="Workspace counts" className={cardClass}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-display text-[15px] font-bold text-ink">Workspace counts</h3>
-        <span className="text-sm text-ink-faint">All time</span>
+        <span className="text-[13px] text-ink-faint">All time</span>
       </div>
       <dl className="mt-2 flex flex-col divide-y divide-line">
         {rows.map((row) => (
           <div key={row.label} className="flex items-center justify-between py-3">
-            <dt className="text-sm text-ink-muted">{row.label}</dt>
+            <dt className="text-[13px] text-ink-muted">{row.label}</dt>
             <dd className="font-display text-base font-bold tabular-nums text-ink">
               {row.value ?? <Skeleton className="h-4 w-8" />}
             </dd>
@@ -234,7 +236,7 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
       {detail.lifecycle === "recovery_required" && (
         <p
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-danger bg-danger-container px-4 py-3 text-sm text-on-danger-container"
+          className="flex items-start gap-2.5 rounded-xl border border-danger bg-danger-container px-4 py-3 text-[13px] text-on-danger-container"
         >
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
@@ -244,7 +246,7 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
         </p>
       )}
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-3">
         <section aria-labelledby="active-release-heading" className={cardClass}>
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -254,7 +256,9 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
               >
                 Active release
               </h3>
-              <p className="mt-0.5 text-sm text-ink-muted">Serving production traffic</p>
+              <p className="mt-0.5 text-[13px] text-ink-muted">
+                Serving production traffic
+              </p>
             </div>
             {active && (
               <Badge tone="success" dot>
@@ -265,12 +269,15 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
           {active ? (
             <div className="mt-4 space-y-3">
               <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-bg-subtle px-3 py-2">
-                <span className="truncate font-mono text-sm text-ink" title={active.id}>
+                <span
+                  className="truncate font-mono text-[13px] text-ink"
+                  title={active.id}
+                >
                   {shortId(active.id, 18, 6)}
                 </span>
                 <CopyButton text={active.id} label="Copy release ID" />
               </div>
-              <dl className="grid grid-cols-3 gap-3 text-sm">
+              <dl className="grid grid-cols-3 gap-3 text-[13px]">
                 <div>
                   <dt className="text-xs text-ink-faint">Files</dt>
                   <dd className="mt-0.5 font-medium tabular-nums text-ink">
@@ -317,7 +324,7 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
             >
               Storage &amp; quota
             </h3>
-            <p className="mt-0.5 text-sm text-ink-muted">All stored releases</p>
+            <p className="mt-0.5 text-[13px] text-ink-muted">All stored releases</p>
           </div>
           <div className="mt-4">
             <QuotaMeter usage={detail.storageUsage} />
@@ -333,7 +340,7 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
               >
                 Live URL
               </h3>
-              <p className="mt-0.5 text-sm text-ink-muted">
+              <p className="mt-0.5 text-[13px] text-ink-muted">
                 {detail.publishedUrl ? "Edge endpoint · TLS active" : "Edge endpoint"}
               </p>
             </div>
@@ -363,7 +370,7 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
               </div>
             </div>
           ) : (
-            <p className="mt-4 rounded-lg border border-line bg-bg-subtle px-3 py-2.5 text-sm text-ink-muted">
+            <p className="mt-4 rounded-lg border border-line bg-bg-subtle px-3 py-2.5 text-[13px] text-ink-muted">
               Not live yet — it will serve at{" "}
               <span className="font-mono text-[13px]">/sites/{project.slug}/</span> after
               the first deployment.
@@ -372,7 +379,7 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
         </section>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-3">
         <section
           aria-labelledby="latest-deployment-heading"
           className={cn(cardClass, "lg:col-span-2")}
@@ -385,14 +392,14 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
               >
                 Latest deployment
               </h3>
-              <p className="mt-0.5 text-sm text-ink-muted">
+              <p className="mt-0.5 text-[13px] text-ink-muted">
                 Most recent build and release pipeline run
               </p>
             </div>
             {latest && (
               <Link
                 to={`/admin/projects/${project.id}/deployments/${latest.id}`}
-                className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline"
               >
                 View deployment
                 <ChevronRight className="size-4" aria-hidden="true" />
@@ -402,11 +409,11 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
           {latest ? (
             <Link
               to={`/admin/projects/${project.id}/deployments/${latest.id}`}
-              className="group mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-bg-subtle px-4 py-3 outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
+              className="group mt-4 flex flex-1 flex-wrap items-center gap-3 rounded-lg border border-line bg-bg-subtle px-4 py-3 outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
             >
               {deploymentStatePill(latest.status)}
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-ink group-hover:text-accent-strong">
+                <span className="block text-[13px] font-medium text-ink group-hover:text-accent-strong">
                   {latest.kind === "rollback" ? "Rollback" : "Manual archive upload"}
                 </span>
                 <span className="block truncate font-mono text-xs text-ink-muted">
@@ -417,19 +424,21 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
                   {latest.failureCode ? ` · ${latest.failureCode}` : ""}
                 </span>
               </span>
-              <span className="text-sm tabular-nums text-ink-muted">
+              <span className="text-[13px] tabular-nums text-ink-muted">
                 {formatRelativeTime(latest.startedAt)}
               </span>
             </Link>
           ) : (
-            <p className="mt-4 text-sm text-ink-muted">No deployments yet.</p>
+            <p className="mt-4 flex flex-1 items-center text-[13px] text-ink-muted">
+              No deployments yet.
+            </p>
           )}
         </section>
 
         <LifecycleActions detail={detail} layout="rows" />
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-3">
         <section
           aria-labelledby="activity-heading"
           className={cn(cardClass, "lg:col-span-2")}
@@ -442,7 +451,7 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
               >
                 Recent activity
               </h3>
-              <p className="mt-0.5 text-sm text-ink-muted">
+              <p className="mt-0.5 text-[13px] text-ink-muted">
                 Audit timeline for {project.slug}
               </p>
             </div>

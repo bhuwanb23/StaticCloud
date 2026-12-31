@@ -351,7 +351,13 @@ export class RequestAggregator {
       }
       if (!inScope(bucket)) continue;
       if (options.category && bucket.category !== options.category) continue;
-      const windowStart = alignDown(bucket.bucketStartMs, granularityMs);
+      // Points are anchored at rangeStartMs (derived from the current
+      // minute), so assign buckets by offset from the range start rather
+      // than epoch-aligning — alignDown would miss every point unless
+      // rangeStartMs happens to be granularity-aligned.
+      const windowStart =
+        rangeStartMs +
+        Math.floor((bucket.bucketStartMs - rangeStartMs) / granularityMs) * granularityMs;
       addTo(windowAcc, String(windowStart), bucket);
       addTo(byCategoryAcc, bucket.category, bucket);
     }

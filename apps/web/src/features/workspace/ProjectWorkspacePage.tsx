@@ -148,7 +148,10 @@ export function ProjectWorkspacePage() {
     const count = tabCount(value);
     const active = tab === value;
     return (
-      <TabsTrigger value={value} className="flex items-center gap-1.5 px-3 py-1.5 text-[13px]">
+      <TabsTrigger
+        value={value}
+        className="flex items-center gap-1.5 px-3 py-1.5 text-[13px]"
+      >
         <Icon className="size-4" aria-hidden="true" />
         {label}
         {count !== undefined && (
@@ -166,7 +169,7 @@ export function ProjectWorkspacePage() {
   };
 
   return (
-    <div className="space-y-5 animate-fade-in">
+    <div className="space-y-4 animate-fade-in">
       <div>
         <Link
           to="/admin/projects"

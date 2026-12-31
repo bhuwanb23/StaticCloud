@@ -35,7 +35,7 @@ function SwitchRow({
   return (
     <div className="flex items-center justify-between gap-4 py-3.5">
       <div>
-        <p className="text-sm font-medium text-ink">{label}</p>
+        <p className="text-[13px] font-medium text-ink">{label}</p>
         <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">{hint}</p>
       </div>
       <Switch

@@ -137,7 +137,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
           }}
         />
       ) : (
-        <p className="rounded-xl border border-line bg-surface px-5 py-4 text-sm text-ink-muted">
+        <p className="rounded-xl border border-line bg-surface px-5 py-4 text-[13px] text-ink-muted">
           You have view-only access to this project — only owners and developers can
           deploy.
         </p>
@@ -161,12 +161,12 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
                 {hasNext ? "+" : ""} total
               </Badge>
             </div>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mt-1 text-[13px] text-ink-muted">
               Archive uploads, build validations, and release promotions
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm text-ink-muted">Kind:</span>
+            <span className="text-[13px] text-ink-muted">Kind:</span>
             <NativeSelect
               aria-label="Filter by kind"
               value={kindFilter}
@@ -207,7 +207,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
           </div>
         ) : (
           <div className="mt-4 max-h-[340px] overflow-y-auto">
-            <Table className="text-[13px]">
+            <Table className="text-[13px] [&_td]:py-2 [&_th]:h-8">
               <TableHeader>
                 <TableRow>
                   <TableHead>Deployment</TableHead>
@@ -226,11 +226,11 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
                   return (
                     <TableRow key={deployment.id}>
                       <TableCell>
-                        <div className="font-mono text-sm font-medium text-ink">
+                        <div className="font-mono text-[13px] font-medium text-ink">
                           {shortId(deployment.id)}
                         </div>
                         {subline && (
-                          <div className="mt-0.5 font-mono text-xs text-ink-muted">
+                          <div className="mt-px font-mono text-xs text-ink-muted">
                             {subline}
                           </div>
                         )}
@@ -250,7 +250,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
                           {isRollback ? "Rollback" : "Deployment"}
                         </span>
                       </TableCell>
-                      <TableCell className="hidden font-mono text-sm text-ink-muted md:table-cell">
+                      <TableCell className="hidden font-mono text-[13px] text-ink-muted md:table-cell">
                         {deployment.archiveBytes != null
                           ? formatBytes(deployment.archiveBytes)
                           : "—"}
@@ -304,7 +304,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
               </TableBody>
             </Table>
             <div className="mt-4 flex items-center justify-between">
-              <p className="text-sm text-ink-muted">Page {page}</p>
+              <p className="text-[13px] text-ink-muted">Page {page}</p>
               <div className="flex gap-2">
                 <Button
                   variant="secondary"

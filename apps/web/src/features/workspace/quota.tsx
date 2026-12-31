@@ -42,7 +42,7 @@ export function QuotaMeter({
   if (compact) {
     return (
       <div>
-        <div className="flex items-baseline justify-between gap-3 text-sm">
+        <div className="flex items-baseline justify-between gap-3 text-[13px]">
           <span className="text-ink-muted">
             <span className="font-medium text-ink">{formatBytes(usage.diskBytes)}</span>
             {quota ? <> of {formatBytes(quota)}</> : " used"}
@@ -72,12 +72,12 @@ export function QuotaMeter({
           <span className="font-display text-[22px] font-bold leading-none tabular-nums text-ink">
             {formatBytes(usage.diskBytes)}
           </span>
-          <span className="text-sm text-ink-muted">
+          <span className="text-[13px] text-ink-muted">
             {quota ? `of ${formatBytes(quota)} quota` : "used"}
           </span>
         </div>
         {percent !== null && (
-          <span className="pt-1 text-sm font-semibold tabular-nums text-accent-strong">
+          <span className="pt-1 text-[13px] font-semibold tabular-nums text-accent-strong">
             {percent.toFixed(1)}% used
           </span>
         )}
@@ -90,7 +90,7 @@ export function QuotaMeter({
           className="mt-3"
         />
       )}
-      <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3 text-sm">
+      <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3 text-[13px]">
         <span className="text-ink-muted">
           {usage.maxRetainedReleases} retained releases
         </span>

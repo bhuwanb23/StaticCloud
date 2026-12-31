@@ -200,14 +200,14 @@ export function LifecycleActions({
     return (
       <section
         aria-label="Lifecycle actions"
-        className="flex flex-col rounded-xl border border-line bg-surface p-4"
+        className="flex h-full flex-col rounded-xl border border-line bg-surface p-4"
       >
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-[15px] font-bold text-ink">
               Lifecycle actions
             </h3>
-            <p className="mt-0.5 text-sm text-ink-muted">
+            <p className="mt-0.5 text-[13px] text-ink-muted">
               {compact
                 ? "Control public edge serving and archive state"
                 : "Owner & admin controls"}
@@ -227,10 +227,10 @@ export function LifecycleActions({
                 className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 p-3.5"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-ink">
+                  <p className="text-[13px] font-medium text-ink">
                     {button.compactTitle ?? button.label}
                   </p>
-                  <p className="mt-0.5 text-sm text-ink-muted">{button.rowDesc}</p>
+                  <p className="mt-0.5 text-[13px] text-ink-muted">{button.rowDesc}</p>
                 </div>
                 <Button
                   variant={button.variant}
@@ -249,11 +249,11 @@ export function LifecycleActions({
             {visible.map((button) => (
               <div key={button.op}>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-medium text-ink">{button.rowTitle}</p>
+                  <p className="text-[13px] font-medium text-ink">{button.rowTitle}</p>
                   {button.stateText && (
                     <span
                       className={cn(
-                        "text-sm font-medium",
+                        "text-[13px] font-medium",
                         button.stateOn ? "text-accent-strong" : "text-ink-faint",
                       )}
                     >

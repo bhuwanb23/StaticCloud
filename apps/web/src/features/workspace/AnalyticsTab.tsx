@@ -43,7 +43,7 @@ function AnalyticsStatCard({
   return (
     <div className="rounded-xl border border-line bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm text-ink-muted">{label}</p>
+        <p className="text-[13px] text-ink-muted">{label}</p>
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line bg-bg-subtle text-ink">
           <Icon className="size-[18px]" aria-hidden="true" />
         </span>
@@ -54,7 +54,7 @@ function AnalyticsStatCard({
         </span>
         {pill}
       </div>
-      <p className="mt-2 text-sm text-ink-muted">{caption}</p>
+      <p className="mt-2 text-[13px] text-ink-muted">{caption}</p>
     </div>
   );
 }
@@ -92,14 +92,14 @@ function DurationTile({
 }) {
   return (
     <div className="rounded-lg border border-line bg-bg-subtle p-4">
-      <p className="text-sm text-ink-muted">{label}</p>
+      <p className="text-[13px] text-ink-muted">{label}</p>
       <p className="mt-1">
         <span className="font-display text-[20px] leading-none font-bold text-ink">
           {formatMs(medianMs)}
         </span>{" "}
-        <span className="text-sm text-ink-muted">median</span>
+        <span className="text-[13px] text-ink-muted">median</span>
       </p>
-      <p className="mt-1 text-sm text-ink-muted">p95: {formatMs(p95Ms)}</p>
+      <p className="mt-1 text-[13px] text-ink-muted">p95: {formatMs(p95Ms)}</p>
     </div>
   );
 }
@@ -120,7 +120,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
           <Badge tone="neutral">
             <Eye aria-hidden="true" /> Read-only observability
           </Badge>
-          <p className="text-sm text-ink-muted">
+          <p className="text-[13px] text-ink-muted">
             Requests served for this website in the selected window. One browser visit
             makes many asset requests, so these are request counts — not visitors.
           </p>
@@ -130,13 +130,13 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
 
       {analytics.isLoading ? (
         <div className="space-y-3" role="status" aria-label="Loading project analytics">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Skeleton className="h-[124px]" />
             <Skeleton className="h-[124px]" />
             <Skeleton className="h-[124px]" />
             <Skeleton className="h-[124px]" />
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-3 lg:grid-cols-2">
             <Skeleton className="h-80" />
             <Skeleton className="h-80" />
           </div>
@@ -149,7 +149,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
       ) : (
         <>
           <CompletenessBanner meta={analytics.data.meta} />
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <AnalyticsStatCard
               label="Requests"
               value={analytics.data.totals.requests.toLocaleString()}
@@ -183,11 +183,11 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
 
           {analytics.data.meta.completeness !== "unavailable" &&
             (analytics.data.totals.requests === 0 ? (
-              <p className="rounded-lg border border-dashed border-line bg-surface px-4 py-8 text-center text-sm text-ink-muted">
+              <p className="rounded-lg border border-dashed border-line bg-surface px-4 py-8 text-center text-[13px] text-ink-muted">
                 No requests recorded for this website in this window.
               </p>
             ) : (
-              <div className="grid gap-4 xl:grid-cols-2">
+              <div className="grid gap-3 lg:grid-cols-2">
                 <section
                   className="rounded-xl border border-line bg-surface p-4"
                   aria-label="Project requests over time"
@@ -197,7 +197,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
                       <h3 className="font-display text-[15px] font-bold text-ink">
                         Requests over time
                       </h3>
-                      <p className="mt-0.5 text-sm text-ink-muted">
+                      <p className="mt-0.5 text-[13px] text-ink-muted">
                         Total requests with 5xx errors highlighted
                       </p>
                     </div>
@@ -228,7 +228,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
                       <h3 className="font-display text-[15px] font-bold text-ink">
                         Latency percentiles
                       </h3>
-                      <p className="mt-0.5 text-sm text-ink-muted">
+                      <p className="mt-0.5 text-[13px] text-ink-muted">
                         p50, p95, and p99 response latency (ms)
                       </p>
                     </div>
@@ -273,7 +273,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
             <h3 className="font-display text-[15px] font-bold text-ink">
               Deployment performance
             </h3>
-            <p className="mt-3 rounded-lg border border-dashed border-line bg-surface px-4 py-8 text-center text-sm text-ink-muted">
+            <p className="mt-3 rounded-lg border border-dashed border-line bg-surface px-4 py-8 text-center text-[13px] text-ink-muted">
               No deployments recorded in this window.
             </p>
           </>
@@ -284,7 +284,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
                 <h3 className="font-display text-[15px] font-bold text-ink">
                   Deployment performance
                 </h3>
-                <p className="mt-0.5 text-sm text-ink-muted">
+                <p className="mt-0.5 text-[13px] text-ink-muted">
                   Pipeline queue wait, total build duration, and outcome counts
                 </p>
               </div>
@@ -292,7 +292,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
                 {formatPercent(deployments.data.totals.successRatePercent)} success rate
               </Badge>
             </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <DurationTile
                 label="Queue wait"
                 medianMs={deployments.data.queueWait.p50Ms}
@@ -304,7 +304,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
                 p95Ms={deployments.data.totalDuration.p95Ms}
               />
               <div className="rounded-lg border border-line bg-bg-subtle p-4">
-                <div className="flex items-center justify-between gap-2 text-sm">
+                <div className="flex items-center justify-between gap-2 text-[13px]">
                   <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                     <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
                     {deployments.data.totals.published} succeeded
@@ -333,7 +333,7 @@ export function AnalyticsTab({ projectId }: { projectId: string }) {
                   />
                 </div>
                 {deployments.data.totals.cancelled > 0 && (
-                  <p className="mt-2 text-sm text-ink-muted">
+                  <p className="mt-2 text-[13px] text-ink-muted">
                     {deployments.data.totals.cancelled} cancelled
                   </p>
                 )}

@@ -216,7 +216,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
         <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-1.5">
             {resolved.name ? (
-              <span className="text-sm font-medium text-ink">{resolved.name}</span>
+              <span className="text-[13px] font-medium text-ink">{resolved.name}</span>
             ) : (
               <span className="font-mono text-[13px] text-ink" title={userId}>
                 {shortId(userId, 16, 6)}
@@ -235,7 +235,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-ink-muted">
+        <p className="max-w-xl text-[13px] text-ink-muted">
           Owners manage everything; developers deploy and configure; viewers can only
           look. Changes take effect immediately.
         </p>
@@ -272,7 +272,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
               </h3>
               <Badge tone="neutral">{totalCount} members</Badge>
             </div>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mt-1 text-[13px] text-ink-muted">
               Access roles and membership status for {detail.project.slug}
             </p>
           </div>
@@ -289,7 +289,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
         </div>
 
         <div className="mt-4 max-h-[400px] overflow-y-auto">
-          <Table className="text-[13px]">
+          <Table className="text-[13px] [&_td]:py-2 [&_th]:h-8">
             <TableHeader>
               <TableRow>
                 <TableHead>Member</TableHead>
@@ -406,7 +406,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
       </section>
 
       {collaborators.length === 0 && (
-        <p className="text-sm text-ink-muted">
+        <p className="text-[13px] text-ink-muted">
           No collaborators yet —{" "}
           {canManage
             ? "add people by their StaticCloud user ID."
@@ -414,7 +414,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
         </p>
       )}
       {!canManage && (
-        <p className="rounded-xl border border-line bg-surface-2 px-5 py-4 text-sm text-ink-muted">
+        <p className="rounded-xl border border-line bg-surface-2 px-5 py-4 text-[13px] text-ink-muted">
           You can view members, but only the project owner can change access.
         </p>
       )}
@@ -525,7 +525,7 @@ function AddMemberDialog({
             {error && (
               <p
                 role="alert"
-                className="rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+                className="rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-[13px] text-danger"
               >
                 {error}
               </p>
@@ -654,13 +654,13 @@ function TransferOwnershipDialog({
             {error && (
               <p
                 role="alert"
-                className="rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+                className="rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-[13px] text-danger"
               >
                 {error}
               </p>
             )}
             {candidates.length === 0 ? (
-              <p className="text-sm text-ink-muted">
+              <p className="text-[13px] text-ink-muted">
                 Add a collaborator first — ownership can only move to an existing active
                 member.
               </p>

@@ -110,7 +110,7 @@ export function DeployPanel({
           <h2 id="deploy-heading" className="font-display text-[15px] font-bold text-ink">
             Deploy archive
           </h2>
-          <p className="mt-1 text-sm text-ink-muted">
+          <p className="mt-1 text-[13px] text-ink-muted">
             Upload a compiled static bundle to trigger a new deployment.
           </p>
         </div>
@@ -172,7 +172,7 @@ export function DeployPanel({
         <span className="text-[15px] font-bold text-ink">
           Drag &amp; drop your ZIP here
         </span>
-        <span id="deploy-zip-hint" className="text-sm text-ink-muted">
+        <span id="deploy-zip-hint" className="text-[13px] text-ink-muted">
           or click to choose a file (press Enter to browse) · ZIP-only · max{" "}
           {formatBytes(MAX_ZIP_BYTES)}
         </span>
@@ -181,7 +181,7 @@ export function DeployPanel({
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+          className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-[13px] text-danger"
         >
           {error}
         </p>
@@ -189,7 +189,7 @@ export function DeployPanel({
 
       {uploading && (
         <div className="mt-4 space-y-2" aria-live="polite">
-          <div className="flex items-center justify-between text-sm">
+          <div className="flex items-center justify-between text-[13px]">
             <span className="text-ink-muted">Uploading {file?.name}…</span>
             <span className="font-mono text-[13px] text-ink">{progress}%</span>
           </div>
@@ -214,7 +214,7 @@ export function DeployPanel({
           <span className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface-2 text-accent-strong">
             <FileArchive className="size-4" aria-hidden="true" />
           </span>
-          <span className="font-mono text-sm text-ink">{file.name}</span>
+          <span className="font-mono text-[13px] text-ink">{file.name}</span>
           <Badge tone="neutral" className="font-mono">
             {formatBytes(file.size)}
           </Badge>

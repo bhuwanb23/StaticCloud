@@ -47,7 +47,7 @@ export function Section({
     <section
       aria-label={title}
       className={cn(
-        "rounded-xl border p-4",
+        "rounded-xl border p-3.5",
         danger ? "border-danger/40 bg-danger-soft/40" : "border-line bg-surface",
       )}
     >
@@ -74,7 +74,12 @@ export function Section({
             {title}
           </h3>
           {description && (
-            <p className={cn("mt-1 text-sm", danger ? "text-danger" : "text-ink-muted")}>
+            <p
+              className={cn(
+                "mt-1 text-[13px]",
+                danger ? "text-danger" : "text-ink-muted",
+              )}
+            >
               {description}
             </p>
           )}
@@ -96,7 +101,7 @@ export function ConflictBanner({
   return (
     <p
       role="alert"
-      className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3.5 py-2.5 text-sm text-warning"
+      className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3.5 py-2.5 text-[13px] text-warning"
     >
       This project changed since you loaded it (revision conflict).{" "}
       <button
@@ -285,6 +290,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                 onChange={(event) => setName(event.target.value)}
                 maxLength={120}
                 aria-invalid={!name.trim()}
+                className="h-9"
               />
             </Field>
             <Field
@@ -305,6 +311,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
               <Button
                 type="submit"
                 loading={generalMutation.isPending}
+                className="h-9"
                 disabled={
                   !name.trim() ||
                   (name.trim() === project.name &&
@@ -318,8 +325,8 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
         </form>
 
         <div className="mt-6 border-t border-line pt-6">
-          <p className="text-sm font-medium text-ink">Visibility</p>
-          <p className="mt-0.5 text-sm text-ink-muted">
+          <p className="text-[13px] font-medium text-ink">Visibility</p>
+          <p className="mt-0.5 text-[13px] text-ink-muted">
             Who can visit the published site. Applies immediately to the live URL.
           </p>
           <div className="mt-4">
@@ -344,7 +351,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                         aria-checked={selected}
                         onClick={() => setVisibility(option)}
                         className={cn(
-                          "flex items-center gap-3 rounded-xl border p-3.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "flex items-center gap-3 rounded-xl border p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           selected
                             ? "border-2 border-ink bg-surface"
                             : "border-line bg-surface-2 hover:border-line-strong",
@@ -352,7 +359,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                       >
                         <span
                           className={cn(
-                            "flex size-9 shrink-0 items-center justify-center rounded-full border",
+                            "flex size-8 shrink-0 items-center justify-center rounded-full border",
                             selected
                               ? "border-ink bg-ink text-white"
                               : "border-line bg-surface text-ink-muted",
@@ -361,7 +368,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                           <Icon className="size-4" aria-hidden="true" />
                         </span>
                         <span className="min-w-0">
-                          <span className="block text-sm font-medium text-ink">
+                          <span className="block text-[13px] font-medium text-ink">
                             {meta.label}
                           </span>
                           <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
@@ -378,6 +385,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                   <Button
                     type="submit"
                     loading={visibilityMutation.isPending}
+                    className="h-9"
                     disabled={visibility === (project.visibility ?? "public")}
                   >
                     Save visibility
@@ -415,7 +423,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                 value={retainedInput}
                 onChange={(event) => setRetainedInput(event.target.value)}
                 placeholder="e.g. 10"
-                className="font-mono"
+                className="h-9 font-mono"
               />
             </Field>
             <Field
@@ -433,7 +441,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                 value={quotaInput}
                 onChange={(event) => setQuotaInput(event.target.value)}
                 placeholder="e.g. 268435456"
-                className="font-mono"
+                className="h-9 font-mono"
               />
             </Field>
           </fieldset>
@@ -442,6 +450,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
               <Button
                 type="submit"
                 loading={resourcesMutation.isPending}
+                className="h-9"
                 disabled={!quotaInput.trim() && !retainedInput.trim()}
               >
                 Save resources
@@ -462,8 +471,8 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
           {canDelete ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="max-w-md">
-                <p className="text-sm font-medium text-ink">Delete project</p>
-                <p className="mt-0.5 text-sm text-ink-muted">
+                <p className="text-[13px] font-medium text-ink">Delete project</p>
+                <p className="mt-0.5 text-[13px] text-ink-muted">
                   The site stops serving immediately. Records are retained for a short
                   recovery window before the operator purges them permanently.
                 </p>
@@ -473,7 +482,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-ink-muted">
+            <p className="text-[13px] text-ink-muted">
               Only the project owner can delete this project.
             </p>
           )}

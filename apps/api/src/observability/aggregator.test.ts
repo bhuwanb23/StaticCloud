@@ -101,6 +101,31 @@ describe("RequestAggregator accuracy + isolation (Tests A/C)", () => {
     expect(platform.points.filter((p) => p.requests > 0)).toHaveLength(1);
   });
 
+  it("assigns buckets to range-anchored points when now is unaligned", () => {
+    const agg = makeAggregator();
+    agg.record({
+      atMs: T0 + 3 * HOUR_MS + 7 * MINUTE_MS,
+      projectId: "proj_a",
+      category: "hosting",
+      statusCode: 200,
+      durationMs: 10,
+      bytesSent: 100,
+    });
+    // 24h granularity is 5 minutes; a nowMs 7 minutes past the hour makes
+    // rangeStartMs unaligned to 5-minute boundaries, so epoch-aligned
+    // bucket keys would miss every emitted point.
+    const res = agg.query({
+      projectId: "proj_a",
+      category: "hosting",
+      range: "24h",
+      nowMs: T0 + 4 * HOUR_MS + 7 * MINUTE_MS,
+    });
+    const withRequests = res.points.filter((p) => p.requests > 0);
+    expect(withRequests).toHaveLength(1);
+    expect(withRequests[0]?.requests).toBe(1);
+    expect(withRequests[0]?.latency.count).toBe(1);
+  });
+
   it("tracks 304 conditional and 429 rate-limited counters", () => {
     const agg = makeAggregator();
     const at = T0 + MINUTE_MS;
