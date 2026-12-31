@@ -67,31 +67,59 @@ export function ErrorState({
           ? ServerCrash
           : AlertOctagon;
 
+  // Prototype ErrorState variants: horizontal card, tinted icon chip,
+  // left-aligned copy, small retry. Network/auth kinds sit on neutral
+  // surfaces; server/unknown failures get the danger outline.
+  const isMuted =
+    kind === "network" ||
+    kind === "timeout" ||
+    kind === "authentication" ||
+    kind === "authorization";
+  const chipClass =
+    kind === "network" || kind === "timeout"
+      ? "bg-warning-soft text-warning"
+      : kind === "authentication" || kind === "authorization"
+        ? "bg-ink text-white"
+        : "bg-danger-soft text-danger";
+
   return (
     <div
       role="alert"
       className={cn(
-        "flex flex-col items-center justify-center gap-2 rounded-lg border border-danger/40 bg-danger-soft px-6 py-10 text-center",
+        "flex items-start gap-3 rounded-xl border p-4 text-left",
+        isMuted ? "border-line bg-surface-2" : "border-danger/40 bg-surface",
         className,
       )}
     >
-      <span className="mb-1 flex size-12 items-center justify-center rounded-xl bg-danger-soft text-danger">
-        <Icon className="size-6" aria-hidden="true" />
+      <span
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-lg",
+          chipClass,
+        )}
+      >
+        <Icon className="size-[18px]" aria-hidden="true" />
       </span>
-      <h3 className="text-base font-semibold text-ink">{title ?? copy.title}</h3>
-      <p className="max-w-md text-sm text-ink-muted">{apiError?.message ?? copy.hint}</p>
-      {apiError?.requestId && (
-        <p className="font-mono text-xs text-ink-faint">
-          Request{" "}
-          <span title={apiError.requestId}>{apiError.requestId.slice(0, 18)}…</span>
-        </p>
-      )}
-      {onRetry && (
-        <Button variant="secondary" size="sm" className="mt-3" onClick={onRetry}>
-          <RotateCcw aria-hidden="true" />
-          Try again
-        </Button>
-      )}
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-semibold text-ink">{title ?? copy.title}</h3>
+        <p className="mt-0.5 text-sm text-ink-muted">{apiError?.message ?? copy.hint}</p>
+        {apiError?.requestId && (
+          <p className="mt-1 font-mono text-xs text-ink-faint">
+            Request{" "}
+            <span title={apiError.requestId}>{apiError.requestId.slice(0, 18)}…</span>
+          </p>
+        )}
+        {onRetry && (
+          <Button
+            variant={isMuted ? "outline" : "primary"}
+            size="sm"
+            className="mt-3"
+            onClick={onRetry}
+          >
+            <RotateCcw aria-hidden="true" />
+            Try again
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

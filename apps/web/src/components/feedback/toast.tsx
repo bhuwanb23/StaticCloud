@@ -32,10 +32,13 @@ const ToastContext = createContext<{
   dismiss: (id: string) => void;
 } | null>(null);
 
-const toneStyles: Record<ToastTone, { icon: typeof CheckCircle2; classes: string }> = {
-  success: { icon: CheckCircle2, classes: "text-success" },
-  error: { icon: AlertTriangle, classes: "text-danger" },
-  info: { icon: Info, classes: "text-info" },
+const toneStyles: Record<
+  ToastTone,
+  { icon: typeof CheckCircle2; classes: string; border: string }
+> = {
+  success: { icon: CheckCircle2, classes: "text-success", border: "border-lime" },
+  error: { icon: AlertTriangle, classes: "text-danger", border: "border-danger" },
+  info: { icon: Info, classes: "text-ink", border: "border-line" },
 };
 
 const MAX_TOASTS = 4;
@@ -65,7 +68,10 @@ function ToastCard({
       role={item.tone === "error" ? "alert" : "status"}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="pointer-events-auto flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-lg border border-line bg-surface-2/95 p-3.5 shadow-pop backdrop-blur animate-toast-in"
+      className={cn(
+        "pointer-events-auto flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-xl border bg-surface px-4 py-3 shadow-card animate-toast-in",
+        toneStyles[item.tone].border,
+      )}
     >
       <Icon
         className={cn("mt-0.5 size-5 shrink-0", toneStyles[item.tone].classes)}

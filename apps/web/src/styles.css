@@ -27,6 +27,13 @@
   --color-danger-soft: var(--danger-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-lime: var(--lime);
+  --color-lime-bright: var(--lime-bright);
+  --color-amber: var(--amber);
+  --color-chartreuse: var(--chartreuse);
+  --color-danger-container: var(--danger-container);
+  --color-on-danger-container: var(--on-danger-container);
+  --color-on-lime: var(--on-lime);
   --color-ring: var(--ring);
   --color-overlay: var(--overlay);
   --shadow-card: var(--shadow-card);
@@ -36,14 +43,17 @@
 
 @theme {
   --font-sans:
-    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+    "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  --font-display: "Mulish", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
+  /* Prototype radius scale: sm 6 / DEFAULT 10 / md 12 / lg 16 / xl 20. */
   --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
 
   --animate-fade-in: fade-in 0.18s ease-out both;
   --animate-pop-in: pop-in 0.16s ease-out both;
@@ -131,7 +141,6 @@
 
   body {
     @apply bg-bg text-ink font-sans antialiased;
-    font-feature-settings: "cv11", "ss01";
     text-rendering: optimizeLegibility;
   }
 

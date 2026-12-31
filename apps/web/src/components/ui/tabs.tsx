@@ -3,8 +3,8 @@ import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from "reac
 import { cn } from "../../lib/utils.js";
 
 /**
- * Tabs (Phase 7.1): underline-style tab bar with full keyboard support
- * (arrow keys per the Radix tabs pattern) and accent active indicator.
+ * Tabs: pill-segment tab bar (prototype design) with full keyboard
+ * support (arrow keys per the Radix tabs pattern). Active tab = ink pill.
  */
 export const Tabs = TabsPrimitive.Root;
 
@@ -14,10 +14,7 @@ export const TabsList = forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
-    className={cn(
-      "flex items-center gap-1 overflow-x-auto border-b border-line",
-      className,
-    )}
+    className={cn("flex flex-wrap items-center gap-1.5", className)}
     {...props}
   />
 ));
@@ -30,7 +27,7 @@ export const TabsTrigger = forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "relative -mb-px inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium text-ink-muted transition-colors outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-accent data-[state=active]:text-accent-strong [&_svg]:size-4",
+      "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-ink data-[state=active]:text-white [&_svg]:size-4",
       className,
     )}
     {...props}

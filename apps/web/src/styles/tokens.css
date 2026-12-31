@@ -1,107 +1,67 @@
 /**
- * StaticCloud design tokens (Phase 7.1).
- * Dark-first developer-console palette; the light theme overrides the
- * same custom properties under `[data-theme="light"]`. Components must
- * reference these tokens (via Tailwind theme colors) — no inline hex.
+ * StaticCloud design tokens.
+ * Light-only palette ported from the prototype design (prototype_ui/):
+ * warm-gray surfaces, deep-green primary (#336B00), lime accent (#8FD14F),
+ * ink CTAs (#141619). Components must reference these tokens (via Tailwind
+ * theme colors) — no inline hex.
  */
 :root {
-  color-scheme: dark;
-
-  --bg: #070a12;
-  --bg-subtle: #090d17;
-  --surface: #0b0f1a;
-  --surface-2: #101525;
-  --surface-3: #171f36;
-  --line: #1e2740;
-  --line-strong: #2c3a5e;
-
-  --ink: #e9edf7;
-  --ink-muted: #9aa7c2;
-  /* WCAG 2.2 AA: >= 4.5:1 on every surface incl. surface-3 (Phase 12 axe gate). */
-  --ink-faint: #8694b3;
-
-  --accent: #6366f1;
-  --accent-strong: #818cf8;
-  --accent-soft: rgba(99, 102, 241, 0.16);
-  --on-accent: #ffffff;
-  /* Filled-button backgrounds: white text on these solids meets AA (>= 4.5:1),
-     unlike the brighter text/decorative tokens above. */
-  --accent-solid: #5558e8;
-  --danger-solid: #dc2626;
-  --success-solid: #047857;
-
-  --success: #34d399;
-  --success-soft: rgba(52, 211, 153, 0.12);
-  --warning: #fbbf24;
-  --warning-soft: rgba(251, 191, 36, 0.12);
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.12);
-  --info: #38bdf8;
-  --info-soft: rgba(56, 189, 248, 0.12);
-
-  --ring: rgba(129, 140, 248, 0.55);
-  --overlay: rgba(3, 5, 10, 0.72);
-  --scrollbar: #263154;
-
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px -14px rgba(0, 0, 0, 0.55);
-  --shadow-pop: 0 16px 48px -12px rgba(0, 0, 0, 0.65);
-  --glow-accent:
-    0 0 0 1px rgba(129, 140, 248, 0.28), 0 10px 36px -10px rgba(99, 102, 241, 0.5);
-
-  --gradient-brand: linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #d946ef 130%);
-  --gradient-sidebar: linear-gradient(
-    180deg,
-    rgba(99, 102, 241, 0.07),
-    rgba(99, 102, 241, 0) 42%
-  );
-}
-
-[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #f3f5fa;
-  --bg-subtle: #edf0f7;
+  --bg: #f4f5f7;
+  --bg-subtle: #f8f9fa;
   --surface: #ffffff;
-  --surface-2: #eef1f8;
-  --surface-3: #e3e9f5;
-  --line: #dde3f0;
-  --line-strong: #c3cde4;
+  --surface-2: #f1f3f5;
+  --surface-3: #e5e7eb;
+  --line: #e5e7eb;
+  --line-strong: #b9bec7;
 
-  --ink: #141b2e;
-  --ink-muted: #55637d;
-  --ink-faint: #556480;
+  --ink: #141619;
+  --ink-muted: #5b6068;
+  /* WCAG 2.2 AA: >= 4.5:1 on white and surface-2 (Phase 12 axe gate). */
+  --ink-faint: #686e76;
 
-  --accent: #4f46e5;
-  --accent-strong: #4338ca;
-  --accent-soft: rgba(79, 70, 229, 0.1);
+  --lime: #8fd14f;
+  --lime-bright: #a4f867;
+  --amber: #fea619;
+  --chartreuse: #e5f058;
+  --danger-container: #ffdad6;
+  --on-danger-container: #93000a;
+  --on-lime: #183800;
+  --lime-card: linear-gradient(135deg, #a4e856 0%, #78c83c 62%, #5bb026 100%);
+
+  --accent: #336b00;
+  --accent-strong: #255000;
+  --accent-soft: rgba(120, 200, 60, 0.16);
   --on-accent: #ffffff;
-  --accent-solid: #4f46e5;
-  --danger-solid: #dc2626;
-  --success-solid: #047857;
+  /* Filled-button backgrounds: white text on these solids meets AA (>= 4.5:1). */
+  --accent-solid: #336b00;
+  --danger-solid: #ba1a1a;
+  --success-solid: #336b00;
 
-  --success: #059669;
-  --success-soft: rgba(5, 150, 105, 0.1);
-  --warning: #d97706;
-  --warning-soft: rgba(217, 119, 6, 0.1);
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.08);
-  --info: #0284c7;
-  --info-soft: rgba(2, 132, 199, 0.09);
+  --success: #336b00;
+  --success-soft: rgba(120, 200, 60, 0.16);
+  --warning: #855300;
+  --warning-soft: rgba(254, 166, 25, 0.16);
+  --danger: #ba1a1a;
+  --danger-soft: rgba(186, 26, 26, 0.08);
+  --info: #993b75;
+  --info-soft: rgba(153, 59, 117, 0.1);
 
-  --ring: rgba(79, 70, 229, 0.45);
-  --overlay: rgba(15, 20, 40, 0.45);
-  --scrollbar: #c3cde4;
+  --ring: rgba(51, 107, 0, 0.45);
+  --overlay: rgba(20, 22, 25, 0.45);
+  --scrollbar: #c9cdd3;
 
   --shadow-card:
-    0 1px 2px rgba(20, 27, 46, 0.06), 0 10px 28px -16px rgba(20, 27, 46, 0.16);
-  --shadow-pop: 0 18px 48px -14px rgba(20, 27, 46, 0.28);
+    0 1px 2px rgba(20, 22, 25, 0.06), 0 8px 24px -12px rgba(20, 22, 25, 0.12);
+  --shadow-pop: 0 18px 48px -14px rgba(20, 22, 25, 0.25);
   --glow-accent:
-    0 0 0 1px rgba(79, 70, 229, 0.22), 0 10px 32px -12px rgba(79, 70, 229, 0.4);
+    0 0 0 1px rgba(143, 209, 79, 0.35), 0 8px 24px -8px rgba(120, 200, 60, 0.45);
 
-  --gradient-brand: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #c026d3 130%);
+  --gradient-brand: linear-gradient(135deg, #8fd14f 0%, #78c83c 55%, #336b00 130%);
   --gradient-sidebar: linear-gradient(
     180deg,
-    rgba(79, 70, 229, 0.06),
-    rgba(79, 70, 229, 0) 42%
+    rgba(143, 209, 79, 0.05),
+    rgba(143, 209, 79, 0) 42%
   );
 }

@@ -14,16 +14,14 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-accent-solid text-on-accent shadow-glow hover:brightness-110",
-        secondary:
-          "border border-line bg-surface-2 text-ink hover:border-line-strong hover:bg-surface-3",
-        outline:
-          "border border-line bg-transparent text-ink hover:bg-accent-soft hover:text-accent-strong",
+        // Prototype primary = ink CTA (dark fill, white text, hover lightens).
+        primary: "bg-ink text-white hover:bg-ink-muted",
+        secondary: "border border-line bg-surface-2 text-ink hover:bg-surface-3",
+        outline: "border border-line bg-surface text-ink hover:bg-surface-2",
         ghost: "text-ink-muted hover:bg-surface-2 hover:text-ink",
-        danger: "bg-danger-solid text-white shadow-sm hover:brightness-95",
-        dangerOutline:
-          "border border-danger/50 bg-transparent text-danger hover:bg-danger-soft",
-        success: "bg-success-solid text-white shadow-sm hover:brightness-110",
+        danger: "bg-danger-solid text-white hover:brightness-95",
+        dangerOutline: "border border-danger bg-surface text-danger hover:bg-danger-soft",
+        success: "bg-success-solid text-white hover:brightness-110",
       },
       size: {
         sm: "h-8 px-3 text-xs [&_svg]:size-3.5",

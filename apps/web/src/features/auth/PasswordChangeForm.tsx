@@ -50,7 +50,7 @@ function PasswordInput({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           aria-invalid={Boolean(error)}
-          className="pr-10"
+          className="h-11 pr-11"
         />
         <button
           type="button"
@@ -59,7 +59,7 @@ function PasswordInput({
           aria-label={
             show ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`
           }
-          className="absolute right-1.5 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-ink-faint transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
+          className="absolute right-1.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
         >
           {show ? (
             <EyeOff className="size-4" aria-hidden="true" />
@@ -168,7 +168,7 @@ export function PasswordChangeForm({
         />
         {next.length > 0 && (
           <div className="mt-2" aria-hidden="true">
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-3">
+            <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
               <div
                 className={cn(
                   "h-full rounded-full transition-all duration-200",
@@ -192,7 +192,7 @@ export function PasswordChangeForm({
         autoComplete="new-password"
         error={fieldErrors.confirm}
       />
-      <Button type="submit" loading={submitting} className="w-full sm:w-auto">
+      <Button type="submit" loading={submitting} className="h-11 w-full sm:w-auto">
         {submitLabel}
       </Button>
     </form>

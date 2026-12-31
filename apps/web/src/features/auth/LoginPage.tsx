@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Info, LockKeyhole } from "lucide-react";
+import { AlertOctagon, Eye, EyeOff, Info, LockKeyhole } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../app/auth.js";
@@ -95,16 +95,26 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <div className="rounded-xl border border-line bg-surface p-7 shadow-card sm:p-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
-        <p className="mt-1.5 text-sm text-ink-muted">
-          Sign in to your StaticCloud console.
-        </p>
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
+          <div
+            className="flex size-11 items-center justify-center rounded-lg border border-line bg-bg-subtle text-accent"
+            aria-hidden="true"
+          >
+            <LockKeyhole className="size-[22px]" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">
+              Welcome back
+            </h1>
+            <p className="text-sm text-ink-muted">Sign in to your StaticCloud console.</p>
+          </div>
+        </div>
 
         {sessionExpired && (
           <p
             role="status"
-            className="mt-5 flex items-start gap-2.5 rounded-lg border border-info/40 bg-info-soft px-3.5 py-3 text-sm text-info"
+            className="flex items-start gap-2.5 rounded-md border border-lime bg-accent-soft px-3.5 py-3 text-sm text-accent-strong"
           >
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             Your session expired. Sign in again to continue where you left off.
@@ -114,25 +124,33 @@ export function LoginPage() {
         {error && (
           <div
             role="alert"
-            className="mt-5 space-y-1 rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-3"
+            className="flex items-start gap-3 rounded-md border border-danger bg-danger-soft p-3.5"
           >
-            <p className="flex items-start gap-2.5 text-sm font-medium text-danger">
-              <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>
-                {locked
-                  ? "This account is locked after too many failed attempts. Wait a few minutes, then try again — or ask an administrator to reset your password."
-                  : friendlyErrorMessage(error)}
-              </span>
-            </p>
-            {rateLimited && (
-              <p className="pl-6 text-sm text-danger">
-                Too many attempts — please wait {retryAfterSec}s before trying again.
+            <AlertOctagon
+              className="mt-0.5 size-5 shrink-0 text-danger"
+              aria-hidden="true"
+            />
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="text-sm font-semibold text-danger">
+                {locked ? "Account temporarily locked" : friendlyErrorMessage(error)}
               </p>
-            )}
+              {locked && (
+                <p className="text-sm text-danger">
+                  This account is locked after too many failed attempts. Wait a few
+                  minutes, then try again — or ask an administrator to reset your
+                  password.
+                </p>
+              )}
+              {rateLimited && (
+                <p className="text-sm text-danger">
+                  Too many attempts — please wait {retryAfterSec}s before trying again.
+                </p>
+              )}
+            </div>
           </div>
         )}
 
-        <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
           <Field
             label="Username"
             htmlFor="login-username"
@@ -148,6 +166,7 @@ export function LoginPage() {
               onChange={(event) => setUsername(event.target.value)}
               placeholder="e.g. ops.alice"
               aria-invalid={Boolean(fieldErrors.username)}
+              className="h-11"
             />
           </Field>
           <Field
@@ -166,14 +185,14 @@ export function LoginPage() {
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="Your password"
                 aria-invalid={Boolean(fieldErrors.password)}
-                className="pr-10"
+                className="h-11 pr-11"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
                 aria-pressed={showPassword}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-1.5 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-ink-faint transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
+                className="absolute right-1.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -186,7 +205,7 @@ export function LoginPage() {
 
           <Button
             type="submit"
-            className="w-full"
+            className="mt-1 h-11 w-full"
             size="lg"
             loading={submitting}
             disabled={rateLimited}
@@ -195,7 +214,7 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <p className="mt-5 text-center text-xs leading-relaxed text-ink-faint">
+        <p className="text-center text-sm leading-relaxed text-ink-muted">
           Accounts lock for 15 minutes after 5 failed sign-in attempts.
           <br />
           New here? Ask a platform administrator for an account.

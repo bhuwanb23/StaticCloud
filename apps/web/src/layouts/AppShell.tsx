@@ -10,10 +10,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Moon,
   ScrollText,
   Search,
-  Sun,
   Users,
   X,
   type LucideIcon,
@@ -21,7 +19,6 @@ import {
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../app/auth.js";
-import { useTheme } from "../app/theme.js";
 import { Brand } from "../components/brand.js";
 import {
   DropdownMenu,
@@ -84,8 +81,8 @@ function SidebarNav({
       "group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
       collapsed && "justify-center px-0",
       isActive
-        ? "bg-accent-soft text-accent-strong"
-        : "text-ink-muted hover:bg-surface-2 hover:text-ink",
+        ? "bg-bg-subtle text-ink"
+        : "text-ink-muted hover:bg-bg-subtle hover:text-ink",
     );
 
   const renderItem = (item: NavItem) => {
@@ -102,11 +99,11 @@ function SidebarNav({
           <>
             {isActive && (
               <span
-                className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent"
+                className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-ink"
                 aria-hidden="true"
               />
             )}
-            <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+            <Icon className="size-5 shrink-0" aria-hidden="true" />
             {!collapsed && <span className="truncate">{item.label}</span>}
           </>
         )}
@@ -149,7 +146,7 @@ function ReadinessPill() {
   const state = isLoading ? "checking" : isError || data?.status !== "ok" ? "down" : "ok";
   return (
     <span
-      className="hidden items-center gap-2 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs text-ink-muted md:inline-flex"
+      className="hidden items-center gap-2 rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-ink-muted md:inline-flex"
       title={data ? `API ${data.status} · v${data.version}` : "API readiness"}
     >
       <span
@@ -180,11 +177,11 @@ function UserMenu() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex items-center gap-2.5 rounded-full border border-line bg-surface-2 py-1 pl-1 pr-2.5 text-sm transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring outline-none"
+          className="flex items-center gap-2.5 rounded-full border border-line bg-surface py-1 pl-1 pr-2.5 text-sm transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring outline-none"
         >
           <span
             aria-hidden="true"
-            className="flex size-7 items-center justify-center rounded-full bg-[var(--gradient-brand)] text-xs font-semibold text-white"
+            className="flex size-7 items-center justify-center rounded-full bg-ink font-display text-xs font-bold text-lime"
           >
             {initials(user.displayName)}
           </span>
@@ -228,7 +225,6 @@ function UserMenu() {
 
 export function AppShell() {
   const { user } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -271,19 +267,16 @@ export function AppShell() {
         onChange={(event) => setSearch(event.target.value)}
         placeholder="Search projects…"
         aria-label="Search projects"
-        className="h-9 w-full rounded-md border border-line bg-surface-2 pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint outline-none transition-colors hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-ring"
+        className="h-10 w-full rounded-md border border-line bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint outline-none transition-colors hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-ring"
       />
     </form>
   );
 
   const sidebarBody = (isMobile: boolean): ReactNode => (
-    <div
-      className="flex h-full flex-col"
-      style={{ backgroundImage: "var(--gradient-sidebar)" }}
-    >
+    <div className="flex h-full flex-col">
       <div
         className={cn(
-          "flex items-center gap-2 px-4 pb-2 pt-5",
+          "flex items-center gap-2 px-5 pb-2 pt-5",
           collapsed && !isMobile && "justify-center px-2",
         )}
       >
@@ -311,7 +304,10 @@ export function AppShell() {
             onClick={() => setCollapsed((value) => !value)}
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
+            className={cn(
+              "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink-muted transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none",
+              collapsed ? "justify-center" : "justify-start",
+            )}
           >
             {collapsed ? (
               <ChevronsRight className="size-4" aria-hidden="true" />
@@ -328,14 +324,6 @@ export function AppShell() {
 
   return (
     <div className="relative min-h-dvh bg-bg">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-80"
-        style={{
-          backgroundImage:
-            "radial-gradient(56rem 22rem at 18% -8%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 65%), radial-gradient(44rem 20rem at 85% -10%, color-mix(in srgb, #d946ef 8%, transparent), transparent 60%)",
-        }}
-      />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[80] focus:rounded-md focus:bg-accent-solid focus:px-3 focus:py-2 focus:text-sm focus:text-on-accent"
@@ -346,8 +334,8 @@ export function AppShell() {
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 hidden border-r border-line bg-surface/85 backdrop-blur-md transition-[width] duration-200 lg:block",
-          collapsed ? "w-[76px]" : "w-[260px]",
+          "fixed inset-y-0 left-0 z-40 hidden border-r border-line bg-surface transition-[width] duration-200 lg:block",
+          collapsed ? "w-[76px]" : "w-[232px]",
         )}
       >
         {sidebarBody(false)}
@@ -376,7 +364,7 @@ export function AppShell() {
       <div
         className={cn(
           "relative transition-[padding] duration-200",
-          collapsed ? "lg:pl-[76px]" : "lg:pl-[260px]",
+          collapsed ? "lg:pl-[76px]" : "lg:pl-[232px]",
         )}
       >
         <header className="sticky top-0 z-30 border-b border-line bg-bg/75 backdrop-blur-md">
@@ -397,20 +385,6 @@ export function AppShell() {
             </div>
             <div className="ml-auto flex items-center gap-2.5">
               <ReadinessPill />
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-label={
-                  theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
-                }
-                className="inline-flex size-9 items-center justify-center rounded-md border border-line bg-surface-2 text-ink-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
-              >
-                {theme === "dark" ? (
-                  <Sun className="size-[18px]" aria-hidden="true" />
-                ) : (
-                  <Moon className="size-[18px]" aria-hidden="true" />
-                )}
-              </button>
               <UserMenu />
             </div>
           </div>
@@ -421,7 +395,7 @@ export function AppShell() {
 
         <main
           id="main-content"
-          className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+          className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:py-6"
         >
           <Outlet />
         </main>

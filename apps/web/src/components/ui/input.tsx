@@ -12,7 +12,7 @@ import { cn } from "../../lib/utils.js";
  * border + ring) wired to Field errors.
  */
 const controlBase =
-  "w-full rounded-md border border-line bg-surface-2 px-3 text-sm text-ink placeholder:text-ink-faint shadow-inner transition-colors duration-150 outline-none hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger aria-invalid:ring-2 aria-invalid:ring-danger/40";
+  "w-full rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint transition-colors duration-150 outline-none hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger aria-invalid:ring-2 aria-invalid:ring-danger/40";
 
 export type InputProps = InputHTMLAttributes<HTMLInputElement>;
 

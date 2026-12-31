@@ -11,12 +11,12 @@ export const badgeVariants = cva(
   {
     variants: {
       tone: {
-        neutral: "border-line bg-surface-2 text-ink-muted",
-        accent: "border-accent/40 bg-accent-soft text-accent-strong",
-        success: "border-success/40 bg-success-soft text-success",
-        warning: "border-warning/40 bg-warning-soft text-warning",
+        neutral: "border-line bg-surface-2 text-ink",
+        accent: "border-ink bg-ink text-white",
+        success: "border-lime bg-accent-soft text-accent-strong",
+        warning: "border-warning/60 bg-warning-soft text-warning",
         danger: "border-danger/40 bg-danger-soft text-danger",
-        info: "border-info/40 bg-info-soft text-info",
+        info: "border-line bg-surface-2 text-ink",
       },
     },
     defaultVariants: { tone: "neutral" },

@@ -36,7 +36,10 @@ export function Progress({
       aria-valuemin={determinate ? 0 : undefined}
       aria-valuemax={determinate ? 100 : undefined}
       aria-valuenow={percent}
-      className={cn("relative h-2 overflow-hidden rounded-full bg-surface-3", className)}
+      className={cn(
+        "relative h-2.5 overflow-hidden rounded-full bg-surface-2",
+        className,
+      )}
       {...props}
     >
       {determinate ? (

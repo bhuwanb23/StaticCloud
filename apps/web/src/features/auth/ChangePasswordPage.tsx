@@ -1,3 +1,4 @@
+import { KeyRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../app/auth.js";
 import { useToast } from "../../components/feedback/toast.js";
@@ -35,24 +36,40 @@ export function ChangePasswordPage() {
   };
 
   return (
-    <AuthLayout>
-      <div className="rounded-xl border border-line bg-surface p-7 shadow-card sm:p-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">
-          {forced ? "Set a new password" : "Change your password"}
-        </h1>
-        <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
-          {forced
-            ? "An administrator reset your password (or created your account with a temporary one). Choose a new password to unlock the console."
-            : "Pick a new password you don't use anywhere else."}
-        </p>
-        <div className="mt-6">
-          <PasswordChangeForm
-            idPrefix="forced"
-            onDone={handleDone}
-            submitLabel={forced ? "Set new password" : "Update password"}
-          />
+    <AuthLayout panel="change-password">
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <div
+              className="flex size-11 items-center justify-center rounded-lg border border-line bg-bg-subtle text-accent"
+              aria-hidden="true"
+            >
+              <KeyRound className="size-[22px]" />
+            </div>
+            {forced && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg-subtle px-2.5 py-1 text-xs font-medium text-ink-muted">
+                <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
+                Password rotation due
+              </span>
+            )}
+          </div>
+          <div className="flex flex-col gap-1">
+            <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">
+              {forced ? "Set a new password" : "Change your password"}
+            </h1>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              {forced
+                ? "An administrator reset your password (or created your account with a temporary one). Choose a new password to unlock the console."
+                : "Pick a new password you don't use anywhere else."}
+            </p>
+          </div>
         </div>
-        <div className="mt-6 border-t border-line pt-4">
+        <PasswordChangeForm
+          idPrefix="forced"
+          onDone={handleDone}
+          submitLabel={forced ? "Set new password" : "Update password"}
+        />
+        <div className="border-t border-line pt-4">
           <Button
             type="button"
             variant="ghost"

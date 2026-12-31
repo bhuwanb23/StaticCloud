@@ -161,6 +161,6 @@ describe("design-system primitives: interactive states", () => {
   it("Badge exposes tone classes for status communication", () => {
     render(<Badge tone="success">Live</Badge>);
     const badge = screen.getByText("Live");
-    expect(badge.className).toContain("text-success");
+    expect(badge.className).toContain("text-accent-strong");
   });
 });

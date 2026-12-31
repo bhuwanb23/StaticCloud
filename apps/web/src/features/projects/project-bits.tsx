@@ -6,16 +6,7 @@ import { PROJECT_LIFECYCLE_META } from "../../lib/status.js";
 import { cn, copyToClipboard, initials } from "../../lib/utils.js";
 import { useToast } from "../../components/feedback/toast.js";
 
-const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg,#6366f1,#8b5cf6)",
-  "linear-gradient(135deg,#0ea5e9,#6366f1)",
-  "linear-gradient(135deg,#8b5cf6,#d946ef)",
-  "linear-gradient(135deg,#059669,#0ea5e9)",
-  "linear-gradient(135deg,#d97706,#dc2626)",
-  "linear-gradient(135deg,#0284c7,#059669)",
-];
-
-/** Deterministic gradient tile avatar for a project. */
+/** Ink tile avatar with lime initials (prototype design). */
 export function ProjectAvatar({
   name,
   seed,
@@ -25,18 +16,14 @@ export function ProjectAvatar({
   seed?: string;
   className?: string;
 }) {
-  const key = seed ?? name;
-  let hash = 0;
-  for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  const gradient = AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length];
   return (
     <span
       aria-hidden="true"
+      data-seed={seed ?? name}
       className={cn(
-        "flex size-11 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white shadow-sm",
+        "flex size-11 shrink-0 items-center justify-center rounded-lg bg-ink font-display text-sm font-bold text-lime",
         className,
       )}
-      style={{ backgroundImage: gradient }}
     >
       {initials(name)}
     </span>

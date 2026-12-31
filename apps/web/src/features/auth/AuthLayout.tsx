@@ -1,123 +1,222 @@
-import { Activity, History, Rocket, ShieldCheck } from "lucide-react";
+import { Check, RefreshCw, Shield, ShieldCheck, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { Brand } from "../../components/brand.js";
-import { useTheme } from "../../app/theme.js";
-import { Moon, Sun } from "lucide-react";
 import { cn } from "../../lib/utils.js";
 
-const HIGHLIGHTS = [
-  {
-    icon: Rocket,
-    title: "Deploy in seconds",
-    text: "Drop a ZIP — validation, extraction and publishing run as one guided pipeline.",
-  },
-  {
-    icon: History,
-    title: "Instant rollbacks",
-    text: "Every release stays addressable, so going back is a single confirmation.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Roles & audit trail",
-    text: "Owner, developer and viewer access with a full activity record.",
-  },
-  {
-    icon: Activity,
-    title: "Platform health",
-    text: "Overload, admission and rate-limit signals surfaced for operators.",
-  },
-];
-
 /**
- * Split auth layout (Phase 7.3): brand panel on large screens, focused
- * form column beside it. No fabricated metrics — every claim maps to a
- * real console capability.
+ * Split auth layout ported from the prototype design: white form panel
+ * (left, 6/12) + showcase panel (right, 6/12) with dot-grid canvas.
+ * The showcase differs per surface (`panel`): login shows the telemetry
+ * bento; change-password shows the credential-requirements checklist.
+ * Prototype-only chrome (state-switcher footer, route pills) is not ported.
  */
-export function AuthLayout({ children }: { children: ReactNode }) {
-  const { theme, toggleTheme } = useTheme();
-
+export function AuthLayout({
+  children,
+  panel = "login",
+}: {
+  children: ReactNode;
+  panel?: "login" | "change-password";
+}) {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside
-        className="relative hidden overflow-hidden lg:flex lg:flex-col"
-        aria-hidden="true"
-      >
-        <div className="absolute inset-0 bg-[var(--gradient-brand)] opacity-90" />
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              "radial-gradient(40rem 26rem at 15% 8%, rgba(255,255,255,0.22), transparent 60%), radial-gradient(36rem 24rem at 85% 90%, rgba(0,0,0,0.28), transparent 60%)",
-          }}
-        />
-        <div className="relative flex flex-1 flex-col justify-between p-10 xl:p-14">
-          <Brand />
-          <div className="max-w-md text-white">
-            <h2 className="text-4xl font-semibold leading-tight tracking-tight xl:text-[2.75rem]">
-              Static sites, calmly operated.
-            </h2>
-            <p className="mt-4 text-base leading-relaxed text-white/80">
-              Projects, deployments, releases and the people behind them — one fast
-              console for your self-hosted sites.
-            </p>
-            <ul className="mt-10 space-y-5">
-              {HIGHLIGHTS.map((item) => (
-                <li key={item.title} className="flex gap-3.5">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15 backdrop-blur">
-                    <item.icon className="size-[18px]" />
-                  </span>
-                  <span>
-                    <span className="block text-sm font-semibold">{item.title}</span>
-                    <span className="mt-0.5 block text-sm leading-relaxed text-white/75">
-                      {item.text}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p className="text-sm text-white/60">
-            StaticCloud · Self-hosted static hosting
-          </p>
-        </div>
-      </aside>
-
-      <div className="relative flex flex-col">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-64"
-          style={{
-            backgroundImage:
-              "radial-gradient(36rem 14rem at 50% -6rem, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%)",
-          }}
-        />
-        <header className="relative flex items-center justify-between px-5 py-4 sm:px-8">
+    <div className="grid min-h-dvh lg:grid-cols-12">
+      <main className="flex flex-col justify-between border-b border-line bg-surface p-5 sm:p-6 lg:col-span-6 lg:border-b-0 lg:border-r lg:px-14 lg:py-10">
+        <header className="flex items-center justify-between gap-3">
           <span className="lg:hidden">
             <Brand />
           </span>
           <span className="hidden lg:block" aria-hidden="true" />
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={
-              theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
-            }
-            className={cn(
-              "inline-flex size-9 items-center justify-center rounded-md border border-line bg-surface-2 text-ink-muted transition-colors hover:text-ink",
-              "focus-visible:ring-2 focus-visible:ring-ring outline-none",
-            )}
-          >
-            {theme === "dark" ? (
-              <Sun className="size-[18px]" aria-hidden="true" />
-            ) : (
-              <Moon className="size-[18px]" aria-hidden="true" />
-            )}
-          </button>
         </header>
-        <main className="relative flex flex-1 items-center justify-center px-5 pb-16 pt-4 sm:px-8">
-          <div className="w-full max-w-[26rem] animate-slide-up">{children}</div>
-        </main>
-      </div>
+
+        <section
+          className="mx-auto my-10 flex w-full max-w-[400px] flex-col gap-5 animate-slide-up"
+          aria-label={panel === "login" ? "Sign in" : "Change password"}
+        >
+          {children}
+        </section>
+
+        <span aria-hidden="true" />
+      </main>
+
+      <aside
+        className="hidden bg-bg lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:p-14"
+        aria-hidden="true"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle, rgba(20,22,25,0.13) 1px, transparent 1px)",
+          backgroundSize: "20px 20px",
+        }}
+      >
+        <div className="mx-auto flex w-full max-w-[500px] flex-col gap-5">
+          {panel === "login" ? <LoginShowcase /> : <ChangePasswordShowcase />}
+        </div>
+      </aside>
     </div>
+  );
+}
+
+function StatusPill({ dotClass, children }: { dotClass: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5">
+      <span className={cn("size-2 rounded-full", dotClass)} />
+      <span className="text-xs font-medium text-ink">{children}</span>
+    </span>
+  );
+}
+
+const WEEK_BARS = [
+  { day: "Mon", height: "h-10" },
+  { day: "Tue", height: "h-12" },
+  { day: "Wed", height: "h-16", lime: true },
+  { day: "Thu", height: "h-11" },
+  { day: "Fri", height: "h-14" },
+  { day: "Sat", height: "h-9" },
+  { day: "Sun", height: "h-12" },
+];
+
+function LoginShowcase() {
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <Brand />
+        <StatusPill dotClass="bg-lime">All 48 edge nodes healthy</StatusPill>
+      </div>
+
+      <article className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
+        <header className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-ink">Console telemetry</h2>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Global control plane · Last 7 days
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-[6px] border border-line bg-bg-subtle px-2.5 py-1 text-xs font-medium tabular-nums text-accent">
+            <TrendingUp className="size-3.5" aria-hidden="true" />
+            99.98%
+          </span>
+        </header>
+
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { label: "P95 latency", value: "14ms" },
+            { label: "Deployments", value: "1,284" },
+            { label: "Cache hit", value: "97.4%" },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="flex flex-col gap-1 rounded-lg bg-bg-subtle p-3"
+            >
+              <span className="text-sm text-ink-muted">{stat.label}</span>
+              <span className="font-display text-xl font-bold tabular-nums text-ink">
+                {stat.value}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div
+          className="flex h-24 items-end justify-between gap-2 border-t border-line pt-2"
+          aria-hidden="true"
+        >
+          {WEEK_BARS.map((bar) => (
+            <div key={bar.day} className="flex flex-1 flex-col items-center gap-1.5">
+              <div
+                className={cn(
+                  "w-full rounded-[6px]",
+                  bar.height,
+                  bar.lime ? "bg-lime" : "bg-surface-2",
+                )}
+              />
+              <span
+                className={cn(
+                  "text-xs",
+                  bar.lime ? "font-medium text-ink" : "text-ink-muted",
+                )}
+              >
+                {bar.day}
+              </span>
+            </div>
+          ))}
+        </div>
+      </article>
+
+      <article className="flex flex-col gap-3 rounded-xl bg-lime [background-image:var(--lime-card)] p-5 text-on-lime">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-medium">Zero-trust operator access</span>
+          <ShieldCheck className="size-5" aria-hidden="true" />
+        </div>
+        <p className="text-balance font-display text-lg font-bold leading-snug">
+          Adaptive lockout protection and hardware-backed audit logs enabled.
+        </p>
+        <div className="flex items-center justify-between pt-1">
+          <span className="font-mono text-xs">SOC 2 Type II · TLS 1.3</span>
+          <span className="text-xs font-medium">StaticCloud v2.4</span>
+        </div>
+      </article>
+    </>
+  );
+}
+
+const POLICY_ITEMS = [
+  { text: "At least 12 characters long", meta: "12+" },
+  { text: "Unique from last 5 passwords", meta: "History" },
+  { text: "Mix of letters, numbers, or symbols", meta: "Entropy" },
+];
+
+function ChangePasswordShowcase() {
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <Brand />
+        <StatusPill dotClass="bg-warning">90-day rotation policy</StatusPill>
+      </div>
+
+      <article className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
+        <header className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-ink">
+              Credential requirements
+            </h2>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Applied to first-login &amp; scheduled rotations
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-[6px] border border-line bg-bg-subtle px-2.5 py-1 text-xs font-medium text-accent">
+            <Shield className="size-3.5" aria-hidden="true" />
+            Enforced
+          </span>
+        </header>
+
+        <ul className="flex flex-col gap-3">
+          {POLICY_ITEMS.map((item) => (
+            <li
+              key={item.text}
+              className="flex items-center justify-between gap-3 rounded-lg bg-bg-subtle p-3"
+            >
+              <span className="flex items-center gap-3">
+                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-lime text-on-lime">
+                  <Check className="size-4" aria-hidden="true" />
+                </span>
+                <span className="text-sm text-ink">{item.text}</span>
+              </span>
+              <span className="font-mono text-xs text-ink-muted">{item.meta}</span>
+            </li>
+          ))}
+        </ul>
+      </article>
+
+      <article className="flex flex-col gap-3 rounded-xl bg-lime [background-image:var(--lime-card)] p-5 text-on-lime">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-medium">Seamless session handoff</span>
+          <RefreshCw className="size-5" aria-hidden="true" />
+        </div>
+        <p className="text-balance font-display text-lg font-bold leading-snug">
+          Active operator tokens rotate automatically once your new password is saved.
+        </p>
+        <div className="flex items-center justify-between pt-1">
+          <span className="font-mono text-xs">Account §7 · Shared Form</span>
+          <span className="text-xs font-medium">StaticCloud v2.4</span>
+        </div>
+      </article>
+    </>
   );
 }

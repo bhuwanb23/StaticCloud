@@ -1,7 +1,6 @@
-import { CloudUpload } from "lucide-react";
 import { cn } from "../lib/utils.js";
 
-/** StaticCloud brand mark: gradient tile + wordmark. */
+/** StaticCloud brand mark: Mulish wordmark + lime dot (prototype design). */
 export function Brand({
   collapsed = false,
   className,
@@ -9,21 +8,24 @@ export function Brand({
   collapsed?: boolean;
   className?: string;
 }) {
-  return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--gradient-brand)] text-white shadow-glow">
-        <CloudUpload className="size-5" aria-hidden="true" />
+  if (collapsed) {
+    return (
+      <span
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-ink",
+          className,
+        )}
+      >
+        <span className="size-2.5 rounded-full bg-lime" aria-hidden="true" />
       </span>
-      {!collapsed && (
-        <span className="flex flex-col leading-none">
-          <span className="text-[15px] font-semibold tracking-tight text-ink">
-            StaticCloud
-          </span>
-          <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
-            Console
-          </span>
-        </span>
-      )}
+    );
+  }
+  return (
+    <span className={cn("inline-flex items-center gap-1.5", className)}>
+      <span className="font-display text-[17px] font-bold tracking-tight text-ink">
+        StaticCloud
+      </span>
+      <span className="inline-block size-2 rounded-full bg-lime" aria-hidden="true" />
     </span>
   );
 }

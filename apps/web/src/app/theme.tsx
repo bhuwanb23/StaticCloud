@@ -4,60 +4,39 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from "react";
 
-export type Theme = "dark" | "light";
+export type Theme = "light";
 
-const STORAGE_KEY = "sc-theme";
-
+/**
+ * Light-only theme (prototype design). The context API is kept stable for
+ * existing call sites; setTheme/toggleTheme are intentional no-ops because
+ * the console ships a single light theme.
+ */
 const ThemeContext = createContext<{
   theme: Theme;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
-} | null>(null);
+}>({ theme: "light", setTheme: () => undefined, toggleTheme: () => undefined });
 
-function initialTheme(): Theme {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === "dark" || stored === "light") return stored;
-  } catch {
-    // storage unavailable (privacy mode) — fall through to dark default
-  }
-  return "dark";
-}
-
-/** Dark-first theme provider with persisted preference. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(initialTheme);
-
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.theme = "light";
     const meta = document.querySelector('meta[name="theme-color"]');
-    meta?.setAttribute("content", theme === "dark" ? "#070a12" : "#f3f5fa");
-    try {
-      window.localStorage.setItem(STORAGE_KEY, theme);
-    } catch {
-      // non-fatal
-    }
-  }, [theme]);
-
-  const setTheme = useCallback((next: Theme) => setThemeState(next), []);
-  const toggleTheme = useCallback(() => {
-    setThemeState((current) => (current === "dark" ? "light" : "dark"));
+    meta?.setAttribute("content", "#f4f5f7");
   }, []);
 
+  const setTheme = useCallback(() => undefined, []);
+  const toggleTheme = useCallback(() => undefined, []);
   const value = useMemo(
-    () => ({ theme, setTheme, toggleTheme }),
-    [theme, setTheme, toggleTheme],
+    () => ({ theme: "light" as const, setTheme, toggleTheme }),
+    [setTheme, toggleTheme],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {
-  const context = useContext(ThemeContext);
-  if (!context) throw new Error("useTheme must be used within ThemeProvider");
-  return context;
+  return useContext(ThemeContext);
 }
