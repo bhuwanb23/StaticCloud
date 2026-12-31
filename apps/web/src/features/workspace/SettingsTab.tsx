@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Globe, Lock, ShieldAlert, Users } from "lucide-react";
+import { Globe, Lock, ShieldAlert, Users, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import type { CachePreset, ProjectDetail, ProjectVisibility } from "@staticcloud/shared";
+import type { ProjectDetail, ProjectVisibility } from "@staticcloud/shared";
 import { useAuth } from "../../app/auth.js";
 import { ApiClientError } from "../../api/client.js";
 import { friendlyErrorMessage } from "../../components/feedback/error-state.js";
@@ -11,9 +11,8 @@ import { useToast } from "../../components/feedback/toast.js";
 import { Button } from "../../components/ui/button.js";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog.js";
 import { Field } from "../../components/ui/field.js";
-import { Input, NativeSelect, Textarea } from "../../components/ui/input.js";
+import { Input, Textarea } from "../../components/ui/input.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
-import { Switch } from "../../components/ui/switch.js";
 import { hasProjectPermission, type ProjectPermission } from "../../lib/permissions.js";
 import { VISIBILITY_META } from "../../lib/status.js";
 import { cn } from "../../lib/utils.js";
@@ -25,20 +24,22 @@ import {
 } from "../../services/projects.js";
 import { LifecycleActions } from "./lifecycle-actions.js";
 
-const VISIBILITY_ICONS: Record<ProjectVisibility, typeof Globe> = {
+const VISIBILITY_ICONS: Record<ProjectVisibility, LucideIcon> = {
   public: Globe,
   authenticated: Lock,
   restricted: Users,
 };
 
-function Section({
+export function Section({
   title,
   description,
+  icon: Icon,
   children,
   danger = false,
 }: {
   title: string;
   description?: string;
+  icon?: LucideIcon;
   children: ReactNode;
   danger?: boolean;
 }) {
@@ -46,20 +47,51 @@ function Section({
     <section
       aria-label={title}
       className={cn(
-        "rounded-xl border bg-surface p-5 shadow-card sm:p-6",
-        danger ? "border-danger/40" : "border-line",
+        "rounded-xl border p-4",
+        danger ? "border-danger/40 bg-danger-soft/40" : "border-line bg-surface",
       )}
     >
-      <h3 className={cn("text-sm font-semibold", danger ? "text-danger" : "text-ink")}>
-        {title}
-      </h3>
-      {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
+      <div className="flex items-start gap-3">
+        {Icon && (
+          <span
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-lg border",
+              danger
+                ? "border-danger/40 bg-surface text-danger"
+                : "border-line bg-surface-2 text-ink",
+            )}
+          >
+            <Icon className="size-5" aria-hidden="true" />
+          </span>
+        )}
+        <div>
+          <h3
+            className={cn(
+              "font-display text-[15px] font-bold",
+              danger ? "text-danger" : "text-ink",
+            )}
+          >
+            {title}
+          </h3>
+          {description && (
+            <p className={cn("mt-1 text-sm", danger ? "text-danger" : "text-ink-muted")}>
+              {description}
+            </p>
+          )}
+        </div>
+      </div>
       <div className="mt-4">{children}</div>
     </section>
   );
 }
 
-function ConflictBanner({ error, onReload }: { error: unknown; onReload: () => void }) {
+export function ConflictBanner({
+  error,
+  onReload,
+}: {
+  error: unknown;
+  onReload: () => void;
+}) {
   if (!(error instanceof ApiClientError) || error.kind !== "conflict") return null;
   return (
     <p
@@ -78,7 +110,7 @@ function ConflictBanner({ error, onReload }: { error: unknown; onReload: () => v
   );
 }
 
-function PermissionNote({
+export function PermissionNote({
   allowed,
   permissionLabel,
 }: {
@@ -103,7 +135,6 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
   const configQuery = useProjectConfig(project.id);
 
   const canUpdate = hasProjectPermission(user, "project.update", ownership);
-  const canConfig = hasProjectPermission(user, "project.config", ownership);
   const canVisibility = hasProjectPermission(user, "project.visibility", ownership);
   const canResources = hasProjectPermission(user, "project.resources", ownership);
   const canDelete = hasProjectPermission(user, "project.delete", ownership);
@@ -116,23 +147,12 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
     setDescription(project.description ?? "");
   }, [project.id, project.name, project.description, project.revision]);
 
-  // --- Hosting form state ---------------------------------------------------
-  const [hostingLoadedFor, setHostingLoadedFor] = useState<string | null>(null);
-  const [entryPoint, setEntryPoint] = useState("index.html");
-  const [spaFallback, setSpaFallback] = useState(true);
-  const [directoryIndex, setDirectoryIndex] = useState(true);
-  const [compression, setCompression] = useState(true);
-  const [cachePreset, setCachePreset] = useState<CachePreset>("standard");
+  const [configLoadedFor, setConfigLoadedFor] = useState<string | null>(null);
 
   const config = configQuery.data;
   useEffect(() => {
-    if (config && hostingLoadedFor !== project.id) {
-      setHostingLoadedFor(project.id);
-      setEntryPoint(config.hosting.entryPoint);
-      setSpaFallback(config.hosting.spaFallback);
-      setDirectoryIndex(config.hosting.directoryIndex);
-      setCompression(config.hosting.compression);
-      setCachePreset(config.hosting.cachePreset);
+    if (config && configLoadedFor !== project.id) {
+      setConfigLoadedFor(project.id);
       setVisibility(config.visibility);
       setQuotaInput(
         config.resources.storageQuotaBytes
@@ -145,7 +165,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
           : "",
       );
     }
-  }, [config, hostingLoadedFor, project.id]);
+  }, [config, configLoadedFor, project.id]);
 
   // --- Visibility + resources state -----------------------------------------
   const [visibility, setVisibility] = useState<ProjectVisibility>("public");
@@ -167,28 +187,6 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
       ),
     onSuccess: () => {
       toast.success("Project updated");
-      invalidateProject();
-    },
-    onError: (error) => toast.error("Couldn't save", friendlyErrorMessage(error)),
-  });
-
-  const hostingMutation = useMutation({
-    mutationFn: () =>
-      updateProjectConfig(
-        project.id,
-        {
-          hosting: {
-            entryPoint: entryPoint.trim(),
-            spaFallback,
-            directoryIndex,
-            compression,
-            cachePreset,
-          },
-        },
-        detail.revision,
-      ),
-    onSuccess: () => {
-      toast.success("Hosting settings saved");
       invalidateProject();
     },
     onError: (error) => toast.error("Couldn't save", friendlyErrorMessage(error)),
@@ -257,7 +255,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
 
   if (configQuery.isLoading) {
     return (
-      <div className="space-y-4" role="status" aria-label="Loading settings">
+      <div className="space-y-3" role="status" aria-label="Loading settings">
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-44 w-full" />
         ))}
@@ -271,15 +269,15 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Section
         title="General"
-        description="Name and description shown across the console."
+        description="Project identity, description, and edge visibility"
       >
         <PermissionNote allowed={canUpdate} permissionLabel="general details" />
         <ConflictBanner error={generalMutation.error} onReload={reload} />
-        <form onSubmit={submit(generalMutation)} className="space-y-4" noValidate>
-          <fieldset disabled={!canUpdate} className="space-y-4 disabled:opacity-60">
+        <form onSubmit={submit(generalMutation)} className="space-y-3" noValidate>
+          <fieldset disabled={!canUpdate} className="space-y-3 disabled:opacity-60">
             <Field label="Project name" htmlFor="settings-name" required>
               <Input
                 id="settings-name"
@@ -303,179 +301,107 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
             </Field>
           </fieldset>
           {canUpdate && (
-            <Button
-              type="submit"
-              loading={generalMutation.isPending}
-              disabled={
-                !name.trim() ||
-                (name.trim() === project.name &&
-                  description.trim() === (project.description ?? ""))
-              }
-            >
-              Save general settings
-            </Button>
-          )}
-        </form>
-      </Section>
-
-      <Section
-        title="Hosting"
-        description="How the live site resolves files, caches and compresses responses."
-      >
-        <PermissionNote allowed={canConfig} permissionLabel="hosting settings" />
-        <ConflictBanner error={hostingMutation.error} onReload={reload} />
-        <form onSubmit={submit(hostingMutation)} className="space-y-4" noValidate>
-          <fieldset disabled={!canConfig} className="space-y-4 disabled:opacity-60">
-            <Field
-              label="Entry point"
-              htmlFor="settings-entry"
-              hint="Release-relative file served for “/”, e.g. index.html or app/main.html."
-            >
-              <Input
-                id="settings-entry"
-                value={entryPoint}
-                onChange={(event) => setEntryPoint(event.target.value)}
-                className="font-mono"
-              />
-            </Field>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <label className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 px-3.5 py-3 text-sm font-medium text-ink">
-                SPA fallback
-                <Switch
-                  checked={spaFallback}
-                  onCheckedChange={setSpaFallback}
-                  aria-label="SPA fallback"
-                />
-              </label>
-              <label className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 px-3.5 py-3 text-sm font-medium text-ink">
-                Directory index
-                <Switch
-                  checked={directoryIndex}
-                  onCheckedChange={setDirectoryIndex}
-                  aria-label="Directory index"
-                />
-              </label>
-              <label className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 px-3.5 py-3 text-sm font-medium text-ink">
-                Compression
-                <Switch
-                  checked={compression}
-                  onCheckedChange={setCompression}
-                  aria-label="Compression"
-                />
-              </label>
-            </div>
-            <Field label="Cache preset" htmlFor="settings-cache">
-              <NativeSelect
-                id="settings-cache"
-                value={cachePreset}
-                onChange={(event) => setCachePreset(event.target.value as CachePreset)}
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                loading={generalMutation.isPending}
+                disabled={
+                  !name.trim() ||
+                  (name.trim() === project.name &&
+                    description.trim() === (project.description ?? ""))
+                }
               >
-                <option value="standard">Standard</option>
-                <option value="conservative">Conservative</option>
-                <option value="optimized">Optimized</option>
-              </NativeSelect>
-            </Field>
-          </fieldset>
-          {canConfig && (
-            <Button type="submit" loading={hostingMutation.isPending}>
-              Save hosting settings
-            </Button>
-          )}
-        </form>
-      </Section>
-
-      <Section
-        title="Visibility"
-        description="Who can visit the published site. Applies immediately to the live URL."
-      >
-        <PermissionNote allowed={canVisibility} permissionLabel="visibility" />
-        <ConflictBanner error={visibilityMutation.error} onReload={reload} />
-        <form onSubmit={submit(visibilityMutation)} className="space-y-4" noValidate>
-          <fieldset disabled={!canVisibility} className="disabled:opacity-60">
-            <div
-              className="grid gap-2 sm:grid-cols-3"
-              role="radiogroup"
-              aria-label="Website visibility"
-            >
-              {(Object.keys(VISIBILITY_META) as ProjectVisibility[]).map((option) => {
-                const meta = VISIBILITY_META[option];
-                const Icon = VISIBILITY_ICONS[option];
-                const selected = visibility === option;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => setVisibility(option)}
-                    className={cn(
-                      "rounded-lg border p-3.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      selected
-                        ? "border-accent bg-accent-soft shadow-glow"
-                        : "border-line bg-surface-2 hover:border-line-strong",
-                    )}
-                  >
-                    <span className="flex items-center gap-2 text-sm font-medium text-ink">
-                      <Icon
-                        className={cn(
-                          "size-4",
-                          selected ? "text-accent-strong" : "text-ink-muted",
-                        )}
-                        aria-hidden="true"
-                      />
-                      {meta.label}
-                    </span>
-                    <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
-                      {meta.description}
-                    </span>
-                  </button>
-                );
-              })}
+                Save general
+              </Button>
             </div>
-          </fieldset>
-          {canVisibility && (
-            <Button
-              type="submit"
-              loading={visibilityMutation.isPending}
-              disabled={visibility === (project.visibility ?? "public")}
-            >
-              Save visibility
-            </Button>
           )}
         </form>
+
+        <div className="mt-6 border-t border-line pt-6">
+          <p className="text-sm font-medium text-ink">Visibility</p>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            Who can visit the published site. Applies immediately to the live URL.
+          </p>
+          <div className="mt-4">
+            <PermissionNote allowed={canVisibility} permissionLabel="visibility" />
+            <ConflictBanner error={visibilityMutation.error} onReload={reload} />
+            <form onSubmit={submit(visibilityMutation)} className="space-y-3" noValidate>
+              <fieldset disabled={!canVisibility} className="disabled:opacity-60">
+                <div
+                  className="grid gap-2 sm:grid-cols-3"
+                  role="radiogroup"
+                  aria-label="Website visibility"
+                >
+                  {(Object.keys(VISIBILITY_META) as ProjectVisibility[]).map((option) => {
+                    const meta = VISIBILITY_META[option];
+                    const Icon = VISIBILITY_ICONS[option];
+                    const selected = visibility === option;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setVisibility(option)}
+                        className={cn(
+                          "flex items-center gap-3 rounded-xl border p-3.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          selected
+                            ? "border-2 border-ink bg-surface"
+                            : "border-line bg-surface-2 hover:border-line-strong",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex size-9 shrink-0 items-center justify-center rounded-full border",
+                            selected
+                              ? "border-ink bg-ink text-white"
+                              : "border-line bg-surface text-ink-muted",
+                          )}
+                        >
+                          <Icon className="size-4" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium text-ink">
+                            {meta.label}
+                          </span>
+                          <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
+                            {meta.description}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {canVisibility && (
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    loading={visibilityMutation.isPending}
+                    disabled={visibility === (project.visibility ?? "public")}
+                  >
+                    Save visibility
+                  </Button>
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
       </Section>
 
       <Section
         title="Resources"
-        description="Per-project overrides. Blank values keep the platform defaults."
+        description="Release retention policy and storage quota limits"
       >
         <PermissionNote allowed={canResources} permissionLabel="resource limits" />
         <ConflictBanner error={resourcesMutation.error} onReload={reload} />
-        <form onSubmit={submit(resourcesMutation)} className="space-y-4" noValidate>
+        <form onSubmit={submit(resourcesMutation)} className="space-y-3" noValidate>
           <fieldset
             disabled={!canResources}
             className="grid gap-4 disabled:opacity-60 sm:grid-cols-2"
           >
             <Field
-              label="Storage quota (bytes)"
-              htmlFor="settings-quota"
-              hint={
-                config?.resources.storageQuotaBytes
-                  ? `Currently ${config.resources.storageQuotaBytes.toLocaleString()} bytes.`
-                  : "Platform default applies while blank."
-              }
-            >
-              <Input
-                id="settings-quota"
-                inputMode="numeric"
-                value={quotaInput}
-                onChange={(event) => setQuotaInput(event.target.value)}
-                placeholder="e.g. 268435456"
-                className="font-mono"
-              />
-            </Field>
-            <Field
-              label="Retained releases"
+              label="Retained releases count"
               htmlFor="settings-retained"
               hint={
                 config?.resources.maxRetainedReleases
@@ -492,28 +418,49 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                 className="font-mono"
               />
             </Field>
+            <Field
+              label="Quota bytes"
+              htmlFor="settings-quota"
+              hint={
+                config?.resources.storageQuotaBytes
+                  ? `Currently ${config.resources.storageQuotaBytes.toLocaleString()} bytes.`
+                  : "Platform default applies while blank."
+              }
+            >
+              <Input
+                id="settings-quota"
+                inputMode="numeric"
+                value={quotaInput}
+                onChange={(event) => setQuotaInput(event.target.value)}
+                placeholder="e.g. 268435456"
+                className="font-mono"
+              />
+            </Field>
           </fieldset>
           {canResources && (
-            <Button
-              type="submit"
-              loading={resourcesMutation.isPending}
-              disabled={!quotaInput.trim() && !retainedInput.trim()}
-            >
-              Save resource limits
-            </Button>
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                loading={resourcesMutation.isPending}
+                disabled={!quotaInput.trim() && !retainedInput.trim()}
+              >
+                Save resources
+              </Button>
+            </div>
           )}
         </form>
       </Section>
 
-      <Section
-        title="Danger zone"
-        description="Lifecycle operations. These are owner-only and recorded in the project activity."
-        danger
-      >
-        <div className="space-y-5">
-          <LifecycleActions detail={detail} showArchive />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <LifecycleActions detail={detail} layout="rows" compact showArchive />
+        <Section
+          title="Danger zone"
+          icon={ShieldAlert}
+          description="Owner-only destructive actions. Deletion cannot be undone from the console."
+          danger
+        >
           {canDelete ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-danger/30 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="max-w-md">
                 <p className="text-sm font-medium text-ink">Delete project</p>
                 <p className="mt-0.5 text-sm text-ink-muted">
@@ -526,12 +473,12 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
               </Button>
             </div>
           ) : (
-            <p className="border-t border-line pt-4 text-xs text-ink-faint">
+            <p className="text-sm text-ink-muted">
               Only the project owner can delete this project.
             </p>
           )}
-        </div>
-      </Section>
+        </Section>
+      </div>
 
       <ConfirmDialog
         open={deleteOpen}

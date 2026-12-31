@@ -8,6 +8,7 @@ import { useToast } from "../../components/feedback/toast.js";
 import { Button } from "../../components/ui/button.js";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog.js";
 import { hasProjectPermission } from "../../lib/permissions.js";
+import { cn } from "../../lib/utils.js";
 import {
   archiveProject,
   disableProject,
@@ -21,14 +22,20 @@ type LifecycleOp = "disable" | "enable" | "archive" | "restore";
 /**
  * Lifecycle action buttons (disable/enable/archive/restore), gated by
  * live permission + lifecycle state. Used by the workspace overview
- * quick actions and the settings danger zone.
+ * quick actions (rows layout, its own card) and the settings danger
+ * zone (inline layout).
  */
 export function LifecycleActions({
   detail,
   showArchive = true,
+  layout = "inline",
+  compact = false,
 }: {
   detail: ProjectDetail;
   showArchive?: boolean;
+  layout?: "inline" | "rows";
+  /** Rows layout variant for Settings: bordered rows with small actions. */
+  compact?: boolean;
 }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -104,21 +111,39 @@ export function LifecycleActions({
     show: boolean;
     label: string;
     icon: typeof Ban;
-    variant: "secondary" | "dangerOutline";
+    variant: "outline" | "secondary" | "dangerOutline";
+    rowTitle?: string;
+    rowDesc?: string;
+    stateText?: string;
+    stateOn?: boolean;
+    shortLabel?: string;
+    compactTitle?: string;
   }> = [
     {
       op: "disable",
       show: canUpdate && (lifecycle === "active" || lifecycle === "draft"),
-      label: "Disable hosting",
+      label: "Disable project",
+      shortLabel: "Disable",
+      compactTitle: "Disable edge serving",
       icon: Ban,
-      variant: "dangerOutline",
+      variant: "outline",
+      rowTitle: "Edge serving",
+      rowDesc: "Pause public traffic at the edge without deleting stored releases.",
+      stateText: "Enabled",
+      stateOn: true,
     },
     {
       op: "enable",
       show: canUpdate && lifecycle === "disabled",
-      label: "Enable hosting",
+      label: "Enable project",
+      shortLabel: "Enable",
+      compactTitle: "Enable edge serving",
       icon: Play,
-      variant: "secondary",
+      variant: "outline",
+      rowTitle: "Edge serving",
+      rowDesc: "Pause public traffic at the edge without deleting stored releases.",
+      stateText: "Disabled",
+      stateOn: false,
     },
     {
       op: "archive",
@@ -126,54 +151,152 @@ export function LifecycleActions({
         showArchive &&
         canArchive &&
         (lifecycle === "active" || lifecycle === "draft" || lifecycle === "disabled"),
-      label: "Archive",
+      label: "Archive project",
+      shortLabel: "Archive",
+      compactTitle: "Archive project",
       icon: Archive,
-      variant: "secondary",
+      variant: "dangerOutline",
+      rowTitle: "Archive state",
+      rowDesc: "Move this project to read-only archive. You can restore it anytime.",
+      stateText: "Active",
+      stateOn: true,
     },
     {
       op: "restore",
       show: canRestore && lifecycle === "archived",
-      label: "Restore",
+      label: "Restore project",
+      shortLabel: "Restore",
+      compactTitle: "Restore project",
       icon: ArchiveRestore,
-      variant: "secondary",
+      variant: "outline",
+      rowTitle: "Archive state",
+      rowDesc: "Move this project to read-only archive. You can restore it anytime.",
+      stateText: "Archived",
+      stateOn: false,
     },
   ];
 
-  if (!buttons.some((button) => button.show)) return null;
+  const visible = buttons.filter((button) => button.show);
+  if (visible.length === 0) return null;
+
+  const dialog = confirming && (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) setConfirming(null);
+      }}
+      title={copy[confirming].title}
+      description={<p>{copy[confirming].body}</p>}
+      confirmLabel={copy[confirming].confirmLabel}
+      variant={
+        confirming === "archive" || confirming === "disable" ? "danger" : "primary"
+      }
+      loading={mutation.isPending}
+      onConfirm={() => mutation.mutate(confirming)}
+    />
+  );
+
+  if (layout === "rows") {
+    return (
+      <section
+        aria-label="Lifecycle actions"
+        className="flex flex-col rounded-xl border border-line bg-surface p-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-[15px] font-bold text-ink">
+              Lifecycle actions
+            </h3>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              {compact
+                ? "Control public edge serving and archive state"
+                : "Owner & admin controls"}
+            </p>
+          </div>
+          {!compact && (
+            <span className="rounded-full border border-line bg-bg-subtle px-2.5 py-1 text-xs font-medium text-ink-muted">
+              Admin
+            </span>
+          )}
+        </div>
+        {compact ? (
+          <div className="mt-4 space-y-3">
+            {visible.map((button) => (
+              <div
+                key={button.op}
+                className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 p-3.5"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-ink">
+                    {button.compactTitle ?? button.label}
+                  </p>
+                  <p className="mt-0.5 text-sm text-ink-muted">{button.rowDesc}</p>
+                </div>
+                <Button
+                  variant={button.variant}
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => setConfirming(button.op)}
+                  loading={mutation.isPending && mutation.variables === button.op}
+                >
+                  <button.icon aria-hidden="true" /> {button.shortLabel ?? button.label}
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-4 space-y-5">
+            {visible.map((button) => (
+              <div key={button.op}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-ink">{button.rowTitle}</p>
+                  {button.stateText && (
+                    <span
+                      className={cn(
+                        "text-sm font-medium",
+                        button.stateOn ? "text-accent-strong" : "text-ink-faint",
+                      )}
+                    >
+                      {button.stateText}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
+                  {button.rowDesc}
+                </p>
+                <Button
+                  variant={button.variant}
+                  className="mt-2.5 w-full"
+                  onClick={() => setConfirming(button.op)}
+                  loading={mutation.isPending && mutation.variables === button.op}
+                >
+                  <button.icon aria-hidden="true" /> {button.label}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+        {dialog}
+      </section>
+    );
+  }
 
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {buttons
-          .filter((button) => button.show)
-          .map((button) => (
-            <Button
-              key={button.op}
-              variant={button.variant}
-              size="sm"
-              onClick={() => setConfirming(button.op)}
-              loading={mutation.isPending && mutation.variables === button.op}
-            >
-              <button.icon aria-hidden="true" /> {button.label}
-            </Button>
-          ))}
+        {visible.map((button) => (
+          <Button
+            key={button.op}
+            variant={button.variant === "outline" ? "secondary" : button.variant}
+            size="sm"
+            onClick={() => setConfirming(button.op)}
+            loading={mutation.isPending && mutation.variables === button.op}
+          >
+            <button.icon aria-hidden="true" /> {button.label}
+          </Button>
+        ))}
       </div>
-      {confirming && (
-        <ConfirmDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setConfirming(null);
-          }}
-          title={copy[confirming].title}
-          description={<p>{copy[confirming].body}</p>}
-          confirmLabel={copy[confirming].confirmLabel}
-          variant={
-            confirming === "archive" || confirming === "disable" ? "danger" : "primary"
-          }
-          loading={mutation.isPending}
-          onConfirm={() => mutation.mutate(confirming)}
-        />
-      )}
+      {dialog}
     </>
   );
 }

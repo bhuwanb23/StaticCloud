@@ -281,7 +281,7 @@ describe("end-to-end console workflow (§11)", () => {
     expect(await screen.findByRole("heading", { name: "Beta Site" })).toBeInTheDocument();
 
     // 3. Deploy #1 → live -------------------------------------------------------
-    await user.click(screen.getByRole("button", { name: /^Deploy$/i }));
+    await user.click(screen.getByRole("button", { name: /^New deployment$/i }));
     await user.upload(
       screen.getByLabelText(/choose a zip archive/i),
       new File(["z1"], "site.zip", { type: "application/zip" }),
@@ -323,8 +323,8 @@ describe("end-to-end console workflow (§11)", () => {
 
     // 5. Roll back to release #1 --------------------------------------------------
     await user.click(screen.getByRole("link", { name: /Beta Site deployments/i }));
-    await user.click(screen.getByRole("tab", { name: "Releases" }));
-    expect(await screen.findByText("rel_beta0001")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /^Releases/ }));
+    expect((await screen.findAllByText("rel_beta0001")).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: /^Roll back$/i }));
     const confirmDialog = await screen.findByRole("dialog");
     await user.click(
@@ -333,7 +333,7 @@ describe("end-to-end console workflow (§11)", () => {
     expect(await screen.findByText(/Rollback complete/i)).toBeInTheDocument();
 
     // 6. Add a team member ---------------------------------------------------------
-    await user.click(screen.getByRole("tab", { name: "Members" }));
+    await user.click(screen.getByRole("tab", { name: /^Members/ }));
     await user.click(await screen.findByRole("button", { name: /Add member/i }));
     const addDialog = await screen.findByRole("dialog");
     await user.type(within(addDialog).getByLabelText(/User ID/i), "user_bob0002");

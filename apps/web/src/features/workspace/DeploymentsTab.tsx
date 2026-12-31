@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Ban, Eye, Rocket } from "lucide-react";
+import { Ban, Eye, History, Rocket } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { DeploymentMetadata, ProjectDetail } from "@staticcloud/shared";
@@ -22,8 +22,7 @@ import {
   TableRow,
 } from "../../components/ui/table.js";
 import { hasProjectPermission } from "../../lib/permissions.js";
-import { DEPLOYMENT_STATE_META } from "../../lib/status.js";
-import { formatBytes, formatRelativeTime } from "../../lib/utils.js";
+import { formatBytes, formatRelativeTime, shortId } from "../../lib/utils.js";
 import { cancelDeployment, publishDeployment } from "../../services/deployments.js";
 import { queryKeys, useProjectDeployments } from "../../services/hooks.js";
 import { DeployPanel } from "../deployments/DeployPanel.js";
@@ -39,6 +38,41 @@ const CANCELLABLE = new Set([
   "verifying",
   "preparing",
 ]);
+
+type PillTone = "success" | "warning" | "danger" | "neutral";
+
+function deploymentStatePill(status: DeploymentMetadata["status"]): {
+  label: string;
+  tone: PillTone;
+} {
+  switch (status) {
+    case "published":
+      return { label: "Published", tone: "success" };
+    case "ready":
+      return { label: "Ready", tone: "success" };
+    case "failed":
+      return { label: "Failed", tone: "danger" };
+    case "cancelled":
+      return { label: "Cancelled", tone: "neutral" };
+    default:
+      return { label: "Building", tone: "warning" };
+  }
+}
+
+function deploymentSubline(deployment: DeploymentMetadata): string | null {
+  if (deployment.failureCode) return deployment.failureCode;
+  const releaseId = deployment.resultingReleaseId;
+  if (deployment.kind === "rollback" && releaseId) {
+    return `Restored ${shortId(releaseId)}`;
+  }
+  if (deployment.status === "published" && releaseId) {
+    return `Promoted ${shortId(releaseId)}`;
+  }
+  if (deployment.status === "ready" && releaseId) {
+    return `Staged release ${shortId(releaseId)}`;
+  }
+  return null;
+}
 
 export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
   const { user } = useAuth();
@@ -93,7 +127,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
   });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {canUpload ? (
         <DeployPanel
           projectId={projectId}
@@ -103,116 +137,134 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
           }}
         />
       ) : (
-        <p className="rounded-lg border border-line bg-surface-2 px-4 py-3 text-sm text-ink-muted">
+        <p className="rounded-xl border border-line bg-surface px-5 py-4 text-sm text-ink-muted">
           You have view-only access to this project — only owners and developers can
           deploy.
         </p>
       )}
 
-      <section aria-labelledby="history-heading" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 id="history-heading" className="text-sm font-semibold text-ink">
-            Deployment history
-          </h3>
-          <NativeSelect
-            aria-label="Filter by kind"
-            value={kindFilter}
-            onChange={(event) => {
-              setKindFilter(event.target.value as "" | "deploy" | "rollback");
-              setPage(1);
-            }}
-            className="w-44"
-          >
-            <option value="">All deployments</option>
-            <option value="deploy">Deployments</option>
-            <option value="rollback">Rollbacks</option>
-          </NativeSelect>
+      <section
+        aria-labelledby="history-heading"
+        className="rounded-xl border border-line bg-surface p-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3
+                id="history-heading"
+                className="font-display text-[15px] font-bold text-ink"
+              >
+                Deployment history
+              </h3>
+              <Badge tone="neutral">
+                {rows.length}
+                {hasNext ? "+" : ""} total
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">
+              Archive uploads, build validations, and release promotions
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-ink-muted">Kind:</span>
+            <NativeSelect
+              aria-label="Filter by kind"
+              value={kindFilter}
+              onChange={(event) => {
+                setKindFilter(event.target.value as "" | "deploy" | "rollback");
+                setPage(1);
+              }}
+              className="w-44"
+            >
+              <option value="">All deployments</option>
+              <option value="deploy">Deployments</option>
+              <option value="rollback">Rollbacks</option>
+            </NativeSelect>
+          </div>
         </div>
 
         {query.isLoading ? (
-          <div className="space-y-2" role="status" aria-label="Loading deployments">
+          <div className="mt-4 space-y-2" role="status" aria-label="Loading deployments">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-14 w-full" />
             ))}
           </div>
         ) : query.isError ? (
-          <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+          <div className="mt-4">
+            <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+          </div>
         ) : rows.length === 0 ? (
-          <EmptyState
-            icon={Rocket}
-            title={kindFilter ? "No matching deployments" : "No deployments yet"}
-            description={
-              kindFilter
-                ? "Nothing of this kind has run for this project."
-                : "Upload a ZIP above and the first deployment will appear here with live progress."
-            }
-          />
+          <div className="mt-4">
+            <EmptyState
+              icon={Rocket}
+              title={kindFilter ? "No matching deployments" : "No deployments yet"}
+              description={
+                kindFilter
+                  ? "Nothing of this kind has run for this project."
+                  : "Upload a ZIP above and the first deployment will appear here with live progress."
+              }
+            />
+          </div>
         ) : (
-          <>
-            <Table>
+          <div className="mt-4 max-h-[340px] overflow-y-auto">
+            <Table className="text-[13px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Deployment</TableHead>
+                  <TableHead>State</TableHead>
                   <TableHead className="hidden sm:table-cell">Kind</TableHead>
                   <TableHead className="hidden md:table-cell">Size</TableHead>
-                  <TableHead>Started</TableHead>
+                  <TableHead className="hidden md:table-cell">Created</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((deployment) => {
-                  const meta = DEPLOYMENT_STATE_META[deployment.status];
+                  const pill = deploymentStatePill(deployment.status);
+                  const subline = deploymentSubline(deployment);
+                  const isRollback = deployment.kind === "rollback";
                   return (
                     <TableRow key={deployment.id}>
                       <TableCell>
-                        <Badge tone={meta.tone} dot>
-                          {meta.label}
-                        </Badge>
-                        {deployment.failureCode && (
-                          <span className="ml-2 font-mono text-xs text-danger">
-                            {deployment.failureCode}
-                          </span>
+                        <div className="font-mono text-sm font-medium text-ink">
+                          {shortId(deployment.id)}
+                        </div>
+                        {subline && (
+                          <div className="mt-0.5 font-mono text-xs text-ink-muted">
+                            {subline}
+                          </div>
                         )}
                       </TableCell>
-                      <TableCell className="hidden capitalize text-ink-muted sm:table-cell">
-                        {deployment.kind ?? "deploy"}
+                      <TableCell>
+                        <Badge tone={pill.tone} dot>
+                          {pill.label}
+                        </Badge>
                       </TableCell>
-                      <TableCell className="hidden text-ink-muted md:table-cell">
+                      <TableCell className="hidden text-ink-muted sm:table-cell">
+                        <span className="inline-flex items-center gap-1.5">
+                          {isRollback ? (
+                            <History className="size-4" aria-hidden="true" />
+                          ) : (
+                            <Rocket className="size-4" aria-hidden="true" />
+                          )}
+                          {isRollback ? "Rollback" : "Deployment"}
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden font-mono text-sm text-ink-muted md:table-cell">
                         {deployment.archiveBytes != null
                           ? formatBytes(deployment.archiveBytes)
                           : "—"}
                       </TableCell>
-                      <TableCell className="text-ink-muted">
+                      <TableCell className="hidden text-ink-muted md:table-cell">
                         {formatRelativeTime(deployment.startedAt)}
                       </TableCell>
                       <TableCell>
-                        <div className="flex justify-end gap-1">
-                          {canPublish && CANCELLABLE.has(deployment.status) && (
-                            <Button
-                              variant="ghost"
-                              size="iconSm"
-                              aria-label="Cancel deployment"
-                              title="Cancel deployment"
-                              onClick={() => setCancelTarget(deployment)}
-                            >
-                              <Ban aria-hidden="true" />
-                            </Button>
-                          )}
-                          {canPublish && deployment.status === "ready" && (
-                            <Button
-                              variant="ghost"
-                              size="iconSm"
-                              aria-label="Publish deployment"
-                              title="Publish now"
-                              onClick={() => setPublishTarget(deployment)}
-                            >
-                              <Rocket aria-hidden="true" />
-                            </Button>
-                          )}
+                        <div className="flex items-center justify-end gap-1.5">
                           <Button
                             asChild
-                            variant="ghost"
+                            variant="secondary"
                             size="iconSm"
+                            className="rounded-full"
                             aria-label="Open deployment"
                             title="Open deployment"
                           >
@@ -222,6 +274,28 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
                               <Eye aria-hidden="true" />
                             </Link>
                           </Button>
+                          {canPublish && CANCELLABLE.has(deployment.status) && (
+                            <Button
+                              variant="dangerOutline"
+                              size="iconSm"
+                              className="rounded-full"
+                              aria-label="Cancel deployment"
+                              title="Cancel deployment"
+                              onClick={() => setCancelTarget(deployment)}
+                            >
+                              <Ban aria-hidden="true" />
+                            </Button>
+                          )}
+                          {canPublish && deployment.status === "ready" && (
+                            <Button
+                              size="sm"
+                              className="rounded-full"
+                              aria-label="Publish deployment"
+                              onClick={() => setPublishTarget(deployment)}
+                            >
+                              <Rocket aria-hidden="true" /> Publish now
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -229,7 +303,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
                 })}
               </TableBody>
             </Table>
-            <div className="flex items-center justify-between">
+            <div className="mt-4 flex items-center justify-between">
               <p className="text-sm text-ink-muted">Page {page}</p>
               <div className="flex gap-2">
                 <Button
@@ -250,7 +324,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
                 </Button>
               </div>
             </div>
-          </>
+          </div>
         )}
       </section>
 

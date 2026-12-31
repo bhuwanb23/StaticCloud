@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileSearch, GitBranch, History, Pin, Search } from "lucide-react";
+import {
+  Archive,
+  CircleCheck,
+  FileSearch,
+  GitBranch,
+  History,
+  Pin,
+  Search,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ProjectDetail, ReleaseMetadata } from "@staticcloud/shared";
 import { useAuth } from "../../app/auth.js";
@@ -28,12 +36,15 @@ import {
   TableRow,
 } from "../../components/ui/table.js";
 import { hasProjectPermission } from "../../lib/permissions.js";
-import { RELEASE_STATUS_META } from "../../lib/status.js";
-import { formatBytes, formatDateTime, shortId } from "../../lib/utils.js";
+import {
+  formatBytes,
+  formatDateTime,
+  formatRelativeTime,
+  shortId,
+} from "../../lib/utils.js";
 import { rollbackProject } from "../../services/deployments.js";
 import { queryKeys, useReleases } from "../../services/hooks.js";
 import { getRelease } from "../../services/projects.js";
-import { CopyButton } from "../projects/project-bits.js";
 
 const PAGE_SIZE = 15;
 
@@ -154,6 +165,68 @@ function ManifestDialog({
   );
 }
 
+type PillTone = "success" | "warning" | "danger" | "neutral";
+
+function releaseStatePill(release: ReleaseMetadata): { label: string; tone: PillTone } {
+  switch (release.status) {
+    case "published":
+      return { label: "Active", tone: "success" };
+    case "ready":
+      return { label: "Ready", tone: "success" };
+    case "staging":
+      return { label: "Staging", tone: "warning" };
+    case "superseded":
+      return { label: "Retained", tone: "success" };
+    case "archived":
+      return { label: "Retained", tone: "neutral" };
+    case "failed":
+      return { label: "Failed", tone: "danger" };
+    case "deleted":
+      return { label: "Cleaned", tone: "neutral" };
+    default:
+      return { label: "Retained", tone: "neutral" };
+  }
+}
+
+function releaseSubline(release: ReleaseMetadata): {
+  text: string;
+  pinned: boolean;
+} | null {
+  if (release.pinned) return { text: "Pinned — never auto-cleaned", pinned: true };
+  if (release.status === "deleted") {
+    return { text: "Auto-cleaned by retention policy", pinned: false };
+  }
+  if (release.deploymentId) {
+    return { text: `From deployment ${shortId(release.deploymentId)}`, pinned: false };
+  }
+  return null;
+}
+
+function StatCard({
+  label,
+  chip,
+  children,
+  sub,
+}: {
+  label: string;
+  chip: React.ReactNode;
+  children: React.ReactNode;
+  sub: string;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-surface p-4">
+      <div className="min-w-0">
+        <p className="text-sm text-ink-muted">{label}</p>
+        <div className="mt-1">{children}</div>
+        <p className="mt-1 text-sm text-ink-muted">{sub}</p>
+      </div>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-bg-subtle text-accent-strong">
+        {chip}
+      </span>
+    </div>
+  );
+}
+
 export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -176,6 +249,12 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
     (r) => r.id !== activeReleaseId && r.status !== "deleted",
   );
 
+  const activeRow = rows.find((r) => r.id === activeReleaseId);
+  const pinnedCount = rows.filter((r) => r.pinned).length;
+  const retainedRows = rows.filter((r) => r.status !== "deleted");
+  const cleanedCount = rows.length - retainedRows.length;
+  const storedBytes = retainedRows.reduce((sum, r) => sum + (r.totalBytes ?? 0), 0);
+
   const rollbackMutation = useMutation({
     mutationFn: (target: ReleaseMetadata | "previous") =>
       target === "previous"
@@ -196,141 +275,226 @@ export function ReleasesTab({ detail }: { detail: ProjectDetail }) {
   });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-ink-muted">
-          Every published release stays addressable. Rolling back re-activates an earlier
-          release as the live site — nothing is deleted.
-        </p>
-        {canRollback && hasPreviousRelease && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setRollbackTarget("previous")}
-          >
-            <History aria-hidden="true" /> Roll back to previous
-          </Button>
-        )}
-      </div>
-
+    <div className="space-y-3">
       {query.isLoading ? (
-        <div className="space-y-2" role="status" aria-label="Loading releases">
+        <div className="space-y-3" role="status" aria-label="Loading releases">
+          <div className="grid gap-4 md:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-[104px] w-full" />
+            ))}
+          </div>
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-14 w-full" />
           ))}
         </div>
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={GitBranch}
-          title="No releases yet"
-          description="Releases appear here after the first successful deployment."
-        />
       ) : (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>#</TableHead>
-                <TableHead>Release</TableHead>
-                <TableHead className="hidden md:table-cell">Files · Size</TableHead>
-                <TableHead className="hidden lg:table-cell">Created</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((release) => {
-                const meta = RELEASE_STATUS_META[release.status];
-                const isCurrent = release.id === activeReleaseId;
-                const canRollbackTo =
-                  canRollback && !isCurrent && release.status !== "deleted";
-                return (
-                  <TableRow key={release.id}>
-                    <TableCell className="font-mono text-xs text-ink-muted">
-                      {release.sequence ? `#${release.sequence}` : "—"}
-                    </TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-1.5">
-                        <span
-                          className="font-mono text-[13px] text-ink"
-                          title={release.id}
-                        >
-                          {shortId(release.id, 12, 5)}
-                        </span>
-                        <CopyButton text={release.id} label="Copy release ID" />
-                        {release.pinned && (
-                          <span
-                            title="Pinned — never auto-cleaned"
-                            className="inline-flex items-center gap-1 text-xs text-ink-faint"
-                          >
-                            <Pin className="size-3.5" aria-hidden="true" /> Pinned
-                          </span>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell className="hidden text-ink-muted md:table-cell">
-                      {release.fileCount} files · {formatBytes(release.totalBytes)}
-                    </TableCell>
-                    <TableCell className="hidden text-ink-muted lg:table-cell">
-                      {formatDateTime(release.createdAt)}
-                    </TableCell>
-                    <TableCell>
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone={meta.tone} dot>
-                          {meta.label}
-                        </Badge>
-                        {isCurrent && <Badge tone="accent">Current</Badge>}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1.5">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setManifestRelease(release)}
-                          aria-label={`View files of release ${release.id}`}
-                        >
-                          <FileSearch aria-hidden="true" /> Files
-                        </Button>
-                        {canRollbackTo && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setRollbackTarget(release)}
-                          >
-                            <History aria-hidden="true" /> Roll back
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-ink-muted">Page {page}</p>
-            <div className="flex gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((value) => Math.max(1, value - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!hasNext}
-                onClick={() => setPage((value) => value + 1)}
-              >
-                Next
-              </Button>
-            </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            <StatCard
+              label="Current live release"
+              chip={<CircleCheck className="size-5" aria-hidden="true" />}
+              sub={
+                activeRow
+                  ? `${activeRow.fileCount} files · ${formatBytes(activeRow.totalBytes)}`
+                  : activeReleaseId
+                    ? "Currently serving"
+                    : "Nothing published yet"
+              }
+            >
+              <span className="font-mono text-[17px] font-bold text-ink">
+                {activeReleaseId ? shortId(activeReleaseId, 12, 5) : "None yet"}
+              </span>
+            </StatCard>
+            <StatCard
+              label="Pinned releases"
+              chip={<Pin className="size-5" aria-hidden="true" />}
+              sub="Protected from auto-cleanup"
+            >
+              <span className="font-display text-[22px] leading-none font-bold text-ink">
+                {pinnedCount}
+              </span>
+            </StatCard>
+            <StatCard
+              label="Retained releases"
+              chip={<Archive className="size-5" aria-hidden="true" />}
+              sub={`${formatBytes(storedBytes)} stored · ${cleanedCount} cleaned`}
+            >
+              <span className="font-display text-[22px] leading-none font-bold text-ink">
+                {retainedRows.length}
+                {hasNext ? "+" : ""} total
+              </span>
+            </StatCard>
           </div>
+
+          <section
+            aria-labelledby="releases-heading"
+            className="rounded-xl border border-line bg-surface p-4"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3
+                    id="releases-heading"
+                    className="font-display text-[15px] font-bold text-ink"
+                  >
+                    Releases
+                  </h3>
+                  <Badge tone="neutral">
+                    {rows.length}
+                    {hasNext ? "+" : ""} total
+                  </Badge>
+                </div>
+                <p className="mt-1 text-sm text-ink-muted">
+                  Immutable build snapshots, retention pins, and instant rollback targets
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="neutral">
+                  <Pin aria-hidden="true" /> Retention: keep last{" "}
+                  {detail.storageUsage.maxRetainedReleases} + pinned
+                </Badge>
+                {canRollback && hasPreviousRelease && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => setRollbackTarget("previous")}
+                  >
+                    <History aria-hidden="true" /> Roll back to previous
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {rows.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  icon={GitBranch}
+                  title="No releases yet"
+                  description="Releases appear here after the first successful deployment."
+                />
+              </div>
+            ) : (
+              <div className="mt-4 max-h-[340px] overflow-y-auto">
+                <Table className="text-[13px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Release</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="hidden md:table-cell">Files · Size</TableHead>
+                      <TableHead className="hidden lg:table-cell">Created</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((release) => {
+                      const pill = releaseStatePill(release);
+                      const subline = releaseSubline(release);
+                      const isCurrent = release.id === activeReleaseId;
+                      const canRollbackTo =
+                        canRollback && !isCurrent && release.status !== "deleted";
+                      return (
+                        <TableRow key={release.id}>
+                          <TableCell>
+                            <span className="flex flex-wrap items-center gap-2">
+                              <GitBranch
+                                className="size-4 text-ink-faint"
+                                aria-hidden="true"
+                              />
+                              <span
+                                className="font-mono text-sm font-medium text-ink"
+                                title={release.id}
+                              >
+                                {shortId(release.id, 12, 5)}
+                              </span>
+                              {isCurrent && (
+                                <Badge tone="accent" dot>
+                                  Current
+                                </Badge>
+                              )}
+                            </span>
+                            {subline && (
+                              <span
+                                className={
+                                  subline.pinned
+                                    ? "mt-0.5 flex items-center gap-1 text-xs text-accent-strong"
+                                    : "mt-0.5 block text-xs text-ink-muted"
+                                }
+                              >
+                                {subline.pinned && (
+                                  <Pin className="size-3" aria-hidden="true" />
+                                )}
+                                {subline.text}
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Badge tone={pill.tone} dot>
+                              {pill.label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="hidden font-mono text-sm text-ink-muted md:table-cell">
+                            {release.fileCount} files · {formatBytes(release.totalBytes)}
+                          </TableCell>
+                          <TableCell className="hidden text-ink-muted lg:table-cell">
+                            {formatRelativeTime(release.createdAt)}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex justify-end gap-1.5">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="rounded-full"
+                                onClick={() => setManifestRelease(release)}
+                              >
+                                <FileSearch aria-hidden="true" />{" "}
+                                {isCurrent || release.status === "deleted"
+                                  ? "View manifest"
+                                  : "Manifest"}
+                              </Button>
+                              {canRollbackTo && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  className="rounded-full"
+                                  onClick={() => setRollbackTarget(release)}
+                                >
+                                  <History aria-hidden="true" /> Roll back
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                <div className="mt-4 flex items-center justify-between">
+                  <p className="text-sm text-ink-muted">Page {page}</p>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={page <= 1}
+                      onClick={() => setPage((value) => Math.max(1, value - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={!hasNext}
+                      onClick={() => setPage((value) => value + 1)}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
         </>
       )}
 

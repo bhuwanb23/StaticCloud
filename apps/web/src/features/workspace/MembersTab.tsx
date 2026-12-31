@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Crown, UserPlus, UserX } from "lucide-react";
+import { ArrowLeftRight, Code2, Crown, Eye, MoreVertical, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { MemberView, ProjectDetail, ProjectRole } from "@staticcloud/shared";
 import { useAuth } from "../../app/auth.js";
@@ -17,6 +17,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog.js";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu.js";
 import { Field } from "../../components/ui/field.js";
 import { Input, NativeSelect } from "../../components/ui/input.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
@@ -44,6 +54,60 @@ const ROLE_LABEL: Record<ProjectRole, string> = {
   viewer: "Viewer",
 };
 
+function memberInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0]}${parts[parts.length - 1]![0]}`.toUpperCase();
+  }
+  const compact = name.replace(/^user_/i, "").replace(/[^A-Za-z0-9]/g, "");
+  return compact.slice(0, 2).toUpperCase() || "––";
+}
+
+function MemberAvatar({
+  userId,
+  displayName,
+  isOwner,
+}: {
+  userId: string;
+  displayName: string | null;
+  isOwner: boolean;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={
+        isOwner
+          ? "flex size-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-[13px] font-bold text-lime"
+          : "flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-2 font-display text-[13px] font-bold text-ink"
+      }
+    >
+      {memberInitials(displayName ?? userId)}
+    </span>
+  );
+}
+
+function RolePill({ role }: { role: ProjectRole }) {
+  if (role === "owner") {
+    return (
+      <Badge tone="accent">
+        <Crown aria-hidden="true" /> Owner
+      </Badge>
+    );
+  }
+  if (role === "developer") {
+    return (
+      <Badge tone="neutral">
+        <Code2 aria-hidden="true" /> Developer
+      </Badge>
+    );
+  }
+  return (
+    <Badge tone="neutral">
+      <Eye aria-hidden="true" /> Viewer
+    </Badge>
+  );
+}
+
 export function MembersTab({ detail }: { detail: ProjectDetail }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -57,6 +121,12 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
   );
   const canTransfer = hasProjectPermission(user, "project.transfer", detail.ownership);
   const isPlatform = isPlatformAdmin(user);
+  // Display names/emails come from the platform directory (admins only);
+  // everyone else falls back to user IDs, exactly as before.
+  const usersQuery = useUsers(1, 100, isPlatform);
+  const userById = new Map(
+    (usersQuery.data?.items ?? []).map((account) => [account.id, account]),
+  );
 
   const [addOpen, setAddOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<MemberView | null>(null);
@@ -95,10 +165,16 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
 
   if (membersQuery.isLoading) {
     return (
-      <div className="space-y-2" role="status" aria-label="Loading members">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-14 w-full" />
-        ))}
+      <div
+        className="rounded-xl border border-line bg-surface p-4"
+        role="status"
+        aria-label="Loading members"
+      >
+        <div className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-14 w-full" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -115,9 +191,49 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
   const ownerId = data?.ownerId ?? detail.ownership.ownerId;
   const members = data?.members ?? [];
   const activeMembers = members.filter((m) => m.status === "active");
+  // The API already includes the owner as the first member entry; the
+  // hard-coded owner row below represents them, so skip that entry here.
+  const collaborators = members.filter(
+    (m) => !(m.userId === ownerId && m.role === "owner"),
+  );
+  const revokedCount = members.filter((m) => m.status !== "active").length;
+  const totalCount = members.length;
+  const activeCount = activeMembers.length;
+
+  const resolveUser = (userId: string) => {
+    const account = userById.get(userId);
+    return {
+      name: account?.displayName ?? account?.username ?? null,
+      sub: account?.email ?? (account?.username ? `@${account.username}` : null),
+    };
+  };
+
+  const identityCell = (userId: string, isOwner: boolean) => {
+    const resolved = resolveUser(userId);
+    return (
+      <span className="flex items-center gap-3">
+        <MemberAvatar userId={userId} displayName={resolved.name} isOwner={isOwner} />
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-1.5">
+            {resolved.name ? (
+              <span className="text-sm font-medium text-ink">{resolved.name}</span>
+            ) : (
+              <span className="font-mono text-[13px] text-ink" title={userId}>
+                {shortId(userId, 16, 6)}
+              </span>
+            )}
+            {userId === user?.id && <Badge tone="neutral">You</Badge>}
+          </span>
+          {resolved.sub && (
+            <span className="block truncate text-xs text-ink-muted">{resolved.sub}</span>
+          )}
+        </span>
+      </span>
+    );
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-ink-muted">
           Owners manage everything; developers deploy and configure; viewers can only
@@ -125,117 +241,171 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
         </p>
         <div className="flex gap-2">
           {canTransfer && (
-            <Button variant="secondary" size="sm" onClick={() => setTransferOpen(true)}>
-              <Crown aria-hidden="true" /> Transfer ownership
+            <Button
+              variant="secondary"
+              className="h-10"
+              onClick={() => setTransferOpen(true)}
+            >
+              <ArrowLeftRight aria-hidden="true" /> Transfer ownership
             </Button>
           )}
           {canManage && (
-            <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Button className="h-10" onClick={() => setAddOpen(true)}>
               <UserPlus aria-hidden="true" /> Add member
             </Button>
           )}
         </div>
       </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>User</TableHead>
-            <TableHead>Role</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="hidden md:table-cell">Added</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow>
-            <TableCell>
-              <span className="flex items-center gap-2">
-                <span className="font-mono text-[13px] text-ink" title={ownerId}>
-                  {shortId(ownerId, 16, 6)}
-                </span>
-                {ownerId === user?.id && <Badge tone="accent">You</Badge>}
-              </span>
-            </TableCell>
-            <TableCell>
-              <Badge tone="accent">
-                <Crown className="size-3" aria-hidden="true" /> Owner
+      <section
+        aria-labelledby="members-heading"
+        className="rounded-xl border border-line bg-surface p-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3
+                id="members-heading"
+                className="font-display text-[15px] font-bold text-ink"
+              >
+                Project members
+              </h3>
+              <Badge tone="neutral">{totalCount} members</Badge>
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">
+              Access roles and membership status for {detail.project.slug}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="success" dot>
+              {activeCount} Active
+            </Badge>
+            {revokedCount > 0 && (
+              <Badge tone="neutral" dot>
+                {revokedCount} Revoked
               </Badge>
-            </TableCell>
-            <TableCell>
-              <Badge tone="success" dot>
-                Active
-              </Badge>
-            </TableCell>
-            <TableCell className="hidden text-ink-muted md:table-cell">—</TableCell>
-            <TableCell className="text-right text-xs text-ink-faint">
-              Project owner
-            </TableCell>
-          </TableRow>
-          {members.map((member) => (
-            <TableRow key={member.userId}>
-              <TableCell>
-                <span className="flex items-center gap-2">
-                  <span className="font-mono text-[13px] text-ink" title={member.userId}>
-                    {shortId(member.userId, 16, 6)}
-                  </span>
-                  {member.userId === user?.id && <Badge tone="accent">You</Badge>}
-                </span>
-              </TableCell>
-              <TableCell>
-                {canManage && member.status === "active" ? (
-                  <NativeSelect
-                    aria-label={`Role for ${member.userId}`}
-                    value={member.role}
-                    disabled={roleMutation.isPending}
-                    onChange={(event) =>
-                      roleMutation.mutate({
-                        userId: member.userId,
-                        role: event.target.value as "developer" | "viewer",
-                      })
-                    }
-                    className="h-8 w-36"
-                  >
-                    <option value="developer">Developer</option>
-                    <option value="viewer">Viewer</option>
-                  </NativeSelect>
-                ) : (
-                  <span className="text-sm text-ink-muted">
-                    {ROLE_LABEL[member.role]}
-                  </span>
-                )}
-              </TableCell>
-              <TableCell>
-                {member.status === "active" ? (
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 max-h-[400px] overflow-y-auto">
+          <Table className="text-[13px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Member</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden md:table-cell">Added</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow>
+                <TableCell>{identityCell(ownerId, true)}</TableCell>
+                <TableCell>
+                  <RolePill role="owner" />
+                </TableCell>
+                <TableCell>
                   <Badge tone="success" dot>
                     Active
                   </Badge>
-                ) : (
-                  <Badge tone="neutral">Revoked</Badge>
-                )}
-              </TableCell>
-              <TableCell className="hidden text-ink-muted md:table-cell">
-                {member.createdAt ? formatRelativeTime(member.createdAt) : "—"}
-              </TableCell>
-              <TableCell className="text-right">
-                {canManage && member.status === "active" && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-danger hover:bg-danger-soft hover:text-danger"
-                    onClick={() => setRemoveTarget(member)}
-                    aria-label={`Revoke access for ${member.userId}`}
-                  >
-                    <UserX aria-hidden="true" /> Revoke
-                  </Button>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+                </TableCell>
+                <TableCell className="hidden text-ink-muted md:table-cell">—</TableCell>
+                <TableCell className="text-right text-xs text-ink-faint">
+                  Project owner
+                </TableCell>
+              </TableRow>
+              {collaborators.map((member) => {
+                const resolved = resolveUser(member.userId);
+                const nameLabel = resolved.name ?? shortId(member.userId, 16, 6);
+                return (
+                  <TableRow key={member.userId}>
+                    <TableCell>{identityCell(member.userId, false)}</TableCell>
+                    <TableCell>
+                      <RolePill role={member.role} />
+                    </TableCell>
+                    <TableCell>
+                      {member.status === "active" ? (
+                        <Badge tone="success" dot>
+                          Active
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral" dot>
+                          Revoked
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden text-ink-muted md:table-cell">
+                      {member.createdAt ? formatRelativeTime(member.createdAt) : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {member.status !== "active" ? (
+                        <span className="text-xs text-ink-faint">Access revoked</span>
+                      ) : canManage ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="secondary"
+                              size="iconSm"
+                              className="rounded-full"
+                              aria-label={`Actions for ${nameLabel}`}
+                              title="Member actions"
+                            >
+                              <MoreVertical aria-hidden="true" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuSub>
+                              <DropdownMenuSubTrigger>Change role</DropdownMenuSubTrigger>
+                              <DropdownMenuSubContent>
+                                <DropdownMenuItem
+                                  disabled={
+                                    member.role === "developer" || roleMutation.isPending
+                                  }
+                                  onSelect={() =>
+                                    roleMutation.mutate({
+                                      userId: member.userId,
+                                      role: "developer",
+                                    })
+                                  }
+                                >
+                                  Developer
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={
+                                    member.role === "viewer" || roleMutation.isPending
+                                  }
+                                  onSelect={() =>
+                                    roleMutation.mutate({
+                                      userId: member.userId,
+                                      role: "viewer",
+                                    })
+                                  }
+                                >
+                                  Viewer
+                                </DropdownMenuItem>
+                              </DropdownMenuSubContent>
+                            </DropdownMenuSub>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-danger [&_svg]:text-danger"
+                              onSelect={() => setRemoveTarget(member)}
+                            >
+                              Revoke access
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
 
-      {members.length === 0 && (
+      {collaborators.length === 0 && (
         <p className="text-sm text-ink-muted">
           No collaborators yet —{" "}
           {canManage
@@ -244,7 +414,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
         </p>
       )}
       {!canManage && (
-        <p className="text-xs text-ink-faint">
+        <p className="rounded-xl border border-line bg-surface-2 px-5 py-4 text-sm text-ink-muted">
           You can view members, but only the project owner can change access.
         </p>
       )}
@@ -263,7 +433,7 @@ export function MembersTab({ detail }: { detail: ProjectDetail }) {
         open={transferOpen}
         onOpenChange={setTransferOpen}
         projectId={projectId}
-        candidates={activeMembers}
+        candidates={collaborators.filter((m) => m.status === "active")}
         onDone={() => {
           setTransferOpen(false);
           invalidate();
@@ -351,7 +521,7 @@ function AddMemberDialog({
               change hosting settings; viewers are read-only.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-3">
             {error && (
               <p
                 role="alert"
@@ -480,7 +650,7 @@ function TransferOwnershipDialog({
               effect immediately.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-3">
             {error && (
               <p
                 role="alert"

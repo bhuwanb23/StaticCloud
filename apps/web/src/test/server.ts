@@ -1,6 +1,9 @@
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 
+const okJson = (data: unknown) =>
+  HttpResponse.json({ ok: true, requestId: "req-test", data });
+
 /** Standard handlers every test starts from (tests override with server.use). */
 export const defaultHandlers = [
   http.get("*/api/v1/health/ready", () =>
@@ -29,6 +32,19 @@ export const defaultHandlers = [
       },
       { status: 401 },
     ),
+  ),
+  // Shell + workspace-frame count queries (sidebar submenu totals, tab
+  // pills). Tests override these with server.use when they care.
+  http.get("*/api/v1/projects", () =>
+    okJson({
+      items: [],
+      pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+    }),
+  ),
+  http.get("*/api/v1/projects/:id/deployments", () => okJson([])),
+  http.get("*/api/v1/projects/:id/releases", () => okJson([])),
+  http.get("*/api/v1/projects/:id/members", () =>
+    okJson({ ownerId: "user_test", members: [] }),
   ),
 ];
 

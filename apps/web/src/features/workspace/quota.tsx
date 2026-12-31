@@ -37,16 +37,49 @@ export function QuotaMeter({
           : percent >= 70
             ? "Above 70% of quota"
             : "Within quota";
+  const freeBytes = quota ? Math.max(0, quota - usage.diskBytes) : null;
+
+  if (compact) {
+    return (
+      <div>
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="text-ink-muted">
+            <span className="font-medium text-ink">{formatBytes(usage.diskBytes)}</span>
+            {quota ? <> of {formatBytes(quota)}</> : " used"}
+          </span>
+          {percent !== null && (
+            <span className="font-mono text-xs text-ink-faint">
+              {percent.toFixed(0)}%
+            </span>
+          )}
+        </div>
+        {percent !== null && (
+          <Progress
+            value={percent}
+            tone={tone}
+            label="Storage quota usage"
+            className="mt-2"
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="text-ink-muted">
-          <span className="font-medium text-ink">{formatBytes(usage.diskBytes)}</span>
-          {quota ? <> of {formatBytes(quota)}</> : " used"}
-        </span>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-baseline gap-2">
+          <span className="font-display text-[22px] font-bold leading-none tabular-nums text-ink">
+            {formatBytes(usage.diskBytes)}
+          </span>
+          <span className="text-sm text-ink-muted">
+            {quota ? `of ${formatBytes(quota)} quota` : "used"}
+          </span>
+        </div>
         {percent !== null && (
-          <span className="font-mono text-xs text-ink-faint">{percent.toFixed(0)}%</span>
+          <span className="pt-1 text-sm font-semibold tabular-nums text-accent-strong">
+            {percent.toFixed(1)}% used
+          </span>
         )}
       </div>
       {percent !== null && (
@@ -54,18 +87,25 @@ export function QuotaMeter({
           value={percent}
           tone={tone}
           label="Storage quota usage"
-          className="mt-2"
+          className="mt-3"
         />
       )}
-      {!compact && (
-        <p className="mt-2 text-xs text-ink-faint">
-          {bandLabel}
-          {usage.reservedBytes > 0 && (
-            <> · {formatBytes(usage.reservedBytes)} reserved by in-flight work</>
-          )}{" "}
-          · keeps up to {usage.maxRetainedReleases} releases
-        </p>
-      )}
+      <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3 text-sm">
+        <span className="text-ink-muted">
+          {usage.maxRetainedReleases} retained releases
+        </span>
+        {freeBytes !== null && (
+          <span className="tabular-nums text-ink-muted">
+            {formatBytes(freeBytes)} free
+          </span>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-ink-faint">
+        {bandLabel}
+        {usage.reservedBytes > 0 && (
+          <> · {formatBytes(usage.reservedBytes)} reserved by in-flight work</>
+        )}
+      </p>
     </div>
   );
 }

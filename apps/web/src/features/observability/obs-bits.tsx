@@ -23,10 +23,10 @@ import { cn } from "../../lib/utils.js";
 import type { MetricsMeta } from "@staticcloud/shared";
 
 export const RANGE_OPTIONS: { value: TimeRange; label: string }[] = [
-  { value: "1h", label: "Last hour" },
-  { value: "24h", label: "24 hours" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
+  { value: "1h", label: "1h" },
+  { value: "24h", label: "24h" },
+  { value: "7d", label: "7d" },
+  { value: "30d", label: "30d" },
 ];
 
 /** Range segmented control (buttons — keyboard accessible). */
@@ -38,11 +38,7 @@ export function RangePicker({
   onChange: (range: TimeRange) => void;
 }) {
   return (
-    <div
-      className="inline-flex rounded-lg border border-line bg-surface p-1"
-      role="group"
-      aria-label="Time range"
-    >
+    <div className="inline-flex items-center gap-1" role="group" aria-label="Time range">
       {RANGE_OPTIONS.map((option) => (
         <button
           key={option.value}
@@ -50,9 +46,9 @@ export function RangePicker({
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "rounded-full px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             value === option.value
-              ? "bg-accent-soft text-accent-strong"
+              ? "bg-ink text-white"
               : "text-ink-muted hover:bg-surface-2 hover:text-ink",
           )}
         >

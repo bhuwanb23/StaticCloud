@@ -122,7 +122,8 @@ describe("auth flows (blueprint §7.3)", () => {
         err("UNAUTHORIZED", "Authentication required", 401),
       ),
     );
-    await user.click(screen.getByRole("link", { name: "Projects" }));
+    await user.click(screen.getByRole("button", { name: "Projects" }));
+    await user.click(screen.getByRole("link", { name: /^All projects/i }));
 
     expect(
       await screen.findByRole("heading", { name: "Welcome back" }),

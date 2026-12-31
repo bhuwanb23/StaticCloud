@@ -43,10 +43,12 @@ export function ProjectStatusBadge({ status }: { status: ProjectSummary["status"
 export function CopyButton({
   text,
   label,
+  labelText,
   className,
 }: {
   text: string;
   label: string;
+  labelText?: string;
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -69,7 +71,9 @@ export function CopyButton({
         });
       }}
       className={cn(
-        "inline-flex size-7 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none",
+        labelText
+          ? "inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-3 text-sm font-medium text-ink transition-colors hover:bg-bg-subtle focus-visible:ring-2 focus-visible:ring-ring outline-none"
+          : "inline-flex size-7 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none",
         className,
       )}
     >
@@ -78,6 +82,7 @@ export function CopyButton({
       ) : (
         <Copy className="size-3.5" aria-hidden="true" />
       )}
+      {labelText}
     </button>
   );
 }

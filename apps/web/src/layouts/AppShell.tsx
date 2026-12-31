@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../app/auth.js";
 import { Brand } from "../components/brand.js";
 import {
@@ -29,7 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.js";
-import { useReadiness } from "../services/hooks.js";
+import { useProjects, useReadiness } from "../services/hooks.js";
 import { isPlatformAdmin, PLATFORM_ROLE_LABEL } from "../lib/permissions.js";
 import { cn, initials } from "../lib/utils.js";
 
@@ -43,8 +43,13 @@ type NavItem = {
 
 const NAV_MAIN: NavItem[] = [
   { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/admin/projects", label: "Projects", icon: FolderGit2 },
 ];
+
+const PROJECTS_ITEM: NavItem = {
+  to: "/admin/projects",
+  label: "Projects",
+  icon: FolderGit2,
+};
 
 const NAV_PLATFORM: NavItem[] = [
   {
@@ -76,9 +81,28 @@ function SidebarNav({
   onNavigate?: () => void;
   showPlatform: boolean;
 }) {
+  const location = useLocation();
+  const onProjectsRoute = location.pathname.startsWith("/admin/projects");
+  const onProjectsList = location.pathname === "/admin/projects";
+  const statusParam = new URLSearchParams(location.search).get("status");
+  const [projectsOpen, setProjectsOpen] = useState(onProjectsRoute);
+  useEffect(() => {
+    if (onProjectsRoute) setProjectsOpen(true);
+  }, [onProjectsRoute]);
+
+  const allProjects = useProjects({ page: 1, pageSize: 1 }, !collapsed);
+  const activeProjects = useProjects(
+    { page: 1, pageSize: 1, status: "active" },
+    !collapsed,
+  );
+  const recoveryProjects = useProjects(
+    { page: 1, pageSize: 1, status: "recovery_required" },
+    !collapsed,
+  );
+
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[12px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
       collapsed && "justify-center px-0",
       isActive
         ? "bg-bg-subtle text-ink"
@@ -103,7 +127,7 @@ function SidebarNav({
                 aria-hidden="true"
               />
             )}
-            <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+            <Icon className="size-4 shrink-0" aria-hidden="true" />
             {!collapsed && <span className="truncate">{item.label}</span>}
           </>
         )}
@@ -132,9 +156,113 @@ function SidebarNav({
       </div>
     ) : null;
 
+  const projectChildren: Array<{
+    to: string;
+    label: string;
+    active: boolean;
+    count: number | undefined;
+    pill?: boolean;
+    danger?: boolean;
+  }> = [
+    {
+      to: "/admin/projects",
+      label: "All projects",
+      active: onProjectsList && !statusParam,
+      count: allProjects.data?.pagination.total,
+      pill: true,
+    },
+    {
+      to: "/admin/projects?status=active",
+      label: "Active",
+      active: onProjectsList && statusParam === "active",
+      count: activeProjects.data?.pagination.total,
+    },
+    {
+      to: "/admin/projects?status=recovery_required",
+      label: "Recovery",
+      active: onProjectsList && statusParam === "recovery_required",
+      count: recoveryProjects.data?.pagination.total,
+      danger: true,
+    },
+  ];
+
   return (
     <nav aria-label="Primary" className="flex-1 space-y-0 overflow-y-auto px-3 pb-4">
-      {section("Workspace", NAV_MAIN)}
+      <div className="space-y-1">
+        {!collapsed && (
+          <p className="px-3 pb-1.5 pt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
+            Workspace
+          </p>
+        )}
+        {collapsed && <div className="mx-3 my-3 h-px bg-line" aria-hidden="true" />}
+        {NAV_MAIN.map(renderItem)}
+        {collapsed ? (
+          renderItem(PROJECTS_ITEM)
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setProjectsOpen((value) => !value)}
+              aria-expanded={projectsOpen}
+              className={cn(linkClass({ isActive: onProjectsRoute }), "w-full")}
+            >
+              {onProjectsRoute && (
+                <span
+                  className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-ink"
+                  aria-hidden="true"
+                />
+              )}
+              <FolderGit2 className="size-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">Projects</span>
+              <ChevronDown
+                className={cn(
+                  "ml-auto size-4 shrink-0 transition-transform",
+                  !projectsOpen && "-rotate-90",
+                )}
+                aria-hidden="true"
+              />
+            </button>
+            {projectsOpen && (
+              <div className="ml-11 space-y-0.5 pb-1">
+                {projectChildren.map((child) => (
+                  <NavLink
+                    key={child.to}
+                    to={child.to}
+                    onClick={onNavigate}
+                    className={cn(
+                      "relative flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      child.active
+                        ? "font-medium text-ink"
+                        : "text-ink-muted hover:bg-bg-subtle hover:text-ink",
+                    )}
+                  >
+                    {child.active && (
+                      <span
+                        className="absolute left-0 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full bg-ink"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className={cn(child.danger && "text-danger")}>
+                      {child.label}
+                      {!child.pill && child.count !== undefined && (
+                        <>
+                          {" "}
+                          (<span className="tabular-nums">{child.count}</span>)
+                        </>
+                      )}
+                    </span>
+                    {child.pill && child.count !== undefined && (
+                      <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                        {child.count}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
       {showPlatform && section("Platform", NAV_PLATFORM)}
       {section("Preferences", NAV_ACCOUNT)}
     </nav>

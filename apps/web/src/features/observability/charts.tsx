@@ -68,7 +68,7 @@ export function RequestsTrendChart({ data }: { data: TrendPoint[] }) {
             type="monotone"
             dataKey="errors5xx"
             name="5xx errors"
-            stroke="var(--danger)"
+            stroke="var(--warning)"
             fill="transparent"
             strokeWidth={2}
             dot={false}
@@ -83,6 +83,7 @@ export interface LatencyPoint {
   label: string;
   p50Ms: number | null;
   p95Ms: number | null;
+  p99Ms?: number | null;
 }
 
 export function LatencyChart({ data }: { data: LatencyPoint[] }) {
@@ -90,6 +91,7 @@ export function LatencyChart({ data }: { data: LatencyPoint[] }) {
     label: point.label,
     p50: point.p50Ms,
     p95: point.p95Ms,
+    p99: point.p99Ms,
   }));
   return (
     <div
@@ -122,18 +124,27 @@ export function LatencyChart({ data }: { data: LatencyPoint[] }) {
           />
           <Line
             type="monotone"
-            dataKey="p95"
-            name="p95"
-            stroke="var(--warning)"
+            dataKey="p50"
+            name="p50"
+            stroke="var(--accent)"
             strokeWidth={2}
             dot={false}
             connectNulls
           />
           <Line
             type="monotone"
-            dataKey="p50"
-            name="p50"
-            stroke="var(--info)"
+            dataKey="p95"
+            name="p95"
+            stroke="var(--ink)"
+            strokeWidth={2}
+            dot={false}
+            connectNulls
+          />
+          <Line
+            type="monotone"
+            dataKey="p99"
+            name="p99"
+            stroke="var(--warning)"
             strokeWidth={2}
             dot={false}
             connectNulls

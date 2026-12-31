@@ -27,6 +27,16 @@ const CONFIG_VIEW = {
   visibility: "public",
 };
 
+/** Handlers for the frame/sidebar count queries (tab pills + submenu). */
+const frameListHandler = http.get("*/api/v1/projects", () => ok(paginated([])));
+const frameDeploymentsHandler = http.get("*/api/v1/projects/:id/deployments", () =>
+  ok([]),
+);
+const frameMembersHandler = http.get("*/api/v1/projects/:id/members", () =>
+  ok({ ownerId: "user_alice0001", members: [] }),
+);
+const frameReleasesHandler = http.get("*/api/v1/projects/:id/releases", () => ok([]));
+
 function viewerDetail() {
   return makeProjectDetail({
     project: makeProjectMetadata({ ownerId: "user_bob0002" }),
@@ -41,6 +51,8 @@ describe("workspace permissions (blueprint §7.9–7.11)", () => {
   it("hides member management and rollback controls from viewers", async () => {
     server.use(
       ...sessionHandlers(makeUser(), true),
+      frameListHandler,
+      frameDeploymentsHandler,
       http.get("*/api/v1/projects/:id", () => ok(viewerDetail())),
       http.get("*/api/v1/projects/:id/members", () =>
         ok({
@@ -78,7 +90,7 @@ describe("workspace permissions (blueprint §7.9–7.11)", () => {
     ).not.toBeInTheDocument();
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: "Releases" }));
+    await user.click(screen.getByRole("tab", { name: /^Releases/ }));
     expect(await screen.findByText("rel_old00001")).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: /^Roll back$/i })).toHaveLength(0);
   });
@@ -99,6 +111,9 @@ describe("workspace permissions (blueprint §7.9–7.11)", () => {
     });
     server.use(
       ...sessionHandlers(makeUser(), true),
+      frameListHandler,
+      frameDeploymentsHandler,
+      frameMembersHandler,
       http.get("*/api/v1/projects/:id", () => ok(detail)),
       http.get("*/api/v1/projects/:id/releases", () =>
         ok([
@@ -142,6 +157,9 @@ describe("workspace permissions (blueprint §7.9–7.11)", () => {
     let ifMatch: string | null = null;
     server.use(
       ...sessionHandlers(makeUser(), true),
+      frameDeploymentsHandler,
+      frameMembersHandler,
+      frameReleasesHandler,
       http.get("*/api/v1/projects/:id", () => ok(makeProjectDetail())),
       http.get("*/api/v1/projects/:id/config", () => ok(CONFIG_VIEW)),
       http.delete("*/api/v1/projects/:id", ({ request }) => {

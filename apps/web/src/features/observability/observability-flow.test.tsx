@@ -288,6 +288,6 @@ describe("project analytics tab (Phase 9.8.3)", () => {
     expect(await screen.findByText(/One browser visit makes many/)).toBeInTheDocument();
     expect(await screen.findByText("42")).toBeInTheDocument();
     expect(await screen.findByText("Deployment performance")).toBeInTheDocument();
-    expect(await screen.findByText("66.7%")).toBeInTheDocument();
+    expect(await screen.findByText(/66\.7%/)).toBeInTheDocument();
   });
 });
