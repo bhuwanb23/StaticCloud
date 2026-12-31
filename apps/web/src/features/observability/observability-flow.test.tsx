@@ -131,14 +131,14 @@ describe("platform observability (Phase 9.8)", () => {
     expect(
       await screen.findByRole("heading", { name: "Observability" }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("Deployment success")).toBeInTheDocument();
-    expect(screen.getByText("88.9%")).toBeInTheDocument();
+    expect(await screen.findByText(/Deployments \(24h\)/)).toBeInTheDocument();
+    expect(screen.getByText(/88\.9% pass/)).toBeInTheDocument();
     expect(screen.getByText("12.5%")).toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("tab", { name: /traffic/i }));
     expect(await screen.findByText("Requests over time")).toBeInTheDocument();
-    expect(screen.getByText("Latency percentiles (server time)")).toBeInTheDocument();
+    expect(screen.getByText("Latency percentiles")).toBeInTheDocument();
     expect(screen.getByText("By route category")).toBeInTheDocument();
   });
 
@@ -205,7 +205,7 @@ describe("platform observability (Phase 9.8)", () => {
     expect(await screen.findByText("Project storage critical")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Acknowledge" }));
-    expect(await screen.findByText("acknowledged")).toBeInTheDocument();
+    expect((await screen.findAllByText("Acknowledged")).length).toBeGreaterThan(0);
     expect(acknowledged).toBe(true);
   });
 

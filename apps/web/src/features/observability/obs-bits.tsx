@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { Activity, CircleAlert, Clock3 } from "lucide-react";
+import { Activity, CircleAlert } from "lucide-react";
 
 /**
  * Lazy chart wrappers: Recharts (~large) only loads when a chart
@@ -17,8 +17,9 @@ export const RuntimeChart = lazy(() =>
 export const StageDurationsChart = lazy(() =>
   import("./charts.js").then((m) => ({ default: m.StageDurationsChart })),
 );
+import type { ReactNode } from "react";
 import type { TimeRange } from "../../services/observability.js";
-import { formatRelativeTime } from "../../lib/utils.js";
+import { Progress } from "../../components/ui/progress.js";
 import { cn } from "../../lib/utils.js";
 import type { MetricsMeta } from "@staticcloud/shared";
 
@@ -59,42 +60,97 @@ export function RangePicker({
   );
 }
 
-/** Stat card mirroring the Overview design language. */
+/**
+ * Stat card in the prototype layout: sentence-case label top-left with an
+ * optional right slot (pill or mono text), 22px bold value, optional
+ * progress bar under the value, 12px muted hint below. `icon` remains for
+ * callers that pass one (rendered where the right slot would go).
+ */
 export function ObsStatCard({
   label,
   value,
+  valueClassName,
   hint,
   icon: Icon,
+  right,
+  barValue,
+  barTone = "accent",
 }: {
   label: string;
   value: string;
+  valueClassName?: string;
   hint?: string;
   icon?: typeof Activity;
+  right?: ReactNode;
+  barValue?: number | null;
+  barTone?: "accent" | "success" | "warning" | "danger";
 }) {
   return (
     <div className="rounded-xl border border-line bg-surface p-4 shadow-card">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-          {label}
-        </span>
-        {Icon && <Icon className="size-4 text-ink-faint" aria-hidden="true" />}
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[13px] text-ink-muted">{label}</span>
+        {right ??
+          (Icon && (
+            <Icon className="size-4 shrink-0 text-ink-faint" aria-hidden="true" />
+          ))}
       </div>
-      <div className="mt-2 text-2xl font-semibold tracking-tight text-ink">{value}</div>
-      {hint && <div className="mt-1 text-xs text-ink-muted">{hint}</div>}
+      <div
+        className={cn(
+          "mt-2 text-[22px] font-bold leading-tight tracking-tight text-ink",
+          valueClassName,
+        )}
+      >
+        {value}
+      </div>
+      {barValue !== null && barValue !== undefined && (
+        <Progress
+          value={Math.max(0, Math.min(100, barValue))}
+          tone={barTone}
+          className="mt-2.5"
+          label={`${label} level`}
+        />
+      )}
+      {hint && <div className="mt-2 text-xs text-ink-muted">{hint}</div>}
     </div>
   );
 }
 
-/** Data-freshness line (§9.8.8): never let stale metrics look live. */
+/** Small colored-square legend entry used in chart card headers. */
+export function LegendChip({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+      <span
+        className="size-2.5 rounded-[3px]"
+        style={{ backgroundColor: color }}
+        aria-hidden="true"
+      />
+      {label}
+    </span>
+  );
+}
+
+/**
+ * Data-freshness line (§9.8.8): never let stale metrics look live.
+ * Prototype format: green live dot + absolute UTC timestamp + auto-refresh note.
+ */
 export function FreshnessLine({ meta }: { meta: MetricsMeta }) {
+  const absolute = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    timeZone: "UTC",
+  }).format(new Date(meta.generatedAt));
   return (
     <p
       className="inline-flex items-center gap-1.5 text-xs text-ink-faint"
       aria-live="polite"
     >
-      <Clock3 className="size-3.5" aria-hidden="true" />
-      Updated {formatRelativeTime(meta.generatedAt)}
-      {meta.lastFlushAt ? ` · persisted ${formatRelativeTime(meta.lastFlushAt)}` : ""}
+      <span className="size-2 rounded-full bg-success" aria-hidden="true" />
+      Data as of {absolute} UTC · Auto-refresh 30s
     </p>
   );
 }

@@ -66,6 +66,89 @@ export const defaultHandlers = [
   http.get("*/api/v1/projects/:id/members", () =>
     okJson({ ownerId: "user_test", members: [] }),
   ),
+  // Observability shell queries (alerts badge, overview, requests charts).
+  // Tests override with server.use fixtures when they care.
+  http.get("*/api/v1/admin/alerts", () =>
+    okJson({ generatedAt: new Date().toISOString(), items: [] }),
+  ),
+  http.get("*/api/v1/observability/overview", () => {
+    const now = new Date().toISOString();
+    return okJson({
+      meta: {
+        generatedAt: now,
+        lastFlushAt: null,
+        completeness: "complete",
+        coverageStart: now,
+        coverageEnd: now,
+      },
+      platform: {
+        requests: 0,
+        requestsPerSecond: null,
+        errorRate5xxPercent: null,
+        p95Ms: null,
+        bytesSent: 0,
+        rateLimited: 0,
+      },
+      deployments: {
+        attempts: 0,
+        published: 0,
+        failed: 0,
+        successRatePercent: null,
+      },
+      storage: {
+        platformUsagePercent: null,
+        platformUsedBytes: 0,
+        projectCount: 0,
+        projectsInWarningOrAbove: 0,
+      },
+      runtime: {
+        cpuUtilizationPercent: null,
+        rssBytes: null,
+        elP95Ms: null,
+      },
+      health: { overall: "unknown", unhealthy: [] },
+      openAlerts: 0,
+    });
+  }),
+  http.get("*/api/v1/observability/requests", () => {
+    const now = new Date().toISOString();
+    const zeroLatency = {
+      count: 0,
+      p50Ms: null,
+      p95Ms: null,
+      p99Ms: null,
+      maxMs: null,
+    };
+    const zeroTotals = {
+      requests: 0,
+      errors5xx: 0,
+      errorRate5xxPercent: null,
+      rateLimited: 0,
+      conditional304: 0,
+      bytesSent: 0,
+      latency: zeroLatency,
+    };
+    return okJson({
+      meta: {
+        generatedAt: now,
+        lastFlushAt: null,
+        completeness: "complete",
+        coverageStart: now,
+        coverageEnd: now,
+      },
+      range: "24h",
+      granularityMs: 300_000,
+      points: [],
+      totals: zeroTotals,
+      byCategory: {
+        hosting: zeroTotals,
+        management: zeroTotals,
+        auth: zeroTotals,
+        health: zeroTotals,
+        unknown: zeroTotals,
+      },
+    });
+  }),
 ];
 
 export const server = setupServer(...defaultHandlers);

@@ -250,13 +250,7 @@ export function StageDurationsChart({ data }: { data: StageDurationData[] }) {
             fill="var(--accent)"
             radius={[4, 4, 0, 0]}
           />
-          <Bar
-            dataKey="p95Ms"
-            name="p95"
-            fill="var(--accent-soft)"
-            stroke="var(--accent)"
-            radius={[4, 4, 0, 0]}
-          />
+          <Bar dataKey="p95Ms" name="p95" fill="var(--ink)" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
