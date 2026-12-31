@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Component Library — Dialogs, Overlays &amp; Feedback — StaticCloud</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "lime-accent": "#8FD14F",
+              "lime-bright": "#A4F867",
+              "savings-chartreuse": "#E5F058",
+              "expense-amber": "#F6A64E",
+              "ink-cta": "#141619",
+              "on-ink-cta": "#FFFFFF",
+              "light-primary": "#336B00",
+              "light-on-primary": "#FFFFFF",
+              "light-primary-container": "#78C83C",
+              "light-on-primary-container": "#183800",
+              "light-secondary": "#855300",
+              "light-on-secondary": "#FFFFFF",
+              "light-secondary-container": "#FEA619",
+              "light-on-secondary-container": "#472A00",
+              "light-tertiary": "#993B75",
+              "light-on-tertiary": "#FFFFFF",
+              "light-tertiary-container": "#FF90CF",
+              "light-on-tertiary-container": "#5F0545",
+              "light-error": "#BA1A1A",
+              "light-on-error": "#FFFFFF",
+              "light-error-container": "#FFDAD6",
+              "light-on-error-container": "#93000A",
+              "light-background": "#F4F5F7",
+              "light-on-background": "#141619",
+              "light-surface": "#F4F5F7",
+              "light-surface-dim": "#E5E7EB",
+              "light-surface-bright": "#FFFFFF",
+              "light-surface-container-lowest": "#FFFFFF",
+              "light-surface-container-low": "#F8F9FA",
+              "light-surface-container": "#F1F3F5",
+              "light-surface-container-high": "#E9ECEF",
+              "light-surface-container-highest": "#DEE2E6",
+              "light-on-surface": "#141619",
+              "light-surface-variant": "#E9ECEF",
+              "light-on-surface-variant": "#5B6068",
+              "light-outline": "#71767E",
+              "light-outline-variant": "#E5E7EB",
+              "light-inverse-surface": "#141619",
+              "light-inverse-on-surface": "#F8F9FA",
+              "light-inverse-primary": "#8ADB4D",
+              "light-shadow": "#000000",
+              "light-scrim": "#000000",
+              "dark-primary": "#92E556",
+              "dark-on-primary": "#183800",
+              "dark-primary-container": "#78C83C",
+              "dark-on-primary-container": "#255000",
+              "dark-secondary": "#FFB95F",
+              "dark-on-secondary": "#472A00",
+              "dark-secondary-container": "#EE9800",
+              "dark-on-secondary-container": "#5B3800",
+              "dark-tertiary": "#FFBDDE",
+              "dark-on-tertiary": "#5F0545",
+              "dark-tertiary-container": "#FF90CF",
+              "dark-on-tertiary-container": "#7B225C",
+              "dark-error": "#FFB4AB",
+              "dark-on-error": "#690005",
+              "dark-error-container": "#93000A",
+              "dark-on-error-container": "#FFDAD6",
+              "dark-background": "#10150C",
+              "dark-on-background": "#DFE4D5",
+              "dark-surface": "#10150C",
+              "dark-surface-dim": "#10150C",
+              "dark-surface-bright": "#363B30",
+              "dark-surface-container-lowest": "#0B1007",
+              "dark-surface-container-low": "#181D13",
+              "dark-surface-container": "#1C2117",
+              "dark-surface-container-high": "#262C21",
+              "dark-surface-container-highest": "#31362C",
+              "dark-on-surface": "#DFE4D5",
+              "dark-surface-variant": "#414A38",
+              "dark-on-surface-variant": "#C0CAB3",
+              "dark-outline": "#8A947F",
+              "dark-outline-variant": "#414A38",
+              "dark-inverse-surface": "#DFE4D5",
+              "dark-inverse-on-surface": "#2D3227",
+              "dark-inverse-primary": "#336B00",
+              "dark-shadow": "#000000",
+              "dark-scrim": "#000000",
+            },
+            borderRadius: {
+              sm: "6px",
+              DEFAULT: "10px",
+              md: "12px",
+              lg: "16px",
+              xl: "20px",
+              full: "9999px",
+            },
+            spacing: {
+              "gutter-xs": "4px",
+              "gutter-sm": "8px",
+              "gutter-md": "12px",
+              "gutter-lg": "16px",
+              "gutter-xl": "20px",
+              "card-pad": "20px",
+              "page-pad": "24px",
+            },
+            fontFamily: {
+              display: ['"Mulish"', "sans-serif"],
+              headline: ['"Mulish"', "sans-serif"],
+              title: ['"Instrument Sans"', "sans-serif"],
+              body: ['"Instrument Sans"', "sans-serif"],
+              label: ['"Instrument Sans"', "sans-serif"],
+              mono: ['"Source Code Pro"', "monospace"],
+            },
+            fontSize: {
+              "display-lg": [
+                "36px",
+                { lineHeight: "42px", letterSpacing: "-0.75px", fontWeight: "700" },
+              ],
+              "display-lg-mobile": [
+                "28px",
+                { lineHeight: "34px", letterSpacing: "-0.5px", fontWeight: "700" },
+              ],
+              "headline-lg": [
+                "28px",
+                { lineHeight: "34px", letterSpacing: "-0.5px", fontWeight: "700" },
+              ],
+              "headline-md": [
+                "22px",
+                { lineHeight: "28px", letterSpacing: "-0.25px", fontWeight: "700" },
+              ],
+              "title-lg": [
+                "18px",
+                { lineHeight: "24px", letterSpacing: "-0.1px", fontWeight: "600" },
+              ],
+              "title-md": [
+                "15px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "600" },
+              ],
+              "body-md": [
+                "14px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "400" },
+              ],
+              "body-sm": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0px", fontWeight: "400" },
+              ],
+              "label-lg": [
+                "14px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "500" },
+              ],
+              "label-md": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0.1px", fontWeight: "500" },
+              ],
+              "label-sm": [
+                "12px",
+                { lineHeight: "14px", letterSpacing: "0.2px", fontWeight: "500" },
+              ],
+              "mono-sm": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0.5px", fontWeight: "500" },
+              ],
+            },
+            transitionDuration: {
+              "state-change": "120ms",
+              "surface-enter": "200ms",
+              "surface-exit": "150ms",
+            },
+            transitionDelay: {
+              "state-change": "0ms",
+              "surface-enter": "0ms",
+              "surface-exit": "0ms",
+            },
+            transitionTimingFunction: {
+              "state-change": "ease-out",
+              "surface-enter": "cubic-bezier(0.2, 0, 0, 1)",
+              "surface-exit": "cubic-bezier(0.3, 0, 1, 1)",
+            },
+          },
+        },
+      };
+      if (typeof module !== "undefined") module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700;800&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined,
+      .material-symbols-rounded,
+      .material-symbols-sharp,
+      .material-icons {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body class="bg-light-background text-light-on-background font-body antialiased">
+    <div class="max-w-[1280px] mx-auto p-page-pad flex flex-col gap-gutter-xl pb-24">
+      <!-- Header -->
+      <header
+        class="flex flex-wrap items-center justify-between gap-gutter-lg border-b border-light-outline-variant pb-5"
+      >
+        <div class="flex items-center gap-gutter-md">
+          <div
+            class="w-11 h-11 rounded-xl bg-ink-cta text-on-ink-cta flex items-center justify-center shrink-0"
+          >
+            <span
+              class="material-symbols-outlined text-[22px] text-lime-accent"
+              aria-hidden="true"
+              >layers</span
+            >
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1
+                data-design-text-token="display-md"
+                class="font-headline text-display-md text-light-on-surface"
+              >
+                Dialogs, Overlays &amp; Feedback
+              </h1>
+              <span
+                class="px-2.5 py-0.5 rounded-full bg-lime-accent/20 text-label-sm text-light-primary"
+                >Interactive Specimens</span
+              >
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant">
+              ConfirmDialog, UserDialog, Member &amp; Manifest dialogs, ErrorState
+              variants, and ToastProvider stack
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span
+            class="font-mono text-mono-sm px-3 py-1.5 rounded-md bg-light-surface-bright border border-light-outline-variant text-light-on-surface-variant"
+            >dialog.tsx</span
+          >
+          <span
+            class="font-mono text-mono-sm px-3 py-1.5 rounded-md bg-light-surface-bright border border-light-outline-variant text-light-on-surface-variant"
+            >feedback/*</span
+          >
+        </div>
+      </header>
+
+      <!-- Section 1: Dialog Specimens (ConfirmDialog, Type-to-Confirm, ManifestDialog) -->
+      <section class="grid grid-cols-1 xl:grid-cols-3 gap-gutter-xl">
+        <!-- ConfirmDialog (Publish / Force-publish) -->
+        <article
+          class="bg-light-surface-bright border border-light-outline-variant rounded-xl p-6 flex flex-col justify-between gap-5"
+        >
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant"
+                >ConfirmDialog · Standard</span
+              >
+              <button
+                type="button"
+                aria-label="Close"
+                class="text-light-on-surface-variant"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                  >close</span
+                >
+              </button>
+            </div>
+            <h2 class="font-headline text-title-lg text-light-on-surface">
+              Publish release rel_48a1c9?
+            </h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant">
+              This will atomically route 100% of edge traffic on
+              <span class="font-mono">acru-web.staticcloud.dev</span> to the new bundle.
+            </p>
+          </div>
+          <div
+            class="flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant"
+          >
+            <button
+              type="button"
+              class="px-4 py-2 rounded-md border border-light-outline-variant text-label-md text-light-on-surface"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="px-4 py-2 rounded-md bg-ink-cta text-on-ink-cta text-label-md inline-flex items-center gap-1.5"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true"
+                >rocket_launch</span
+              >
+              <span>Publish now</span>
+            </button>
+          </div>
+        </article>
+
+        <!-- ConfirmDialog (Type-to-confirm Delete-project gate) -->
+        <article
+          class="bg-light-surface-bright border border-light-error/40 rounded-xl p-6 flex flex-col justify-between gap-5"
+        >
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-light-error"
+                >ConfirmDialog · Type-to-confirm</span
+              >
+              <button
+                type="button"
+                aria-label="Close"
+                class="text-light-on-surface-variant"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                  >close</span
+                >
+              </button>
+            </div>
+            <h2 class="font-headline text-title-lg text-light-on-surface">
+              Delete project acru-web?
+            </h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant">
+              All 32 releases and edge routes will be permanently destroyed. Type
+              <span class="font-mono font-semibold text-light-on-surface">acru-web</span>
+              to confirm.
+            </p>
+            <input
+              id="type-confirm-input"
+              type="text"
+              placeholder="Type acru-web"
+              class="rounded-md border border-light-outline-variant bg-light-surface-bright px-3 py-2 font-mono text-body-sm text-light-on-surface focus:ring-2 focus:ring-light-error"
+            />
+          </div>
+          <div
+            class="flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant"
+          >
+            <button
+              type="button"
+              class="px-4 py-2 rounded-md border border-light-outline-variant text-label-md text-light-on-surface"
+            >
+              Cancel
+            </button>
+            <button
+              id="type-confirm-btn"
+              type="button"
+              disabled
+              class="px-4 py-2 rounded-md bg-light-error text-light-on-primary text-label-md opacity-50 cursor-not-allowed"
+            >
+              Delete project
+            </button>
+          </div>
+        </article>
+
+        <!-- ManifestDialog (Searchable file manifest) -->
+        <article
+          class="bg-light-surface-bright border border-light-outline-variant rounded-xl p-6 flex flex-col justify-between gap-4"
+        >
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant"
+                >ManifestDialog · Releases</span
+              >
+              <button
+                type="button"
+                aria-label="Close"
+                class="text-light-on-surface-variant"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                  >close</span
+                >
+              </button>
+            </div>
+            <h2 class="font-headline text-title-lg text-light-on-surface">
+              Release manifest · rel_48a1c9
+            </h2>
+            <input
+              type="search"
+              placeholder="Filter files by path…"
+              class="rounded-md border border-light-outline-variant bg-light-surface-bright px-3 py-1.5 text-body-sm text-light-on-surface focus:ring-2 focus:ring-light-primary"
+            />
+            <div
+              class="divide-y divide-light-outline-variant border border-light-outline-variant rounded-lg text-mono-sm font-mono"
+            >
+              <div class="px-3 py-2 flex items-center justify-between">
+                <span class="text-light-on-surface">index.html</span
+                ><span class="text-light-on-surface-variant tabular-nums">14.2 KB</span>
+              </div>
+              <div class="px-3 py-2 flex items-center justify-between">
+                <span class="text-light-on-surface">assets/app.8f2c.js</span
+                ><span class="text-light-on-surface-variant tabular-nums">182.4 KB</span>
+              </div>
+              <div class="px-3 py-2 flex items-center justify-between">
+                <span class="text-light-on-surface">assets/styles.19a0.css</span
+                ><span class="text-light-on-surface-variant tabular-nums">28.9 KB</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Section 2: ErrorState Variants + ToastProvider Stack -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-xl">
+        <!-- ErrorState (feedback/error-state.tsx) -->
+        <section
+          class="xl:col-span-7 bg-light-surface-bright border border-light-outline-variant rounded-xl p-card-pad flex flex-col gap-gutter-lg"
+        >
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-headline text-title-lg text-light-on-surface">
+                ErrorState Variants
+              </h2>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant">
+                feedback/error-state.tsx · network / auth-locked / server / generic
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+            <!-- Network / Offline -->
+            <div
+              class="border border-light-outline-variant rounded-xl p-4 bg-light-surface-container-low flex flex-col gap-3"
+            >
+              <div class="flex items-center gap-2.5">
+                <span
+                  class="w-9 h-9 rounded-lg bg-expense-amber/20 text-light-secondary flex items-center justify-center shrink-0"
+                >
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                    >wifi_off</span
+                  >
+                </span>
+                <div>
+                  <p class="font-body font-medium text-light-on-surface">
+                    Network offline
+                  </p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">
+                    Unable to reach StaticCloud API.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="self-start px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-bright text-label-sm text-light-on-surface inline-flex items-center gap-1.5"
+              >
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true"
+                  >refresh</span
+                >
+                <span>Retry</span>
+              </button>
+            </div>
+
+            <!-- Server Error -->
+            <div
+              class="border border-light-error/40 rounded-xl p-4 bg-light-error-container/20 flex flex-col gap-3"
+            >
+              <div class="flex items-center gap-2.5">
+                <span
+                  class="w-9 h-9 rounded-lg bg-light-error-container text-light-on-error-container flex items-center justify-center shrink-0"
+                >
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                    >dns</span
+                  >
+                </span>
+                <div>
+                  <p class="font-body font-medium text-light-on-surface">
+                    Server error (502)
+                  </p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">
+                    Telemetry query timed out.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="self-start px-3 py-1.5 rounded-md bg-ink-cta text-on-ink-cta text-label-sm inline-flex items-center gap-1.5"
+              >
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true"
+                  >refresh</span
+                >
+                <span>Retry</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ToastProvider Stack (feedback/toast.tsx) -->
+        <section
+          class="xl:col-span-5 bg-light-surface-bright border border-light-outline-variant rounded-xl p-card-pad flex flex-col gap-gutter-lg"
+        >
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-headline text-title-lg text-light-on-surface">
+                ToastProvider Stack
+              </h2>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant">
+                feedback/toast.tsx · success · error · info
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-2.5">
+            <!-- Success Toast -->
+            <div
+              role="status"
+              class="border border-lime-accent bg-light-surface-bright rounded-xl px-4 py-3 flex items-start justify-between gap-3 shadow-sm"
+            >
+              <div class="flex items-start gap-2.5">
+                <span
+                  class="material-symbols-outlined text-[20px] text-light-primary mt-0.5"
+                  aria-hidden="true"
+                  >check_circle</span
+                >
+                <div>
+                  <p class="font-body text-label-md text-light-on-surface">
+                    Release published
+                  </p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">
+                    rel_48a1c9 is now live across 48 edge POPs.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss toast"
+                class="text-light-on-surface-variant hover:text-light-on-surface"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true"
+                  >close</span
+                >
+              </button>
+            </div>
+
+            <!-- Error Toast -->
+            <div
+              role="alert"
+              class="border border-light-error bg-light-surface-bright rounded-xl px-4 py-3 flex items-start justify-between gap-3 shadow-sm"
+            >
+              <div class="flex items-start gap-2.5">
+                <span
+                  class="material-symbols-outlined text-[20px] text-light-error mt-0.5"
+                  aria-hidden="true"
+                  >warning</span
+                >
+                <div>
+                  <p class="font-body text-label-md text-light-on-surface">
+                    Upload rejected
+                  </p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">
+                    Archive exceeds MAX_ZIP_BYTES (50 MB).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss toast"
+                class="text-light-on-surface-variant hover:text-light-on-surface"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true"
+                  >close</span
+                >
+              </button>
+            </div>
+
+            <!-- Info Toast -->
+            <div
+              role="status"
+              class="border border-light-outline-variant bg-light-surface-bright rounded-xl px-4 py-3 flex items-start justify-between gap-3 shadow-sm"
+            >
+              <div class="flex items-start gap-2.5">
+                <span
+                  class="material-symbols-outlined text-[20px] text-light-on-surface mt-0.5"
+                  aria-hidden="true"
+                  >info</span
+                >
+                <div>
+                  <p class="font-body text-label-md text-light-on-surface">
+                    Copied to clipboard
+                  </p>
+                  <p
+                    class="font-body text-body-sm text-light-on-surface-variant font-mono"
+                  >
+                    prj_8f2a1c
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss toast"
+                class="text-light-on-surface-variant hover:text-light-on-surface"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true"
+                  >close</span
+                >
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      const input = document.getElementById("type-confirm-input");
+      const btn = document.getElementById("type-confirm-btn");
+      input?.addEventListener("input", () => {
+        const ok = input.value.trim() === "acru-web";
+        btn.disabled = !ok;
+        btn.className = ok
+          ? "px-4 py-2 rounded-md bg-light-error text-light-on-primary text-label-md"
+          : "px-4 py-2 rounded-md bg-light-error text-light-on-primary text-label-md opacity-50 cursor-not-allowed";
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Component Library — UI Primitives &amp; Shared Components — StaticCloud</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "lime-accent": "#8FD14F",
+              "lime-bright": "#A4F867",
+              "savings-chartreuse": "#E5F058",
+              "expense-amber": "#F6A64E",
+              "ink-cta": "#141619",
+              "on-ink-cta": "#FFFFFF",
+              "light-primary": "#336B00",
+              "light-on-primary": "#FFFFFF",
+              "light-primary-container": "#78C83C",
+              "light-on-primary-container": "#183800",
+              "light-secondary": "#855300",
+              "light-on-secondary": "#FFFFFF",
+              "light-secondary-container": "#FEA619",
+              "light-on-secondary-container": "#472A00",
+              "light-tertiary": "#993B75",
+              "light-on-tertiary": "#FFFFFF",
+              "light-tertiary-container": "#FF90CF",
+              "light-on-tertiary-container": "#5F0545",
+              "light-error": "#BA1A1A",
+              "light-on-error": "#FFFFFF",
+              "light-error-container": "#FFDAD6",
+              "light-on-error-container": "#93000A",
+              "light-background": "#F4F5F7",
+              "light-on-background": "#141619",
+              "light-surface": "#F4F5F7",
+              "light-surface-dim": "#E5E7EB",
+              "light-surface-bright": "#FFFFFF",
+              "light-surface-container-lowest": "#FFFFFF",
+              "light-surface-container-low": "#F8F9FA",
+              "light-surface-container": "#F1F3F5",
+              "light-surface-container-high": "#E9ECEF",
+              "light-surface-container-highest": "#DEE2E6",
+              "light-on-surface": "#141619",
+              "light-surface-variant": "#E9ECEF",
+              "light-on-surface-variant": "#5B6068",
+              "light-outline": "#71767E",
+              "light-outline-variant": "#E5E7EB",
+              "light-inverse-surface": "#141619",
+              "light-inverse-on-surface": "#F8F9FA",
+              "light-inverse-primary": "#8ADB4D",
+              "light-shadow": "#000000",
+              "light-scrim": "#000000",
+              "dark-primary": "#92E556",
+              "dark-on-primary": "#183800",
+              "dark-primary-container": "#78C83C",
+              "dark-on-primary-container": "#255000",
+              "dark-secondary": "#FFB95F",
+              "dark-on-secondary": "#472A00",
+              "dark-secondary-container": "#EE9800",
+              "dark-on-secondary-container": "#5B3800",
+              "dark-tertiary": "#FFBDDE",
+              "dark-on-tertiary": "#5F0545",
+              "dark-tertiary-container": "#FF90CF",
+              "dark-on-tertiary-container": "#7B225C",
+              "dark-error": "#FFB4AB",
+              "dark-on-error": "#690005",
+              "dark-error-container": "#93000A",
+              "dark-on-error-container": "#FFDAD6",
+              "dark-background": "#10150C",
+              "dark-on-background": "#DFE4D5",
+              "dark-surface": "#10150C",
+              "dark-surface-dim": "#10150C",
+              "dark-surface-bright": "#363B30",
+              "dark-surface-container-lowest": "#0B1007",
+              "dark-surface-container-low": "#181D13",
+              "dark-surface-container": "#1C2117",
+              "dark-surface-container-high": "#262C21",
+              "dark-surface-container-highest": "#31362C",
+              "dark-on-surface": "#DFE4D5",
+              "dark-surface-variant": "#414A38",
+              "dark-on-surface-variant": "#C0CAB3",
+              "dark-outline": "#8A947F",
+              "dark-outline-variant": "#414A38",
+              "dark-inverse-surface": "#DFE4D5",
+              "dark-inverse-on-surface": "#2D3227",
+              "dark-inverse-primary": "#336B00",
+              "dark-shadow": "#000000",
+              "dark-scrim": "#000000",
+            },
+            borderRadius: {
+              sm: "6px",
+              DEFAULT: "10px",
+              md: "12px",
+              lg: "16px",
+              xl: "20px",
+              full: "9999px",
+            },
+            spacing: {
+              "gutter-xs": "4px",
+              "gutter-sm": "8px",
+              "gutter-md": "12px",
+              "gutter-lg": "16px",
+              "gutter-xl": "20px",
+              "card-pad": "20px",
+              "page-pad": "24px",
+            },
+            fontFamily: {
+              display: ['"Mulish"', "sans-serif"],
+              headline: ['"Mulish"', "sans-serif"],
+              title: ['"Instrument Sans"', "sans-serif"],
+              body: ['"Instrument Sans"', "sans-serif"],
+              label: ['"Instrument Sans"', "sans-serif"],
+              mono: ['"Source Code Pro"', "monospace"],
+            },
+            fontSize: {
+              "display-lg": [
+                "36px",
+                { lineHeight: "42px", letterSpacing: "-0.75px", fontWeight: "700" },
+              ],
+              "display-lg-mobile": [
+                "28px",
+                { lineHeight: "34px", letterSpacing: "-0.5px", fontWeight: "700" },
+              ],
+              "headline-lg": [
+                "28px",
+                { lineHeight: "34px", letterSpacing: "-0.5px", fontWeight: "700" },
+              ],
+              "headline-md": [
+                "22px",
+                { lineHeight: "28px", letterSpacing: "-0.25px", fontWeight: "700" },
+              ],
+              "title-lg": [
+                "18px",
+                { lineHeight: "24px", letterSpacing: "-0.1px", fontWeight: "600" },
+              ],
+              "title-md": [
+                "15px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "600" },
+              ],
+              "body-md": [
+                "14px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "400" },
+              ],
+              "body-sm": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0px", fontWeight: "400" },
+              ],
+              "label-lg": [
+                "14px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "500" },
+              ],
+              "label-md": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0.1px", fontWeight: "500" },
+              ],
+              "label-sm": [
+                "12px",
+                { lineHeight: "14px", letterSpacing: "0.2px", fontWeight: "500" },
+              ],
+              "mono-sm": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0.5px", fontWeight: "500" },
+              ],
+            },
+            transitionDuration: {
+              "state-change": "120ms",
+              "surface-enter": "200ms",
+              "surface-exit": "150ms",
+            },
+            transitionDelay: {
+              "state-change": "0ms",
+              "surface-enter": "0ms",
+              "surface-exit": "0ms",
+            },
+            transitionTimingFunction: {
+              "state-change": "ease-out",
+              "surface-enter": "cubic-bezier(0.2, 0, 0, 1)",
+              "surface-exit": "cubic-bezier(0.3, 0, 1, 1)",
+            },
+          },
+        },
+      };
+      if (typeof module !== "undefined") module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700;800&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined,
+      .material-symbols-rounded,
+      .material-symbols-sharp,
+      .material-icons {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body class="bg-light-background text-light-on-background font-body antialiased">
+    <div class="max-w-[1280px] mx-auto p-page-pad flex flex-col gap-gutter-xl pb-20">
+      <!-- Header -->
+      <header
+        class="flex flex-wrap items-center justify-between gap-gutter-lg border-b border-light-outline-variant pb-5"
+      >
+        <div class="flex items-center gap-gutter-md">
+          <!-- Brand component -->
+          <div
+            class="w-11 h-11 rounded-xl bg-ink-cta text-on-ink-cta flex items-center justify-center shrink-0"
+          >
+            <span
+              class="material-symbols-outlined text-[22px] text-lime-accent"
+              aria-hidden="true"
+              >cloud_upload</span
+            >
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1
+                data-design-text-token="display-md"
+                class="font-headline text-display-md text-light-on-surface"
+              >
+                StaticCloud Component Library
+              </h1>
+              <span
+                class="px-2.5 py-0.5 rounded-full bg-lime-accent/20 text-label-sm text-light-primary"
+                >UI Primitives &amp; Shared</span
+              >
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant">
+              Canonical tokens, controls, status metadata (`lib/status.ts`), and
+              feature-level shared components
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span
+            class="font-mono text-mono-sm px-3 py-1.5 rounded-md bg-light-surface-bright border border-light-outline-variant text-light-on-surface-variant"
+            >components/ui/*</span
+          >
+          <span
+            class="font-mono text-mono-sm px-3 py-1.5 rounded-md bg-light-surface-bright border border-light-outline-variant text-light-on-surface-variant"
+            >lib/status.ts</span
+          >
+        </div>
+      </header>
+
+      <!-- Row 1: Button + Badge & Status Metadata -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-xl">
+        <!-- Button (button.tsx) -->
+        <section
+          class="xl:col-span-6 bg-light-surface-bright border border-light-outline-variant rounded-xl p-card-pad flex flex-col gap-gutter-lg"
+        >
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-headline text-title-lg text-light-on-surface">Button</h2>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant">
+                button.tsx · 6 variants · sm / md / lg / icon · loading
+              </p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              class="h-9 px-4 rounded-md bg-ink-cta text-on-ink-cta text-label-md hover:bg-light-on-surface-variant transition-colors"
+            >
+              Primary
+            </button>
+            <button
+              type="button"
+              class="h-9 px-4 rounded-md bg-light-surface-container text-light-on-surface text-label-md hover:bg-light-surface-container-high transition-colors"
+            >
+              Secondary
+            </button>
+            <button
+              type="button"
+              class="h-9 px-4 rounded-md border border-light-outline-variant bg-light-surface-bright text-light-on-surface text-label-md hover:bg-light-surface-container-low transition-colors"
+            >
+              Outline
+            </button>
+            <button
+              type="button"
+              class="h-9 px-4 rounded-md text-light-on-surface-variant text-label-md hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors"
+            >
+              Ghost
+            </button>
+            <button
+              type="button"
+              class="h-9 px-4 rounded-md bg-light-error text-light-on-primary text-label-md"
+            >
+              Danger
+            </button>
+            <button
+              type="button"
+              class="h-9 px-4 rounded-md border border-light-error text-light-error bg-light-surface-bright text-label-md hover:bg-light-error-container/30"
+            >
+              Danger outline
+            </button>
+          </div>
+          <div
+            class="flex flex-wrap items-center gap-2.5 pt-3 border-t border-light-outline-variant"
+          >
+            <button
+              type="button"
+              class="h-8 px-3 rounded-md bg-ink-cta text-on-ink-cta text-label-sm"
+            >
+              Size sm (h-8)
+            </button>
+            <button
+              type="button"
+              class="h-9 px-4 rounded-md bg-ink-cta text-on-ink-cta text-label-md"
+            >
+              Size md (h-9)
+            </button>
+            <button
+              type="button"
+              class="h-11 px-5 rounded-md bg-ink-cta text-on-ink-cta text-label-lg"
+            >
+              Size lg
+            </button>
+            <button
+              type="button"
+              aria-label="Icon button"
+              class="w-9 h-9 rounded-md border border-light-outline-variant inline-flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-low"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                >settings</span
+              >
+            </button>
+            <button
+              type="button"
+              disabled
+              class="h-9 px-4 rounded-md bg-ink-cta text-on-ink-cta text-label-md inline-flex items-center gap-2 opacity-80"
+            >
+              <span
+                class="material-symbols-outlined text-[16px] animate-spin"
+                aria-hidden="true"
+                >progress_activity</span
+              >
+              <span>Loading</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Badge & Status Metadata (badge.tsx + lib/status.ts) -->
+        <section
+          class="xl:col-span-6 bg-light-surface-bright border border-light-outline-variant rounded-xl p-card-pad flex flex-col gap-gutter-lg"
+        >
+          <div>
+            <h2 class="font-headline text-title-lg text-light-on-surface">
+              Badge &amp; Status Metadata
+            </h2>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant">
+              badge.tsx + lib/status.ts · 6 tones + optional status dot
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-surface-container border border-light-outline-variant text-label-sm text-light-on-surface"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-light-on-surface-variant"></span
+              >Neutral
+            </span>
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink-cta text-on-ink-cta text-label-sm"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-lime-accent"></span>Accent
+            </span>
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-lime-accent/20 border border-lime-accent text-label-sm text-light-primary"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-light-primary"></span>Success ·
+              Live
+            </span>
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-expense-amber/20 border border-expense-amber text-label-sm text-light-secondary"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-light-secondary"></span>Warning ·
+              Degraded
+            </span>
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-error-container border border-light-error/40 text-label-sm text-light-on-error-container"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-light-on-error-container"></span
+              >Danger · Failed
+            </span>
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant text-label-sm text-light-on-surface"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-ink-cta"></span>Info · Queued
+            </span>
+          </div>
+          <div
+            class="pt-3 border-t border-light-outline-variant flex flex-wrap items-center gap-3"
+          >
+            <span class="text-label-sm text-light-on-surface-variant"
+              >Roles &amp; Lifecycle:</span
+            >
+            <span
+              class="px-2.5 py-0.5 rounded-full bg-ink-cta text-on-ink-cta text-label-sm"
+              >Platform Admin</span
+            >
+            <span
+              class="px-2.5 py-0.5 rounded-full bg-light-surface-container text-label-sm text-light-on-surface"
+              >Developer</span
+            >
+            <span
+              class="px-2.5 py-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant text-label-sm text-light-on-surface-variant"
+              >Archived</span
+            >
+          </div>
+        </section>
+      </div>
+
+      <!-- Row 2: Field, Input, Select, Switch, Checkbox + Progress, Tabs, Pagination -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-xl">
+        <!-- Form Controls (field.tsx, input.tsx, switch.tsx, checkbox.tsx) -->
+        <section
+          class="xl:col-span-6 bg-light-surface-bright border border-light-outline-variant rounded-xl p-card-pad flex flex-col gap-gutter-lg"
+        >
+          <div>
+            <h2 class="font-headline text-title-lg text-light-on-surface">
+              Field, Input, Select &amp; Toggles
+            </h2>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant">
+              field.tsx · input.tsx · switch.tsx · checkbox.tsx
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+            <label class="flex flex-col gap-1.5">
+              <span class="text-label-sm text-light-on-surface"
+                >Project slug <span class="text-light-error">*</span></span
+              >
+              <input
+                type="text"
+                value="acru-web"
+                class="rounded-md border border-light-outline-variant bg-light-surface-bright px-3 py-2 font-mono text-body-sm text-light-on-surface focus:ring-2 focus:ring-light-primary"
+              />
+              <span class="text-body-sm text-light-on-surface-variant"
+                >Mono input variant for slugs/paths</span
+              >
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-label-sm text-light-on-surface"
+                >Visibility (NativeSelect)</span
+              >
+              <select
+                class="rounded-md border border-light-outline-variant bg-light-surface-bright px-3 py-2 text-body-sm text-light-on-surface focus:ring-2 focus:ring-light-primary"
+              >
+                <option>Public — anyone can visit</option>
+                <option>Private — signed-in members</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- Inline Error Field -->
+          <div class="flex flex-col gap-1.5">
+            <span class="text-label-sm text-light-on-surface"
+              >Custom domain <span class="text-light-error">*</span></span
+            >
+            <input
+              type="text"
+              value="invalid domain"
+              class="rounded-md border border-light-error bg-light-surface-bright px-3 py-2 font-mono text-body-sm text-light-on-surface focus:ring-2 focus:ring-light-error"
+            />
+            <p class="inline-flex items-center gap-1.5 text-body-sm text-light-error">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true"
+                >error</span
+              >
+              <span>Enter a valid hostname without protocol or spaces.</span>
+            </p>
+          </div>
+
+          <!-- SwitchRow + Checkbox -->
+          <div
+            class="pt-3 border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-4"
+          >
+            <div class="flex items-center gap-3">
+              <button
+                type="button"
+                role="switch"
+                aria-checked="true"
+                aria-label="Auto-publish toggle"
+                class="relative inline-flex h-6 w-11 items-center rounded-full bg-ink-cta transition-colors"
+              >
+                <span
+                  class="inline-block h-4 w-4 translate-x-6 rounded-full bg-lime-accent transition-transform"
+                ></span>
+              </button>
+              <div>
+                <p class="text-label-md text-light-on-surface">Auto-publish on upload</p>
+                <p class="text-body-sm text-light-on-surface-variant">
+                  SwitchRow pattern
+                </p>
+              </div>
+            </div>
+            <label
+              class="inline-flex items-center gap-2 text-body-sm text-light-on-surface cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked
+                class="rounded border-light-outline-variant text-ink-cta focus:ring-light-primary"
+              />
+              <span>Include source maps</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Progress, Tabs, Pagination, Skeleton & Tooltip -->
+        <section
+          class="xl:col-span-6 bg-light-surface-bright border border-light-outline-variant rounded-xl p-card-pad flex flex-col gap-gutter-lg"
+        >
+          <div>
+            <h2 class="font-headline text-title-lg text-light-on-surface">
+              Progress, Tabs, Pagination &amp; Skeleton
+            </h2>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant">
+              progress.tsx · tabs.tsx · pagination.tsx · skeleton.tsx · tooltip.tsx
+            </p>
+          </div>
+
+          <!-- QuotaMeter / Progress -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between text-body-sm">
+              <span class="font-medium text-light-on-surface">QuotaMeter (Storage)</span>
+              <span class="font-mono text-light-on-surface-variant tabular-nums"
+                >1.68 GB / 2.00 GB (84%)</span
+              >
+            </div>
+            <div
+              class="w-full h-2.5 rounded-full bg-light-surface-container overflow-hidden"
+            >
+              <div class="h-full rounded-full bg-expense-amber" style="width: 84%"></div>
+            </div>
+          </div>
+
+          <!-- Tabs -->
+          <div
+            class="flex flex-wrap items-center gap-1.5 border-b border-light-outline-variant pb-3"
+          >
+            <span class="px-3 py-1.5 rounded-md bg-ink-cta text-on-ink-cta text-label-sm"
+              >Overview</span
+            >
+            <span
+              class="px-3 py-1.5 rounded-md bg-light-surface-container-low text-label-sm text-light-on-surface-variant"
+              >Deployments</span
+            >
+            <span
+              class="px-3 py-1.5 rounded-md bg-light-surface-container-low text-label-sm text-light-on-surface-variant"
+              >Releases</span
+            >
+            <span
+              class="px-3 py-1.5 rounded-md bg-light-surface-container-low text-label-sm text-light-on-surface-variant"
+              >Analytics</span
+            >
+          </div>
+
+          <!-- Pagination + Tooltip -->
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="inline-flex items-center gap-1">
+              <span
+                class="px-2.5 py-1 rounded-md border border-light-outline-variant text-label-sm text-light-on-surface-variant"
+                >Prev</span
+              >
+              <span
+                class="px-2.5 py-1 rounded-md bg-ink-cta text-on-ink-cta text-label-sm tabular-nums"
+                >1</span
+              >
+              <span
+                class="px-2.5 py-1 rounded-md border border-light-outline-variant text-label-sm text-light-on-surface tabular-nums"
+                >2</span
+              >
+              <span class="px-2 py-1 text-label-sm text-light-on-surface-variant">…</span>
+              <span
+                class="px-2.5 py-1 rounded-md border border-light-outline-variant text-label-sm text-light-on-surface tabular-nums"
+                >8</span
+              >
+              <span
+                class="px-2.5 py-1 rounded-md border border-light-outline-variant text-label-sm text-light-on-surface"
+                >Next</span
+              >
+            </div>
+            <div class="inline-flex items-center gap-2">
+              <span
+                class="px-2.5 py-1 rounded-md bg-ink-cta text-on-ink-cta text-label-sm"
+                >Tooltip: Pinned release</span
+              >
+            </div>
+          </div>
+
+          <!-- Skeleton / LoadingState -->
+          <div class="pt-3 border-t border-light-outline-variant flex items-center gap-3">
+            <div
+              class="w-9 h-9 rounded-full bg-light-surface-container animate-pulse shrink-0"
+            ></div>
+            <div class="flex-1 flex flex-col gap-2">
+              <div
+                class="h-3 w-1/2 rounded bg-light-surface-container animate-pulse"
+              ></div>
+              <div
+                class="h-2.5 w-3/4 rounded bg-light-surface-container-low animate-pulse"
+              ></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Row 3: Feature-Level Shared Components -->
+      <section
+        class="bg-light-surface-bright border border-light-outline-variant rounded-xl p-card-pad flex flex-col gap-gutter-lg"
+      >
+        <div>
+          <h2 class="font-headline text-title-lg text-light-on-surface">
+            Feature-Level Shared Components
+          </h2>
+          <p class="font-mono text-mono-sm text-light-on-surface-variant">
+            ProjectAvatar · CopyButton · LiveUrlActions · DeployPanel · RangePicker ·
+            FreshnessLine · EmptyState
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg">
+          <!-- ProjectAvatar + CopyButton + LiveUrlActions -->
+          <div
+            class="border border-light-outline-variant rounded-xl p-gutter-lg bg-light-surface-container-low flex flex-col gap-4"
+          >
+            <div class="flex items-center gap-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-ink-cta text-lime-accent font-headline text-title-md flex items-center justify-center shrink-0"
+              >
+                AW
+              </div>
+              <div>
+                <p class="font-body font-medium text-light-on-surface">ACRU Web App</p>
+                <div
+                  class="flex items-center gap-1 font-mono text-mono-sm text-light-on-surface-variant"
+                >
+                  <span>prj_8f2a1c</span>
+                  <button
+                    type="button"
+                    aria-label="Copy ID"
+                    class="hover:text-light-on-surface"
+                  >
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true"
+                      >content_copy</span
+                    >
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div
+              class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-light-surface-bright border border-light-outline-variant"
+            >
+              <span class="font-mono text-mono-sm text-light-on-surface truncate"
+                >acru-web.staticcloud.dev</span
+              >
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Copy URL"
+                  class="text-light-on-surface-variant hover:text-light-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true"
+                    >content_copy</span
+                  >
+                </button>
+                <button
+                  type="button"
+                  aria-label="Open external"
+                  class="text-light-on-surface-variant hover:text-light-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true"
+                    >open_in_new</span
+                  >
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- DeployPanel Dropzone -->
+          <div
+            class="border border-dashed border-light-outline bg-light-surface-container-low rounded-xl p-gutter-lg flex flex-col items-center justify-center text-center gap-2"
+          >
+            <span
+              class="w-10 h-10 rounded-full bg-lime-accent/20 text-light-primary flex items-center justify-center"
+            >
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true"
+                >cloud_upload</span
+              >
+            </span>
+            <p class="font-body text-label-md text-light-on-surface">
+              DeployPanel · Drop ZIP here
+            </p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">
+              Max 50 MB · Press Enter to browse
+            </p>
+          </div>
+
+          <!-- RangePicker + FreshnessLine + EmptyState -->
+          <div
+            class="border border-light-outline-variant rounded-xl p-gutter-lg bg-light-surface-container-low flex flex-col justify-between gap-3"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-body text-label-sm text-light-on-surface"
+                >RangePicker</span
+              >
+              <div
+                class="inline-flex items-center gap-1 p-0.5 rounded-lg bg-light-surface-bright border border-light-outline-variant"
+              >
+                <span
+                  class="px-2 py-1 rounded text-label-sm text-light-on-surface-variant"
+                  >1h</span
+                >
+                <span class="px-2 py-1 rounded bg-ink-cta text-on-ink-cta text-label-sm"
+                  >24h</span
+                >
+                <span
+                  class="px-2 py-1 rounded text-label-sm text-light-on-surface-variant"
+                  >7d</span
+                >
+              </div>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+              <span
+                class="inline-block w-2 h-2 rounded-full bg-lime-accent mr-1.5"
+                aria-hidden="true"
+              ></span>
+              FreshnessLine · Data as of 08:40:12 UTC
+            </p>
+            <div
+              class="px-3 py-2 rounded-lg bg-light-surface-bright border border-light-outline-variant flex items-center gap-2 text-body-sm text-light-on-surface-variant"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                >inbox</span
+              >
+              <span>EmptyState · No items match filter</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

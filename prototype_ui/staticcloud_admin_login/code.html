@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign in — StaticCloud Admin Console</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "lime-accent": "#8FD14F",
+              "lime-bright": "#A4F867",
+              "savings-chartreuse": "#E5F058",
+              "expense-amber": "#F6A64E",
+              "ink-cta": "#141619",
+              "on-ink-cta": "#FFFFFF",
+              "light-primary": "#336B00",
+              "light-on-primary": "#FFFFFF",
+              "light-primary-container": "#78C83C",
+              "light-on-primary-container": "#183800",
+              "light-secondary": "#855300",
+              "light-on-secondary": "#FFFFFF",
+              "light-secondary-container": "#FEA619",
+              "light-on-secondary-container": "#472A00",
+              "light-tertiary": "#993B75",
+              "light-on-tertiary": "#FFFFFF",
+              "light-tertiary-container": "#FF90CF",
+              "light-on-tertiary-container": "#5F0545",
+              "light-error": "#BA1A1A",
+              "light-on-error": "#FFFFFF",
+              "light-error-container": "#FFDAD6",
+              "light-on-error-container": "#93000A",
+              "light-background": "#F4F5F7",
+              "light-on-background": "#141619",
+              "light-surface": "#F4F5F7",
+              "light-surface-dim": "#E5E7EB",
+              "light-surface-bright": "#FFFFFF",
+              "light-surface-container-lowest": "#FFFFFF",
+              "light-surface-container-low": "#F8F9FA",
+              "light-surface-container": "#F1F3F5",
+              "light-surface-container-high": "#E9ECEF",
+              "light-surface-container-highest": "#DEE2E6",
+              "light-on-surface": "#141619",
+              "light-surface-variant": "#E9ECEF",
+              "light-on-surface-variant": "#5B6068",
+              "light-outline": "#71767E",
+              "light-outline-variant": "#E5E7EB",
+              "light-inverse-surface": "#141619",
+              "light-inverse-on-surface": "#F8F9FA",
+              "light-inverse-primary": "#8ADB4D",
+              "light-shadow": "#000000",
+              "light-scrim": "#000000",
+              "dark-primary": "#92E556",
+              "dark-on-primary": "#183800",
+              "dark-primary-container": "#78C83C",
+              "dark-on-primary-container": "#255000",
+              "dark-secondary": "#FFB95F",
+              "dark-on-secondary": "#472A00",
+              "dark-secondary-container": "#EE9800",
+              "dark-on-secondary-container": "#5B3800",
+              "dark-tertiary": "#FFBDDE",
+              "dark-on-tertiary": "#5F0545",
+              "dark-tertiary-container": "#FF90CF",
+              "dark-on-tertiary-container": "#7B225C",
+              "dark-error": "#FFB4AB",
+              "dark-on-error": "#690005",
+              "dark-error-container": "#93000A",
+              "dark-on-error-container": "#FFDAD6",
+              "dark-background": "#10150C",
+              "dark-on-background": "#DFE4D5",
+              "dark-surface": "#10150C",
+              "dark-surface-dim": "#10150C",
+              "dark-surface-bright": "#363B30",
+              "dark-surface-container-lowest": "#0B1007",
+              "dark-surface-container-low": "#181D13",
+              "dark-surface-container": "#1C2117",
+              "dark-surface-container-high": "#262C21",
+              "dark-surface-container-highest": "#31362C",
+              "dark-on-surface": "#DFE4D5",
+              "dark-surface-variant": "#414A38",
+              "dark-on-surface-variant": "#C0CAB3",
+              "dark-outline": "#8A947F",
+              "dark-outline-variant": "#414A38",
+              "dark-inverse-surface": "#DFE4D5",
+              "dark-inverse-on-surface": "#2D3227",
+              "dark-inverse-primary": "#336B00",
+              "dark-shadow": "#000000",
+              "dark-scrim": "#000000",
+            },
+            borderRadius: {
+              sm: "6px",
+              DEFAULT: "10px",
+              md: "12px",
+              lg: "16px",
+              xl: "20px",
+              full: "9999px",
+            },
+            spacing: {
+              "gutter-xs": "4px",
+              "gutter-sm": "8px",
+              "gutter-md": "12px",
+              "gutter-lg": "16px",
+              "gutter-xl": "20px",
+              "card-pad": "20px",
+              "page-pad": "24px",
+            },
+            fontFamily: {
+              display: ['"Mulish"', "sans-serif"],
+              headline: ['"Mulish"', "sans-serif"],
+              title: ['"Instrument Sans"', "sans-serif"],
+              body: ['"Instrument Sans"', "sans-serif"],
+              label: ['"Instrument Sans"', "sans-serif"],
+              mono: ['"Source Code Pro"', "monospace"],
+            },
+            fontSize: {
+              "display-lg": [
+                "36px",
+                { lineHeight: "42px", letterSpacing: "-0.75px", fontWeight: "700" },
+              ],
+              "display-lg-mobile": [
+                "28px",
+                { lineHeight: "34px", letterSpacing: "-0.5px", fontWeight: "700" },
+              ],
+              "headline-lg": [
+                "28px",
+                { lineHeight: "34px", letterSpacing: "-0.5px", fontWeight: "700" },
+              ],
+              "headline-md": [
+                "22px",
+                { lineHeight: "28px", letterSpacing: "-0.25px", fontWeight: "700" },
+              ],
+              "title-lg": [
+                "18px",
+                { lineHeight: "24px", letterSpacing: "-0.1px", fontWeight: "600" },
+              ],
+              "title-md": [
+                "15px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "600" },
+              ],
+              "body-md": [
+                "14px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "400" },
+              ],
+              "body-sm": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0px", fontWeight: "400" },
+              ],
+              "label-lg": [
+                "14px",
+                { lineHeight: "20px", letterSpacing: "0px", fontWeight: "500" },
+              ],
+              "label-md": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0.1px", fontWeight: "500" },
+              ],
+              "label-sm": [
+                "12px",
+                { lineHeight: "14px", letterSpacing: "0.2px", fontWeight: "500" },
+              ],
+              "mono-sm": [
+                "12px",
+                { lineHeight: "16px", letterSpacing: "0.5px", fontWeight: "500" },
+              ],
+            },
+            transitionDuration: {
+              "state-change": "120ms",
+              "surface-enter": "200ms",
+              "surface-exit": "150ms",
+            },
+            transitionDelay: {
+              "state-change": "0ms",
+              "surface-enter": "0ms",
+              "surface-exit": "0ms",
+            },
+            transitionTimingFunction: {
+              "state-change": "ease-out",
+              "surface-enter": "cubic-bezier(0.2, 0, 0, 1)",
+              "surface-exit": "cubic-bezier(0.3, 0, 1, 1)",
+            },
+          },
+        },
+      };
+      if (typeof module !== "undefined") module.exports = globalThis.tailwind.config;
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700;800&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined,
+      .material-symbols-rounded,
+      .material-symbols-sharp,
+      .material-icons {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      [hidden] {
+        display: none !important;
+      }
+
+      .dot-grid-canvas {
+        background-image: radial-gradient(#d1d5db 1px, transparent 1px);
+        background-size: 20px 20px;
+      }
+      .lime-card-surface {
+        background: linear-gradient(135deg, #a4e856 0%, #78c83c 62%, #5bb026 100%);
+      }
+
+      @keyframes fadeSlideUp {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes spinSlow {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes pulseBar {
+        0%,
+        100% {
+          opacity: 0.7;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+      .animate-enter {
+        animation: fadeSlideUp 280ms cubic-bezier(0.2, 0, 0, 1) both;
+      }
+      .animate-enter-delay {
+        animation: fadeSlideUp 320ms cubic-bezier(0.2, 0, 0, 1) 90ms both;
+      }
+      .animate-spin-icon {
+        animation: spinSlow 800ms linear infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .animate-enter,
+        .animate-enter-delay,
+        .animate-spin-icon {
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="bg-light-background text-light-on-background font-body antialiased">
+    <div
+      class="min-h-[1024px] grid grid-cols-1 lg:grid-cols-12"
+      data-stitch-vh="min-h-[1024px]===min-h-screen"
+    >
+      <!-- Left Split: Authentication Form -->
+      <main
+        class="lg:col-span-6 bg-light-surface-bright flex flex-col justify-between p-gutter-xl sm:p-page-pad lg:px-14 lg:py-10 border-b lg:border-b-0 lg:border-r border-light-outline-variant"
+      >
+        <!-- Top Navigation Bar -->
+        <header class="flex items-center justify-between gap-gutter-md">
+          <a
+            href="#prototype-index"
+            class="inline-flex items-center gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+              >arrow_back</span
+            >
+            <span data-design-text-token="label-md" class="font-body text-label-md"
+              >Prototype index</span
+            >
+          </a>
+
+          <div class="flex items-center gap-gutter-sm">
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant"
+            >
+              <span class="w-2 h-2 rounded-full bg-lime-accent" aria-hidden="true"></span>
+              <span
+                data-design-text-token="mono-sm"
+                class="font-mono text-mono-sm text-light-on-surface-variant"
+                >/admin/login</span
+              >
+            </span>
+          </div>
+        </header>
+
+        <!-- Centered Auth Form Container -->
+        <section
+          class="w-full max-w-[400px] mx-auto my-10 flex flex-col gap-gutter-xl animate-enter"
+          aria-labelledby="login-heading"
+        >
+          <!-- Lock Badge + Heading -->
+          <div class="flex flex-col gap-gutter-md">
+            <div
+              class="w-11 h-11 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-primary"
+              aria-hidden="true"
+            >
+              <span class="material-symbols-outlined text-[22px]">lock</span>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs">
+              <h1
+                id="login-heading"
+                data-design-text-token="headline-lg"
+                class="font-headline text-headline-lg text-light-on-surface"
+              >
+                Welcome back
+              </h1>
+              <p
+                data-design-text-token="body-md"
+                class="font-body text-body-md text-light-on-surface-variant"
+              >
+                Sign in to your StaticCloud console.
+              </p>
+            </div>
+          </div>
+
+          <!-- Top-Level Error / Lockout Banner -->
+          <div
+            id="auth-error-banner"
+            role="alert"
+            aria-live="assertive"
+            hidden
+            class="bg-light-error-container border border-light-error rounded-md p-3.5 flex items-start gap-gutter-md"
+          >
+            <span
+              class="material-symbols-outlined text-[20px] text-light-on-error-container shrink-0 mt-0.5"
+              aria-hidden="true"
+              >error</span
+            >
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <p
+                id="auth-error-title"
+                data-design-text-token="label-md"
+                class="font-body text-label-md text-light-on-error-container"
+              >
+                Account temporarily locked
+              </p>
+              <p
+                id="auth-error-detail"
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-light-on-error-container"
+              >
+                Too many failed sign-in attempts. Try again in
+                <span id="lockout-timer" class="font-mono tabular-nums">14m 52s</span> or
+                contact your workspace admin.
+              </p>
+            </div>
+          </div>
+
+          <!-- Sign-in Form -->
+          <form id="login-form" class="flex flex-col gap-gutter-lg" novalidate>
+            <!-- Username Field -->
+            <div class="flex flex-col gap-gutter-xs">
+              <label
+                for="username-input"
+                data-design-text-token="label-md"
+                class="font-body text-label-md text-light-on-surface"
+              >
+                Username
+              </label>
+              <input
+                id="username-input"
+                name="username"
+                type="text"
+                autocomplete="username"
+                placeholder="ops.alice"
+                aria-describedby="username-error"
+                class="w-full h-11 px-3.5 rounded-md bg-light-surface-bright border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change"
+              />
+              <p
+                id="username-error"
+                role="alert"
+                hidden
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-light-error flex items-center gap-1"
+              >
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true"
+                  >info</span
+                >
+                <span>Enter your StaticCloud operator username (e.g. ops.alice).</span>
+              </p>
+            </div>
+
+            <!-- Password Field with Show/Hide Toggle -->
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <label
+                  for="password-input"
+                  data-design-text-token="label-md"
+                  class="font-body text-label-md text-light-on-surface"
+                >
+                  Password
+                </label>
+                <a
+                  href="#reset-password"
+                  data-design-text-token="label-sm"
+                  class="font-body text-label-sm text-light-on-surface-variant hover:text-light-primary transition-colors duration-state-change"
+                >
+                  Forgot password?
+                </a>
+              </div>
+              <div class="relative flex items-center">
+                <input
+                  id="password-input"
+                  name="password"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Enter your password"
+                  aria-describedby="password-error"
+                  class="w-full h-11 pl-3.5 pr-11 rounded-md bg-light-surface-bright border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change"
+                />
+                <button
+                  id="toggle-password-btn"
+                  type="button"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                  class="absolute right-1.5 inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change"
+                >
+                  <span
+                    id="toggle-password-icon"
+                    class="material-symbols-outlined text-[19px]"
+                    aria-hidden="true"
+                    >visibility</span
+                  >
+                </button>
+              </div>
+              <p
+                id="password-error"
+                role="alert"
+                hidden
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-light-error flex items-center gap-1"
+              >
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true"
+                  >info</span
+                >
+                <span>Password must be at least 8 characters.</span>
+              </p>
+            </div>
+
+            <!-- Primary Submit Button -->
+            <!-- COMPONENT: button-primary -->
+            <button
+              id="sign-in-btn"
+              data-component-id="button-primary"
+              data-component-type="button"
+              data-component-variant="primary"
+              type="submit"
+              class="w-full h-11 mt-1 inline-flex items-center justify-center gap-gutter-sm bg-ink-cta text-on-ink-cta px-5 rounded-md transition-colors duration-state-change ease-state-change hover:bg-light-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <svg
+                id="sign-in-spinner"
+                hidden
+                class="w-4 h-4 animate-spin-icon text-on-ink-cta"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle
+                  class="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="3"
+                ></circle>
+                <path
+                  class="opacity-90"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"
+                ></path>
+              </svg>
+              <span
+                id="sign-in-label"
+                data-design-text-token="label-lg"
+                class="font-body text-label-lg"
+                >Sign in</span
+              >
+            </button>
+          </form>
+
+          <!-- Signed-out Access Note -->
+          <p
+            data-design-text-token="body-sm"
+            class="font-body text-body-sm text-light-on-surface-variant text-center"
+          >
+            Signed-out operators only. Sessions are audited and expire after 12 hours of
+            inactivity.
+          </p>
+        </section>
+
+        <!-- Prototype State Inspector Footer -->
+        <footer
+          class="flex flex-wrap items-center justify-between gap-gutter-md pt-4 border-t border-light-outline-variant"
+        >
+          <span
+            data-design-text-token="label-sm"
+            class="font-body text-label-sm text-light-on-surface-variant"
+            >Preview states:</span
+          >
+          <div
+            class="flex flex-wrap items-center gap-gutter-xs"
+            role="group"
+            aria-label="Auth state switcher"
+          >
+            <button
+              type="button"
+              data-state-trigger="default"
+              class="state-pill px-2.5 py-1 rounded-full border border-light-outline-variant bg-light-surface-container-low text-label-sm text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change"
+            >
+              Default
+            </button>
+            <button
+              type="button"
+              data-state-trigger="field-errors"
+              class="state-pill px-2.5 py-1 rounded-full border border-light-outline-variant bg-light-surface-bright text-label-sm text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change"
+            >
+              Field errors
+            </button>
+            <button
+              type="button"
+              data-state-trigger="submitting"
+              class="state-pill px-2.5 py-1 rounded-full border border-light-outline-variant bg-light-surface-bright text-label-sm text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change"
+            >
+              Submitting
+            </button>
+            <button
+              type="button"
+              data-state-trigger="lockout"
+              class="state-pill px-2.5 py-1 rounded-full border border-light-outline-variant bg-light-surface-bright text-label-sm text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change"
+            >
+              Lockout banner
+            </button>
+          </div>
+        </footer>
+      </main>
+
+      <!-- Right Split: StaticCloud Brand & Console Showcase -->
+      <aside
+        class="lg:col-span-6 bg-light-background dot-grid-canvas flex flex-col justify-center p-gutter-xl sm:p-page-pad lg:p-14"
+      >
+        <div
+          class="w-full max-w-[500px] mx-auto flex flex-col gap-gutter-xl animate-enter-delay"
+        >
+          <!-- Brand Wordmark + Live Status Pill -->
+          <div class="flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-2">
+              <span
+                class="font-headline text-headline-md text-light-on-surface tracking-tight"
+                >StaticCloud</span
+              >
+              <span
+                class="inline-block w-2.5 h-2.5 rounded-full bg-lime-accent"
+                aria-hidden="true"
+              ></span>
+            </div>
+            <span
+              class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-light-surface-bright border border-light-outline-variant"
+            >
+              <span
+                class="w-2 h-2 rounded-full bg-light-primary-container"
+                aria-hidden="true"
+              ></span>
+              <span
+                data-design-text-token="label-sm"
+                class="font-body text-label-sm text-light-on-surface"
+                >All 48 edge nodes healthy</span
+              >
+            </span>
+          </div>
+
+          <!-- Console Telemetry Bento Card -->
+          <article
+            class="bg-light-surface-bright border border-light-outline-variant rounded-xl p-card-pad flex flex-col gap-gutter-lg"
+          >
+            <header class="flex items-start justify-between gap-gutter-md">
+              <div>
+                <h2
+                  data-design-text-token="title-lg"
+                  class="font-headline text-title-lg text-light-on-surface"
+                >
+                  Console telemetry
+                </h2>
+                <p
+                  data-design-text-token="body-sm"
+                  class="font-body text-body-sm text-light-on-surface-variant"
+                >
+                  Global control plane · Last 7 days
+                </p>
+              </div>
+              <span
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-label-sm text-light-primary tabular-nums"
+              >
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true"
+                  >trending_up</span
+                >
+                <span>99.98%</span>
+              </span>
+            </header>
+
+            <div class="grid grid-cols-3 gap-gutter-md">
+              <div
+                class="bg-light-surface-container-low rounded-lg p-3 flex flex-col gap-1"
+              >
+                <span
+                  data-design-text-token="body-sm"
+                  class="font-body text-body-sm text-light-on-surface-variant"
+                  >P95 latency</span
+                >
+                <span
+                  data-design-text-token="headline-md"
+                  class="font-headline text-headline-md text-light-on-surface tabular-nums"
+                  >14ms</span
+                >
+              </div>
+              <div
+                class="bg-light-surface-container-low rounded-lg p-3 flex flex-col gap-1"
+              >
+                <span
+                  data-design-text-token="body-sm"
+                  class="font-body text-body-sm text-light-on-surface-variant"
+                  >Deployments</span
+                >
+                <span
+                  data-design-text-token="headline-md"
+                  class="font-headline text-headline-md text-light-on-surface tabular-nums"
+                  >1,284</span
+                >
+              </div>
+              <div
+                class="bg-light-surface-container-low rounded-lg p-3 flex flex-col gap-1"
+              >
+                <span
+                  data-design-text-token="body-sm"
+                  class="font-body text-body-sm text-light-on-surface-variant"
+                  >Cache hit</span
+                >
+                <span
+                  data-design-text-token="headline-md"
+                  class="font-headline text-headline-md text-light-on-surface tabular-nums"
+                  >97.4%</span
+                >
+              </div>
+            </div>
+
+            <!-- Mini Bar Visualization -->
+            <div
+              class="flex items-end justify-between gap-2 h-24 pt-2 border-t border-light-outline-variant"
+              aria-hidden="true"
+            >
+              <div class="flex-1 flex flex-col items-center gap-1.5">
+                <div class="w-full h-10 rounded-sm bg-light-surface-container"></div>
+                <span class="text-label-sm text-light-on-surface-variant">Mon</span>
+              </div>
+              <div class="flex-1 flex flex-col items-center gap-1.5">
+                <div class="w-full h-12 rounded-sm bg-light-surface-container"></div>
+                <span class="text-label-sm text-light-on-surface-variant">Tue</span>
+              </div>
+              <div class="flex-1 flex flex-col items-center gap-1.5">
+                <div class="w-full h-16 rounded-sm bg-lime-accent"></div>
+                <span class="text-label-sm text-light-on-surface">Wed</span>
+              </div>
+              <div class="flex-1 flex flex-col items-center gap-1.5">
+                <div class="w-full h-11 rounded-sm bg-light-surface-container"></div>
+                <span class="text-label-sm text-light-on-surface-variant">Thu</span>
+              </div>
+              <div class="flex-1 flex flex-col items-center gap-1.5">
+                <div class="w-full h-14 rounded-sm bg-light-surface-container"></div>
+                <span class="text-label-sm text-light-on-surface-variant">Fri</span>
+              </div>
+              <div class="flex-1 flex flex-col items-center gap-1.5">
+                <div class="w-full h-9 rounded-sm bg-light-surface-container"></div>
+                <span class="text-label-sm text-light-on-surface-variant">Sat</span>
+              </div>
+              <div class="flex-1 flex flex-col items-center gap-1.5">
+                <div class="w-full h-12 rounded-sm bg-light-surface-container"></div>
+                <span class="text-label-sm text-light-on-surface-variant">Sun</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Zero-Trust Security Card (ACRU Lime Card Language) -->
+          <article
+            class="lime-card-surface text-light-on-primary-container rounded-xl p-card-pad flex flex-col gap-gutter-md"
+          >
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span
+                data-design-text-token="label-md"
+                class="font-body text-label-md text-light-on-primary-container"
+                >Zero-trust operator access</span
+              >
+              <span
+                class="material-symbols-outlined text-[20px] text-light-on-primary-container"
+                aria-hidden="true"
+                >verified_user</span
+              >
+            </div>
+            <p
+              data-design-text-token="title-lg"
+              class="font-headline text-title-lg text-light-on-primary-container text-balance"
+            >
+              Adaptive lockout protection and hardware-backed audit logs enabled.
+            </p>
+            <div class="flex items-center justify-between pt-1">
+              <span
+                data-design-text-token="mono-sm"
+                class="font-mono text-mono-sm text-light-on-primary-container"
+                >SOC 2 Type II · TLS 1.3</span
+              >
+              <span
+                data-design-text-token="label-sm"
+                class="font-body text-label-sm text-light-on-primary-container"
+                >StaticCloud v2.4</span
+              >
+            </div>
+          </article>
+        </div>
+      </aside>
+    </div>
+
+    <script>
+      (function () {
+        var form = document.getElementById("login-form");
+        var usernameInput = document.getElementById("username-input");
+        var passwordInput = document.getElementById("password-input");
+        var usernameError = document.getElementById("username-error");
+        var passwordError = document.getElementById("password-error");
+        var errorBanner = document.getElementById("auth-error-banner");
+        var errorTitle = document.getElementById("auth-error-title");
+        var errorDetail = document.getElementById("auth-error-detail");
+        var signInBtn = document.getElementById("sign-in-btn");
+        var signInSpinner = document.getElementById("sign-in-spinner");
+        var signInLabel = document.getElementById("sign-in-label");
+        var togglePwBtn = document.getElementById("toggle-password-btn");
+        var togglePwIcon = document.getElementById("toggle-password-icon");
+        var statePills = document.querySelectorAll(".state-pill");
+
+        var failedAttempts = 0;
+
+        // Password show/hide toggle
+        if (togglePwBtn && passwordInput && togglePwIcon) {
+          togglePwBtn.addEventListener("click", function () {
+            var isHidden = passwordInput.type === "password";
+            passwordInput.type = isHidden ? "text" : "password";
+            togglePwBtn.setAttribute("aria-pressed", String(isHidden));
+            togglePwBtn.setAttribute(
+              "aria-label",
+              isHidden ? "Hide password" : "Show password",
+            );
+            togglePwIcon.textContent = isHidden ? "visibility_off" : "visibility";
+          });
+        }
+
+        function setFieldInvalid(input, errorEl, invalid) {
+          if (!input || !errorEl) return;
+          errorEl.hidden = !invalid;
+          input.setAttribute("aria-invalid", String(invalid));
+          if (invalid) {
+            input.classList.add("border-light-error");
+            input.classList.remove("border-light-outline-variant");
+          } else {
+            input.classList.remove("border-light-error");
+            input.classList.add("border-light-outline-variant");
+          }
+        }
+
+        function applyState(state) {
+          // Reset
+          setFieldInvalid(usernameInput, usernameError, false);
+          setFieldInvalid(passwordInput, passwordError, false);
+          errorBanner.hidden = true;
+          signInBtn.disabled = false;
+          signInSpinner.hidden = true;
+          signInLabel.textContent = "Sign in";
+
+          statePills.forEach(function (pill) {
+            var active = pill.getAttribute("data-state-trigger") === state;
+            pill.classList.toggle("bg-light-surface-container-low", active);
+            pill.classList.toggle("text-light-on-surface", active);
+            pill.classList.toggle("bg-light-surface-bright", !active);
+            pill.classList.toggle("text-light-on-surface-variant", !active);
+          });
+
+          if (state === "field-errors") {
+            setFieldInvalid(usernameInput, usernameError, true);
+            setFieldInvalid(passwordInput, passwordError, true);
+          } else if (state === "submitting") {
+            signInBtn.disabled = true;
+            signInSpinner.hidden = false;
+            signInLabel.textContent = "Signing in...";
+          } else if (state === "lockout") {
+            errorTitle.textContent = "Account temporarily locked";
+            errorDetail.innerHTML =
+              'Too many failed sign-in attempts. Try again in <span id="lockout-timer" class="font-mono tabular-nums">14m 52s</span> or contact your workspace admin.';
+            errorBanner.hidden = false;
+            signInBtn.disabled = true;
+          }
+        }
+
+        statePills.forEach(function (pill) {
+          pill.addEventListener("click", function () {
+            applyState(pill.getAttribute("data-state-trigger"));
+          });
+        });
+
+        // Form submission handler
+        if (form) {
+          form.addEventListener("submit", function (e) {
+            e.preventDefault();
+            var u = (usernameInput.value || "").trim();
+            var p = passwordInput.value || "";
+
+            var uInvalid = u.length === 0;
+            var pInvalid = p.length < 8;
+
+            setFieldInvalid(usernameInput, usernameError, uInvalid);
+            setFieldInvalid(passwordInput, passwordError, pInvalid);
+
+            if (uInvalid || pInvalid) {
+              return;
+            }
+
+            applyState("submitting");
+
+            setTimeout(function () {
+              failedAttempts += 1;
+              if (failedAttempts >= 3) {
+                applyState("lockout");
+              } else {
+                applyState("default");
+                errorTitle.textContent = "Invalid username or password";
+                errorDetail.textContent =
+                  "Check your credentials and try again. (" +
+                  (3 - failedAttempts) +
+                  " attempts remaining before temporary lockout.)";
+                errorBanner.hidden = false;
+              }
+            }, 700);
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>
