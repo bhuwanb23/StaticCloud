@@ -240,4 +240,23 @@ describe("website validation (4.5)", () => {
     expect(report.errors).toEqual([]);
     expect(report.warnings.map((w) => w.code)).not.toContain("referenced_asset_missing");
   });
+
+  it("warns on sensitive files swept into the archive (never served, still stored)", async () => {
+    await writeSite({
+      "index.html": "<html>ok</html>",
+      ".env": "API_KEY=secret",
+      ".env.example": "API_KEY=",
+      ".git/config": "[core]",
+      "certs/server.pem": "pem",
+    });
+    const report = await validate();
+    expect(report.errors).toEqual([]);
+    const flagged = report.warnings
+      .filter((w) => w.code === "sensitive_file_included")
+      .map((w) => w.path);
+    expect(flagged).toEqual(
+      expect.arrayContaining([".env", ".git/config", "certs/server.pem"]),
+    );
+    expect(flagged).not.toContain(".env.example");
+  });
 });

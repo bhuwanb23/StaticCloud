@@ -8,7 +8,10 @@ made by QA — "fix reference" describes the working-tree change for the
 user's commit.
 
 **Summary: P0 = 0 open, P1 = 0 open.** AC-17 (no P0/P1 remain) is met.
-Open items are P4 only.
+Open items are P4 only. Pitfall sweep (2026-12-31) added DEFECT-016…020:
+016–019 fixed + verified, 020 open (P4 informational) — see
+`docs/reports/pitfall_sweep_report.md`. DEFECT-021 (fresh upstream
+`glob` advisories, P3) also open; safe in-range fixes applied.
 
 ---
 
@@ -117,6 +120,50 @@ Open items are P4 only.
 - **Module:** hosting asset resolution (manifest-bound) · **Environment:** live hunt probe
 - **Reproduction:** `GET /sites/<slug>/INDEX.HTML` → 404 (custom 404 page when provided) although `index.html` exists; manifest paths match exactly-case.
 - **Severity:** P4 informational (correct-by-design exact matching; user surprise when links/assets differ in case from deployed filenames) · **Status: Open (documentation alignment).** User guide notes filenames deploy case-preserved and links must match case.
+
+## DEFECT-016 — Hosting ignored HTTP Range requests (no 206 support)
+
+- **Module:** `apps/api/src/hosting/routes.ts`, `apps/api/src/storage/filesystem.ts` · **Environment:** live pitfall probe (compiled API, path + isolated modes, 2026-12-31)
+- **Reproduction:** `Range: bytes=100-199`, suffix (`bytes=-50`), and unsatisfiable ranges on a 100,000-byte media file all returned **200 with the full body**; no `Accept-Ranges`/`Content-Range` headers.
+- **Expected:** single-range 206 with `Content-Range` (RFC 9110 §14), 416 for unsatisfiable ranges — `<video>` seeking and resumable downloads depend on it. **Actual:** always 200 full-body (players fall back to full download or fail to seek past buffered data).
+- **Severity:** P2 (major media-playback feature absent; no correctness/security risk — browsers served whole file) · **Root cause:** no Range parsing anywhere in the hosting path.
+- **Fix:** `parseSingleRange` in `routes.ts` (valid single range → identity 206 sliced stream via ranged `createReadStream`; unsatisfiable → 416 `bytes */<size>`; malformed/multi/backwards → ignored, 200), `Accept-Ranges: bytes` on responses, Range forces identity encoding, HEAD unaffected. **Verification:** new `apps/api/src/hosting/hosting-range.test.ts` (7 tests: slice/suffix/open-ended/416/ignored-forms/gzip-forced-identity/HEAD). **Status: Fixed + verified (pitfall sweep, 2026-12-31).**
+
+## DEFECT-017 — `/.well-known/` discovery paths 404 on tenant origins
+
+- **Module:** `apps/api/src/hosting/asset-resolver.ts` (`normalizeRelativePath`) · **Environment:** live pitfall probe (both modes)
+- **Reproduction:** deploy `.well-known/security.txt`; `GET /.well-known/security.txt` → 404 although the file is in the release manifest.
+- **Expected:** RFC 8615 well-known URIs served (`security.txt`, `apple-app-site-association`, …). **Actual:** every dot-segment rejected by the traversal guard.
+- **Severity:** P3 (standards-discovery breakage; no security impact — the rejection errs safe) · **Root cause:** blanket dotfile-segment rejection with no well-known exception.
+- **Fix:** allow exactly `.well-known` as the **first** segment only; all other dot-segments (`.env`, `.git`, later-position `.well-known`) stay rejected. **Verification:** `hosting-range.test.ts` well-known case (200 for `security.txt`, 404 for `.env`). **Status: Fixed + verified (pitfall sweep, 2026-12-31).**
+
+## DEFECT-018 — `.env`/`.git`/key files swept into uploads were stored silently
+
+- **Module:** `apps/api/src/deployments/website-validation.ts` · **Environment:** live pitfall probe (archive with `.git/config` + `.env`)
+- **Reproduction:** archive containing `.git/config` and `.env` **published**; both files stored at rest inside the release (and therefore in backups) with the planted secret content intact. Serving stayed correct (404 — dotfile segments rejected), so the risk is silent secret-at-rest + backup exposure, not web disclosure.
+- **Severity:** P3 (secret hygiene; operator error made invisible) · **Root cause:** structural validation ignored sensitive filenames outside the reserved-manifest check.
+- **Fix:** warning-only `sensitive_file_included` finding per offending file (`.env`/`.env.*` except `.example`/`.sample`, any `.git` segment, `*.pem`/`*.key`, `id_rsa*`); publish still succeeds (files never served), operator is told to rebuild the archive. **Verification:** `website-validation.test.ts` sensitive-files case. **Status: Fixed + verified (pitfall sweep, 2026-12-31).**
+
+## DEFECT-019 — Dual instance on one `DATA_ROOT` failed silently (unready, no guidance)
+
+- **Module:** `apps/api/src/app.ts` (recovery-critical logging), `apps/api/src/storage/writer-lock.ts` · **Environment:** live pitfall probe (two compiled instances, same `DATA_ROOT`)
+- **Reproduction:** instance B against instance A's `DATA_ROOT` → B stays unready indefinitely (readiness 503). Behavior is fail-safe (`.writer.lock` refuses the second writer; A unaffected), but the only log was the generic "critical integrity problems" line at error level — invisible at `LOG_LEVEL=silent`, unactionable at any level about _why_ or what to do.
+- **Severity:** P3 (operator-UX; fail-safe correct, diagnosis painful) · **Root cause:** critical-branch logging did not special-case the writer-lock refusal.
+- **Fix:** when recovery criticals contain `Writer lock refused`, log an explicit error: another process owns this `DATA_ROOT`, stop it first, never run two instances on one `DATA_ROOT`, this instance stays unready by design. Lock semantics unchanged. **Verification:** live dual-instance re-probe — B logs the line and remains unready; A unaffected. **Status: Fixed + verified (pitfall sweep, 2026-12-31).**
+
+## DEFECT-020 — File requested with trailing slash serves the file (duplicate URL)
+
+- **Module:** hosting asset resolution · **Environment:** live pitfall probe (both modes)
+- **Reproduction:** `GET /assets/app.js/` → **200 serving the file** (no redirect to the canonical slash-less URL).
+- **Expected:** either redirect or 404 (canonical hosts redirect). **Actual:** duplicate-URL 200 — benign (same bytes, same headers) but two URLs for one asset.
+- **Severity:** P4 informational (no incorrect content served; possible cache/SEO duplication noise) · **Status: Open (backlog).** Candidate fix: treat a trailing slash after a manifest file match as not-found (or 301); deferred — behavior is harmless and changing resolution semantics needs its own probe pass.
+
+## DEFECT-021 — Fresh `glob`/`minimatch` advisories via `@fastify/static` (appeared mid-gate)
+
+- **Module:** dependencies (`@fastify/static` 11.0.0 → `glob` 14.0.9; `minimatch`, `@isaacs/nonrecursive-glob-match`) · **Environment:** registry (advisories published after the previous gate's clean audit; dependency tree untouched by this sweep)
+- **Reproduction:** `npm audit` → 4 moderate: `minimatch` GHSA-p9q2-3w37-w9wr / GHSA-69rp-mmxg-f33g / GHSA-x3pc-7mcg-p4r2 (CPU/memory DoS), `@isaacs/nonrecursive-glob-match` GHSA-69rp-mmxg-f33g, `glob` GHSA-ph72-6qx5-m2gq / GHSA-w4g8-mp59-hhc3 (ignore-pattern bypasses).
+- **Severity:** P3 (denial-of-service class against glob pattern processing; `@fastify/static` globs only the operator-configured web-dist tree with fixed patterns — no attacker-controlled patterns in tested paths) · **Root cause:** upstream advisories against `glob` ≤ 15.0.13; `@fastify/static@11` declares a glob range resolving to 14.0.9.
+- **Fix:** non-breaking `npm audit fix` applied (minimatch + glob-match chains patched in-range: 4 → 2). Residual `glob` fix requires either an upstream `@fastify/static` release allowing patched glob, a breaking downgrade to `@fastify/static@7.0.4` (incompatible with Fastify 5), or an off-range npm `overrides` pin — all operator decisions, none safe-blind. **Status: Open (backlog):** bump `@fastify/static` when upstream ships a patched-glob release; re-run `npm audit` at each gate.
 
 ## Environmental observations (not product defects)
 

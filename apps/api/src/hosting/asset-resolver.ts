@@ -98,7 +98,16 @@ export function normalizeRelativePath(raw: string): string | null {
   for (const segment of raw.split("/")) {
     if (segment === "" || segment === ".") continue;
     if (segment === "..") return null;
-    if (segment.startsWith(".")) return null;
+    // RFC 8615: /.well-known/ carries public discovery metadata
+    // (security.txt, app-link associations) — the one permitted
+    // dot-segment, only as the first segment. Every other dotfile
+    // segment (.env, .git, ...) stays rejected everywhere.
+    if (
+      segment.startsWith(".") &&
+      !(segment === ".well-known" && segments.length === 0)
+    ) {
+      return null;
+    }
     if (segment.includes(":")) return null;
     segments.push(segment);
   }

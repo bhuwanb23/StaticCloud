@@ -243,6 +243,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
           { critical: report.critical, module: "storage", operation: "recovery" },
           "Storage recovery reported critical integrity problems",
         );
+        if (
+          report.critical.some((critical) => critical.includes("Writer lock refused"))
+        ) {
+          app.log.error(
+            { module: "storage", operation: "writer-lock" },
+            "Another StaticCloud process owns this DATA_ROOT. Stop the other instance before starting this one; never run two instances on one DATA_ROOT. This instance stays unready by design.",
+          );
+        }
       }
       if (report.warnings.length > 0) {
         app.log.warn(

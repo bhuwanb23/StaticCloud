@@ -218,10 +218,13 @@ export class StorageFilesystem {
   /** Stream a file without buffering it fully in memory. Caller must have resolved the path. */
   async createReadStream(
     candidate: string,
-    options: { rejectSymlinks?: boolean } = {},
+    options: { rejectSymlinks?: boolean; start?: number; end?: number } = {},
   ): Promise<ReadStream> {
     const safe = await this.assertSafeExistingPath(candidate, this.rootDir, options);
-    return createReadStream(safe);
+    return createReadStream(safe, {
+      ...(options.start !== undefined ? { start: options.start } : {}),
+      ...(options.end !== undefined ? { end: options.end } : {}),
+    });
   }
 
   async writeTextExclusive(candidate: string, content: string): Promise<void> {

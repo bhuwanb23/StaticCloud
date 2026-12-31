@@ -59,6 +59,39 @@ function errorServices(
   return { resolver: hosting.resolver, filesystem: app.storage.filesystem };
 }
 
+type ParsedRange = { start: number; end: number } | "unsatisfiable";
+
+/**
+ * Single-range parser (RFC 9110 §14.2): returns null to ignore the
+ * header (missing, malformed, multi-range, backwards, zero-length
+ * suffix) and full-body 200 semantics; "unsatisfiable" for a
+ * well-formed range outside the representation size (→ 416).
+ */
+function parseSingleRange(
+  header: string | string[] | undefined,
+  size: number,
+): ParsedRange | null {
+  const raw = (Array.isArray(header) ? header[0] : header)?.trim();
+  if (!raw) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(raw);
+  if (!match) return null;
+  const [, startStr, endStr] = match;
+  if (startStr === "" && endStr === "") return null;
+  if (size === 0) return "unsatisfiable";
+  if (startStr === "") {
+    const suffix = Number(endStr);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return null;
+    return { start: Math.max(0, size - suffix), end: size - 1 };
+  }
+  const start = Number(startStr);
+  if (!Number.isSafeInteger(start)) return null;
+  if (start >= size) return "unsatisfiable";
+  if (endStr === "") return { start, end: size - 1 };
+  const end = Number(endStr);
+  if (!Number.isSafeInteger(end) || end < start) return null;
+  return { start, end: Math.min(end, size - 1) };
+}
+
 async function handleSiteRequest(
   app: FastifyInstance,
   hosting: HostingServices,
@@ -271,13 +304,20 @@ async function handleSiteRequest(
   const contentType = contentTypeFor(resolved.relativePath);
   // HEAD stays identity: no body is sent, so no compression CPU is spent.
   // Phase 5.6: per-project compression toggle gates negotiation entirely.
-  const encoding =
+  let encoding =
     request.method === "GET" && policy.compressionEnabled
       ? negotiateEncoding(request.headers["accept-encoding"], {
           contentType,
           size: resolved.entry.size,
         })
       : "identity";
+  // Range responses carry identity bytes; a parsable Range (or an
+  // unsatisfiable one, which must still answer 416) forces identity.
+  const range =
+    request.method === "GET"
+      ? parseSingleRange(request.headers.range, resolved.entry.size)
+      : null;
+  if (range !== null) encoding = "identity";
   const etag = etagFor(resolved.entry, encoding);
   // Phase 8.5: mtime comes from the release manifest (recorded at
   // finalize) — no per-request stat. Legacy manifests without the
@@ -295,6 +335,7 @@ async function handleSiteRequest(
     .header("Content-Type", contentType)
     .header("X-Content-Type-Options", "nosniff")
     .header("ETag", etag)
+    .header("Accept-Ranges", "bytes")
     // Non-public sites must never enter shared caches (AUTH-09).
     .header(
       "Cache-Control",
@@ -325,6 +366,46 @@ async function handleSiteRequest(
     })
   ) {
     return reply.code(304).send();
+  }
+
+  // Range: serve the requested byte slice (206) so media players can
+  // seek and downloads can resume; a range outside the representation
+  // answers 416. Garbage/multi-range headers were filtered to null
+  // above and fall through to the normal full-body response.
+  if (range === "unsatisfiable") {
+    reply
+      .code(416)
+      .header("Content-Range", `bytes */${resolved.entry.size}`)
+      .header("Content-Length", "0");
+    return reply.send();
+  }
+  if (range) {
+    let rangeStream;
+    try {
+      rangeStream = await app.storage.filesystem.createReadStream(resolved.absolutePath, {
+        rejectSymlinks: true,
+        start: range.start,
+        end: range.end,
+      });
+    } catch {
+      logHostingFailure(request, "io", {
+        projectId: entry.projectId,
+        slug,
+        status: 503,
+      });
+      return sendHostingIoError(request, reply);
+    }
+    rangeStream.on("error", (error) => {
+      request.log.error(
+        { err: error, module: "hosting", operation: "stream" },
+        "Hosting file stream failed",
+      );
+    });
+    reply
+      .code(206)
+      .header("Content-Range", `bytes ${range.start}-${range.end}/${resolved.entry.size}`)
+      .header("Content-Length", String(range.end - range.start + 1));
+    return reply.send(rangeStream);
   }
 
   if (encoding === "identity") {

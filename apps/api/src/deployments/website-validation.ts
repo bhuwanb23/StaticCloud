@@ -34,6 +34,19 @@ const ENTRY_SCAN_BYTES = 1024 * 1024;
 
 const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg"];
 
+/** Secret/VCS files swept into uploads: stored (never served — the
+ * resolver rejects dotfile segments) but persisted in releases and
+ * backups, so flag them loudly at validation time. */
+function isSensitiveFilePath(relativePath: string): boolean {
+  const parts = relativePath.split("/");
+  if (parts.includes(".git")) return true;
+  const base = parts[parts.length - 1] ?? "";
+  if (base === ".env.example" || base === ".env.sample") return false;
+  if (base === ".env" || base.startsWith(".env.")) return true;
+  if (base.endsWith(".pem") || base.endsWith(".key")) return true;
+  return base === "id_rsa" || base.startsWith("id_rsa.");
+}
+
 export function validationFailureCode(
   report: DeploymentValidationReport,
 ): DeployFailureCode {
@@ -210,6 +223,13 @@ export async function validateWebsite(
       file.size > LARGE_IMAGE_BYTES
     ) {
       warn("large_image", "Image is larger than 5 MiB", file.relativePath);
+    }
+    if (isSensitiveFilePath(file.relativePath)) {
+      warn(
+        "sensitive_file_included",
+        "File looks like a secret or VCS metadata; it will be stored in the release (never served) and included in backups — remove it from the archive",
+        file.relativePath,
+      );
     }
   }
 
