@@ -69,7 +69,7 @@ export function CopyButton({
         });
       }}
       className={cn(
-        "inline-flex size-7 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-surface-3 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none",
+        "inline-flex size-7 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none",
         className,
       )}
     >
@@ -91,7 +91,7 @@ export function LiveUrlActions({
   compact?: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-0.5">
+    <span className="inline-flex items-center gap-0.5 rounded-full border border-line bg-surface px-1 py-0.5">
       <CopyButton text={url} label="Copy live URL" />
       <a
         href={url}
@@ -100,7 +100,7 @@ export function LiveUrlActions({
         aria-label="Open live site in a new tab"
         title="Open live site"
         onClick={(event) => event.stopPropagation()}
-        className="inline-flex size-7 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-surface-3 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
+        className="inline-flex size-7 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
       >
         <ExternalLink className="size-3.5" aria-hidden="true" />
       </a>

@@ -1,6 +1,14 @@
-import { FolderGit2, LayoutGrid, Plus, Search, SearchX, Table2 } from "lucide-react";
+import {
+  ChevronRight,
+  FolderGit2,
+  LayoutGrid,
+  Plus,
+  Search,
+  SearchX,
+  Table2,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { ProjectLifecycleState } from "@staticcloud/shared";
 import { useAuth } from "../../app/auth.js";
 import { ErrorState } from "../../components/feedback/error-state.js";
@@ -68,11 +76,11 @@ const PAGE_SIZE = 12;
 function useViewMode() {
   const [view, setView] = useState<"grid" | "table">(() => {
     try {
-      return window.localStorage.getItem("sc-projects-view") === "table"
-        ? "table"
-        : "grid";
+      return window.localStorage.getItem("sc-projects-view") === "grid"
+        ? "grid"
+        : "table";
     } catch {
-      return "grid";
+      return "table";
     }
   });
   useEffect(() => {
@@ -87,6 +95,7 @@ function useViewMode() {
 
 export function ProjectListPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [view, setView] = useViewMode();
 
@@ -144,27 +153,50 @@ export function ProjectListPage() {
     setSearchParams({}, { replace: true });
   };
 
+  const viewToggleButton = (
+    mode: "grid" | "table",
+    Icon: typeof LayoutGrid,
+    label: string,
+  ) => (
+    <button
+      type="button"
+      aria-pressed={view === mode}
+      aria-label={label}
+      onClick={() => setView(mode)}
+      className={cn(
+        "inline-flex size-8 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+        view === mode
+          ? "bg-ink text-white"
+          : "text-ink-muted hover:bg-bg-subtle hover:text-ink",
+      )}
+    >
+      <Icon className="size-4" aria-hidden="true" />
+    </button>
+  );
+
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Projects</h1>
-          <p className="mt-1 text-sm text-ink-muted">
+    <div className="flex flex-col gap-5 animate-fade-in">
+      <section className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="font-display text-[32px] font-bold leading-tight tracking-tight text-ink">
+            Projects
+          </h1>
+          <p className="text-sm text-ink-muted">
             {pagination
               ? `${pagination.total} project${pagination.total === 1 ? "" : "s"}${hasFilters ? " match your filters" : " you can access"}`
               : "Everything you can deploy and manage"}
           </p>
         </div>
         {canCreate && (
-          <Button asChild>
+          <Button asChild size="lg" className="h-10">
             <Link to="/admin/projects/new">
               <Plus aria-hidden="true" /> New project
             </Link>
           </Button>
         )}
-      </div>
+      </section>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 shadow-card sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint"
@@ -176,7 +208,7 @@ export function ProjectListPage() {
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Search by name, slug or description…"
             aria-label="Search projects"
-            className="pl-9"
+            className="h-11 pl-9"
           />
         </div>
         <NativeSelect
@@ -185,7 +217,7 @@ export function ProjectListPage() {
           onChange={(event) =>
             updateParams({ status: event.target.value || undefined, page: undefined })
           }
-          className="sm:w-44"
+          className="h-11 sm:w-44"
         >
           <option value="">All statuses</option>
           {STATUS_OPTIONS.filter(Boolean).map((status) => (
@@ -200,7 +232,7 @@ export function ProjectListPage() {
           onChange={(event) =>
             updateParams({ sort: event.target.value, page: undefined })
           }
-          className="sm:w-52"
+          className="h-11 sm:w-52"
         >
           {SORT_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
@@ -208,25 +240,13 @@ export function ProjectListPage() {
             </option>
           ))}
         </NativeSelect>
-        <div className="flex gap-1" role="group" aria-label="View mode">
-          <Button
-            variant={view === "grid" ? "primary" : "secondary"}
-            size="icon"
-            aria-pressed={view === "grid"}
-            aria-label="Grid view"
-            onClick={() => setView("grid")}
-          >
-            <LayoutGrid aria-hidden="true" />
-          </Button>
-          <Button
-            variant={view === "table" ? "primary" : "secondary"}
-            size="icon"
-            aria-pressed={view === "table"}
-            aria-label="Table view"
-            onClick={() => setView("table")}
-          >
-            <Table2 aria-hidden="true" />
-          </Button>
+        <div
+          className="flex items-center gap-1 self-start rounded-md border border-line bg-surface p-1 sm:self-center"
+          role="group"
+          aria-label="View mode"
+        >
+          {viewToggleButton("grid", LayoutGrid, "Grid view")}
+          {viewToggleButton("table", Table2, "Table view")}
         </div>
       </div>
 
@@ -236,10 +256,7 @@ export function ProjectListPage() {
           aria-label="Loading projects"
         >
           {[0, 1, 2, 3, 4, 5].map((i) => (
-            <div
-              key={i}
-              className="rounded-xl border border-line bg-surface p-5 shadow-card"
-            >
+            <div key={i} className="rounded-xl border border-line bg-surface p-5">
               <div className="flex items-center gap-3">
                 <Skeleton className="size-11 rounded-lg" />
                 <div className="flex-1 space-y-2">
@@ -294,7 +311,7 @@ export function ProjectListPage() {
             <Link
               key={project.id}
               to={`/admin/projects/${project.id}`}
-              className="group flex flex-col rounded-xl border border-line bg-surface p-5 shadow-card transition-all hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop focus-visible:ring-2 focus-visible:ring-ring outline-none"
+              className="group flex flex-col rounded-xl border border-line bg-surface p-5 transition-colors outline-none hover:bg-bg-subtle focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex items-start gap-3">
                 <ProjectAvatar name={project.name} seed={project.slug} />
@@ -333,18 +350,23 @@ export function ProjectListPage() {
           className={cn(query.isFetching && "opacity-70")}
         >
           <Table>
-            <TableHeader>
-              <TableRow>
+            <TableHeader className="bg-bg-subtle">
+              <TableRow className="hover:bg-bg-subtle">
                 <TableHead>Project</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="hidden md:table-cell">Framework</TableHead>
                 <TableHead className="hidden lg:table-cell">Updated</TableHead>
                 <TableHead className="text-right">Live</TableHead>
+                <TableHead className="w-10" aria-label="" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {items.map((project) => (
-                <TableRow key={project.id}>
+                <TableRow
+                  key={project.id}
+                  className="cursor-pointer hover:bg-bg-subtle"
+                  onClick={() => navigate(`/admin/projects/${project.id}`)}
+                >
                   <TableCell>
                     <Link
                       to={`/admin/projects/${project.id}`}
@@ -380,6 +402,9 @@ export function ProjectListPage() {
                     ) : (
                       <span className="text-xs text-ink-faint">—</span>
                     )}
+                  </TableCell>
+                  <TableCell className="w-10 pr-3">
+                    <ChevronRight className="size-4 text-ink-faint" aria-hidden="true" />
                   </TableCell>
                 </TableRow>
               ))}

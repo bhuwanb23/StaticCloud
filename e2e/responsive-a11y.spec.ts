@@ -20,6 +20,17 @@ interface AxeViolation {
 }
 
 async function runAxe(page: Page): Promise<AxeViolation[]> {
+  // Let finite entrance animations (fade-in on late-mounting content)
+  // finish first: mid-animation opacity blending makes axe report
+  // phantom color-contrast failures. Infinite pulses are excluded.
+  await page
+    .evaluate(async () => {
+      const finite = document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity);
+      await Promise.allSettled(finite.map((a) => a.finished));
+    })
+    .catch(() => undefined);
   // The management CSP is script-src 'self' (Phase 10 hardening), so an
   // inline-injected axe is blocked. Serve axe.min.js same-origin via
   // route interception instead — 'self' allows it, and the server
