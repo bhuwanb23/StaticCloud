@@ -81,10 +81,13 @@ export function PasswordChangeForm({
   idPrefix = "pw",
   onDone,
   submitLabel = "Update password",
+  layout = "stacked",
 }: {
   idPrefix?: string;
   onDone: () => void | Promise<void>;
   submitLabel?: string;
+  /** "columns" puts current/new/confirm side-by-side (account screen). */
+  layout?: "stacked" | "columns";
 }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -149,52 +152,60 @@ export function PasswordChangeForm({
           )}
         </p>
       )}
-      <PasswordInput
-        id={`${idPrefix}-current`}
-        label="Current password"
-        value={current}
-        onChange={setCurrent}
-        autoComplete="current-password"
-        error={fieldErrors.currentPassword}
-      />
-      <div>
+      <div
+        className={
+          layout === "columns" ? "grid items-start gap-4 sm:grid-cols-3" : "space-y-4"
+        }
+      >
         <PasswordInput
-          id={`${idPrefix}-new`}
-          label="New password"
-          value={next}
-          onChange={setNext}
-          autoComplete="new-password"
-          error={fieldErrors.newPassword}
+          id={`${idPrefix}-current`}
+          label="Current password"
+          value={current}
+          onChange={setCurrent}
+          autoComplete="current-password"
+          error={fieldErrors.currentPassword}
         />
-        {next.length > 0 && (
-          <div className="mt-2" aria-hidden="true">
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-              <div
-                className={cn(
-                  "h-full rounded-full transition-all duration-200",
-                  meterTone,
-                )}
-                style={{ width: `${Math.max(8, (score / 5) * 100)}%` }}
-              />
+        <div>
+          <PasswordInput
+            id={`${idPrefix}-new`}
+            label="New password"
+            value={next}
+            onChange={setNext}
+            autoComplete="new-password"
+            error={fieldErrors.newPassword}
+          />
+          {next.length > 0 && (
+            <div className="mt-2" aria-hidden="true">
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-all duration-200",
+                    meterTone,
+                  )}
+                  style={{ width: `${Math.max(8, (score / 5) * 100)}%` }}
+                />
+              </div>
+              <p className="mt-1 text-xs text-ink-faint">
+                At least {PASSWORD_MIN_LENGTH} characters — longer, mixed passwords are
+                stronger.
+              </p>
             </div>
-            <p className="mt-1 text-xs text-ink-faint">
-              At least {PASSWORD_MIN_LENGTH} characters — longer, mixed passwords are
-              stronger.
-            </p>
-          </div>
-        )}
+          )}
+        </div>
+        <PasswordInput
+          id={`${idPrefix}-confirm`}
+          label="Confirm new password"
+          value={confirm}
+          onChange={setConfirm}
+          autoComplete="new-password"
+          error={fieldErrors.confirm}
+        />
       </div>
-      <PasswordInput
-        id={`${idPrefix}-confirm`}
-        label="Confirm new password"
-        value={confirm}
-        onChange={setConfirm}
-        autoComplete="new-password"
-        error={fieldErrors.confirm}
-      />
-      <Button type="submit" loading={submitting} className="h-11 w-full sm:w-auto">
-        {submitLabel}
-      </Button>
+      <div className={cn(layout === "columns" && "flex justify-end")}>
+        <Button type="submit" loading={submitting} className="h-11 w-full sm:w-auto">
+          {submitLabel}
+        </Button>
+      </div>
     </form>
   );
 }

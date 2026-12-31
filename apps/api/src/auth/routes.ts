@@ -225,6 +225,8 @@ export function registerAuthRoutes(
         expiresAt: s.expiresAt,
         idleExpiresAt: s.idleExpiresAt,
         current: s.id === identity.session?.id,
+        ...(s.userAgent ? { userAgent: s.userAgent } : {}),
+        ...(s.ip ? { ip: s.ip } : {}),
       })),
       request.id,
     );

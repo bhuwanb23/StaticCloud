@@ -63,6 +63,10 @@ export const sessionSummarySchema = z.object({
   expiresAt: timestampSchema,
   idleExpiresAt: timestampSchema,
   current: z.boolean(),
+  /** Raw client UA captured at login (older sessions may lack it). */
+  userAgent: z.string().max(500).optional(),
+  /** Client IP captured at login (older sessions may lack it). */
+  ip: z.string().max(100).optional(),
 });
 export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 

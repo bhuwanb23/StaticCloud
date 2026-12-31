@@ -225,7 +225,14 @@ describe("native auth HTTP flows (6.2-6.4)", () => {
     expect(created.statusCode, created.body).toBe(201);
     expect(created.json().data.user.status).toBe("password_change_required");
 
-    const devCookie = cookieOf(await login("newdev", "temporary-pass-1"));
+    const devCookie = cookieOf(
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { "user-agent": "AccountTest/1.0 (Chrome/131)" },
+        payload: { username: "newdev", password: "temporary-pass-1" },
+      }),
+    );
     // Forced-change gate: strict routes reject with 403.
     const strict = await app.inject({
       method: "GET",
@@ -249,6 +256,10 @@ describe("native auth HTTP flows (6.2-6.4)", () => {
       headers: { cookie: devCookie },
     });
     expect(sessions.statusCode).toBe(200);
+    const list = sessions.json().data as Array<Record<string, unknown>>;
+    const current = list.find((session) => session.current === true);
+    expect(current?.userAgent).toBe("AccountTest/1.0 (Chrome/131)");
+    expect(current?.ip).toBe("127.0.0.1");
   });
 
   it("mutations without a CSRF token are rejected; logout revokes", async () => {
