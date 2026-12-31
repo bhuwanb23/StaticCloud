@@ -20,6 +20,7 @@ import {
   getProject,
   getProjectActivity,
   getProjectConfigView,
+  getRelease,
   listMembers,
   listProjectDeployments,
   listProjects,
@@ -43,6 +44,8 @@ export const queryKeys = {
   deploymentStatus: (id: string) => ["deployment-status", id] as const,
   releases: (projectId: string, page: number, pageSize: number) =>
     ["releases", projectId, page, pageSize] as const,
+  releaseFiles: (projectId: string, releaseId: string) =>
+    ["release-files", projectId, releaseId] as const,
   members: (projectId: string) => ["members", projectId] as const,
   activity: (projectId: string, page: number, pageSize: number) =>
     ["activity", projectId, page, pageSize] as const,
@@ -131,6 +134,20 @@ export function useReleases(
       listReleases(projectId as string, { page, pageSize }, signal),
     enabled: enabled && Boolean(projectId),
     staleTime: 10_000,
+  });
+}
+
+/** Release manifest files (deployment detail → Files & manifest tab). */
+export function useReleaseFiles(
+  projectId: string | undefined,
+  releaseId: string | null | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.releaseFiles(projectId ?? "", releaseId ?? ""),
+    queryFn: ({ signal }) => getRelease(projectId as string, releaseId as string, signal),
+    enabled: enabled && Boolean(projectId) && Boolean(releaseId),
+    staleTime: 30_000,
   });
 }
 

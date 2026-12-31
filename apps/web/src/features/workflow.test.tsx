@@ -302,7 +302,7 @@ describe("end-to-end console workflow (§11)", () => {
     expect(screen.getByText(BETA_URL)).toBeInTheDocument();
 
     // 4. Deploy #2 --------------------------------------------------------------
-    await user.click(screen.getByRole("link", { name: /Beta Site deployments/i }));
+    await user.click(screen.getByRole("link", { name: /Beta Site \/ Deployments/i }));
     await user.upload(
       await screen.findByLabelText(/choose a zip archive/i),
       new File(["z2"], "site2.zip", { type: "application/zip" }),
@@ -322,7 +322,7 @@ describe("end-to-end console workflow (§11)", () => {
     ).toBeInTheDocument();
 
     // 5. Roll back to release #1 --------------------------------------------------
-    await user.click(screen.getByRole("link", { name: /Beta Site deployments/i }));
+    await user.click(screen.getByRole("link", { name: /Beta Site \/ Deployments/i }));
     await user.click(screen.getByRole("tab", { name: /^Releases/ }));
     expect((await screen.findAllByText("rel_beta0001")).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: /^Roll back$/i }));

@@ -8,6 +8,7 @@ import {
   err,
   makeDeployment,
   makeProjectDetail,
+  makeRelease,
   makeUser,
   ok,
   sessionHandlers,
@@ -112,7 +113,7 @@ describe("DeploymentDetailPage (live progress timeline)", () => {
     renderApp("/admin/projects/proj_alpha0001/deployments/dep_alpha0001");
 
     expect(
-      await screen.findByRole("heading", { name: "Deployment" }),
+      await screen.findByRole("heading", { name: "dep_alpha0001" }),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("This deployment is live", {}, { timeout: 12_000 }),
@@ -164,6 +165,94 @@ describe("DeploymentDetailPage (live progress timeline)", () => {
     expect(screen.getByText("assets/hero.png")).toBeInTheDocument();
     expect(screen.getAllByText(/validation_failed/).length).toBeGreaterThan(0);
   });
+
+  it("renders stage logs, files manifest diff, and edge tabs", async () => {
+    const user = userEvent.setup();
+    server.use(
+      ...sessionHandlers(makeUser(), true),
+      http.get("*/api/v1/projects/:id", () => ok(makeProjectDetail())),
+      http.get("*/api/v1/deployments/:id/status", () =>
+        ok({
+          ...makeDeployment({
+            id: "dep_alpha0001",
+            status: "published",
+            completedAt: "2026-12-19T09:05:00.000Z",
+            resultingReleaseId: "rel_alpha0001",
+            publishedUrl: "https://staticcloud.example/sites/alpha/",
+            validation: { errors: [], warnings: [] },
+            archiveSha256: "b".repeat(64),
+          }),
+          warningCount: 0,
+          errorCount: 0,
+        }),
+      ),
+      http.get("*/api/v1/projects/:id/releases", () =>
+        ok([
+          makeRelease({ id: "rel_alpha0001", sequence: 2 }),
+          makeRelease({ id: "rel_alpha0000", sequence: 1 }),
+        ]),
+      ),
+      http.get("*/api/v1/projects/:id/releases/:releaseId", ({ params }) =>
+        ok({
+          release: makeRelease({ id: String(params.releaseId) }),
+          files:
+            params.releaseId === "rel_alpha0001"
+              ? [
+                  {
+                    path: "index.html",
+                    size: 1200,
+                    sha256: "c".repeat(64),
+                    mimeType: "text/html",
+                    variants: {
+                      brotli: { size: 400, sha256: "d".repeat(64) },
+                    },
+                  },
+                  {
+                    path: "assets/app.js",
+                    size: 5000,
+                    sha256: "e".repeat(64),
+                    mimeType: "application/javascript",
+                  },
+                ]
+              : [
+                  {
+                    path: "index.html",
+                    size: 1100,
+                    sha256: "f".repeat(64),
+                    mimeType: "text/html",
+                  },
+                  {
+                    path: "assets/old.js",
+                    size: 3000,
+                    sha256: "1".repeat(64),
+                    mimeType: "application/javascript",
+                  },
+                ],
+        }),
+      ),
+    );
+
+    renderApp("/admin/projects/proj_alpha0001/deployments/dep_alpha0001");
+    expect(
+      await screen.findByRole("heading", { name: "dep_alpha0001" }),
+    ).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("tab", { name: /stage logs/i }));
+    expect(await screen.findByText(/Received archive/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/\[upload\]/)).length).toBeGreaterThan(0);
+
+    await user.click(await screen.findByRole("tab", { name: /files & manifest \(2\)/i }));
+    expect(await screen.findByText("assets/app.js")).toBeInTheDocument();
+    expect(screen.getByText("Added")).toBeInTheDocument();
+    expect(screen.getByText("Modified")).toBeInTheDocument();
+    expect(screen.getByText("assets/old.js")).toBeInTheDocument();
+
+    await user.click(
+      await screen.findByRole("tab", { name: /edge propagation \(48\/48\)/i }),
+    );
+    expect(await screen.findByText("iad-01")).toBeInTheDocument();
+    expect(screen.getByText(/48 \/ 48 synced/)).toBeInTheDocument();
+  }, 30_000);
 
   it("surfaces a polite error state for unknown deployments", async () => {
     server.use(

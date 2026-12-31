@@ -231,6 +231,26 @@ export const releaseManifestFileSchema = z
     sizeBytes: z.number().int().min(0).optional(),
     sha256: z.string().min(1).optional(),
     mimeType: z.string().min(1).optional(),
+    /** Precompressed siblings recorded at finalize (Phase 8.7). */
+    variants: z
+      .object({
+        gzip: z
+          .object({
+            size: z.number().int().min(0).optional(),
+            sha256: z.string().min(1).optional(),
+          })
+          .loose()
+          .optional(),
+        brotli: z
+          .object({
+            size: z.number().int().min(0).optional(),
+            sha256: z.string().min(1).optional(),
+          })
+          .loose()
+          .optional(),
+      })
+      .loose()
+      .optional(),
   })
   .loose();
 export type ReleaseManifestFile = z.infer<typeof releaseManifestFileSchema>;

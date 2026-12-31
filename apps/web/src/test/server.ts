@@ -43,6 +43,26 @@ export const defaultHandlers = [
   ),
   http.get("*/api/v1/projects/:id/deployments", () => okJson([])),
   http.get("*/api/v1/projects/:id/releases", () => okJson([])),
+  // Release manifest files (deployment detail → Files & manifest tab).
+  // Tests override with per-release file fixtures when they care.
+  http.get("*/api/v1/projects/:id/releases/:releaseId", ({ params }) =>
+    okJson({
+      release: {
+        schemaVersion: 1,
+        id: params.releaseId,
+        projectId: params.id,
+        status: "published",
+        manifestHash: null,
+        fileCount: 0,
+        totalBytes: 0,
+        createdAt: new Date().toISOString(),
+        publishedAt: new Date().toISOString(),
+        createdBy: "user_test",
+        revision: 1,
+      },
+      files: [],
+    }),
+  ),
   http.get("*/api/v1/projects/:id/members", () =>
     okJson({ ownerId: "user_test", members: [] }),
   ),
