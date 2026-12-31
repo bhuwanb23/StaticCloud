@@ -187,6 +187,7 @@ const UNAUTH_401: Array<{ method: string; path: string }> = [
   { method: "PATCH", path: "/api/v1/projects/:id/members/:userId" },
   { method: "DELETE", path: "/api/v1/projects/:id/members/:userId" },
   { method: "POST", path: "/api/v1/projects/:id/transfer-ownership" },
+  { method: "GET", path: "/api/v1/deployments" },
   { method: "GET", path: "/api/v1/deployments/:id" },
   { method: "GET", path: "/api/v1/deployments/:id/status" },
   { method: "POST", path: "/api/v1/deployments/:id/cancel" },

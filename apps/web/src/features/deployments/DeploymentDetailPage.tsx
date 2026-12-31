@@ -11,6 +11,7 @@ import {
   OctagonX,
   Rocket,
   RotateCcw,
+  ScrollText,
   ShieldCheck,
   TriangleAlert,
   X,
@@ -564,7 +565,7 @@ export function DeploymentDetailPage() {
             </div>
             <p className="mt-1 text-[13px] text-ink-muted">
               Created {formatRelativeTime(deployment.startedAt)} by{" "}
-              {deployment.initiatedBy}
+              {deployment.initiatedByUsername ?? deployment.initiatedBy}
             </p>
           </div>
 
@@ -577,11 +578,11 @@ export function DeploymentDetailPage() {
                   className="h-9"
                   onClick={() => setTab("logs")}
                 >
-                  <FileUp aria-hidden="true" /> View error logs
+                  <ScrollText aria-hidden="true" /> View error logs
                 </Button>
                 <Button asChild size="sm" className="h-9">
                   <Link to={`/admin/projects/${projectId}?tab=deployments`}>
-                    Re-upload bundle
+                    <FileUp aria-hidden="true" /> Re-upload bundle
                   </Link>
                 </Button>
               </>

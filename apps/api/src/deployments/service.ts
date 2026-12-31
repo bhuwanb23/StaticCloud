@@ -6,7 +6,12 @@ import { Transform, Writable, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { FastifyRequest } from "fastify";
 import type {
+  DeploymentCounts,
+  DeploymentGlobalList,
+  DeploymentKind,
   DeploymentMetadata,
+  DeploymentState,
+  DeploymentSummary,
   OwnershipMetadata,
   ProjectMetadata,
   ReleaseMetadata,
@@ -45,6 +50,54 @@ export interface DeploymentQueueLike {
 export interface UploadResult {
   deployment: DeploymentMetadata;
   duplicate: boolean;
+}
+
+export interface ListDeploymentsGlobalQuery {
+  page: number;
+  pageSize: number;
+  /** Canonical DeploymentState, or a group alias: building/published/failed/cancelled. */
+  status?: string;
+  kind?: DeploymentKind;
+  projectId?: string;
+  search?: string;
+  /** API-credential project scope (empty = unrestricted). */
+  credentialProjectIds?: string[];
+}
+
+type DeploymentStatusGroup = "building" | "published" | "failed" | "cancelled";
+
+const BUILDING_STATES: ReadonlySet<DeploymentState> = new Set([
+  "created",
+  "uploading",
+  "uploaded",
+  "queued",
+  "validating",
+  "extracting",
+  "verifying",
+  "preparing",
+  "ready",
+  "publishing",
+]);
+
+/**
+ * Status group for counting/filtering. Terminal states outside the four
+ * display groups (interrupted, rolled_back, superseded) belong to none.
+ */
+function deploymentStatusGroup(status: string | undefined): DeploymentStatusGroup | null {
+  if (!status) return null;
+  if (
+    status === "building" ||
+    status === "published" ||
+    status === "failed" ||
+    status === "cancelled"
+  ) {
+    return status;
+  }
+  if (BUILDING_STATES.has(status as DeploymentState)) return "building";
+  if (status === "published") return "published";
+  if (status === "failed") return "failed";
+  if (status === "cancelled") return "cancelled";
+  return null;
 }
 
 const PROJECT_ID_RE = /^proj_[A-Za-z0-9_-]+$/;
@@ -280,12 +333,147 @@ export class DeploymentService {
         publishedUrl = null;
       }
     }
+    let initiatedByUsername = record.initiatedBy;
+    try {
+      initiatedByUsername = (
+        await this.#storage.repositories.users.get(record.initiatedBy)
+      ).username;
+    } catch {
+      // Initiator record gone — fall back to the raw user ID.
+    }
     return {
       ...record,
       publishedUrl,
       warningCount: record.validation?.warnings.length ?? 0,
       errorCount: record.validation?.errors.length ?? 0,
+      initiatedByUsername,
     };
+  }
+
+  /**
+   * Cross-project deployment list scoped to projects the actor may view
+   * (deployment.view), optionally narrowed to an API credential's project
+   * scope. Status accepts a canonical state or a group alias
+   * (building/published/failed/cancelled). Counts describe the same base
+   * scope (kind/project/search) without the status filter.
+   */
+  async listDeploymentsGlobal(
+    actor: UserMetadata,
+    query: ListDeploymentsGlobalQuery,
+  ): Promise<DeploymentGlobalList> {
+    const repos = this.#storage.repositories;
+
+    // Accessible projects: platform admins pass for every project;
+    // otherwise membership role must grant deployment.view.
+    const accessible = new Map<string, ProjectMetadata>();
+    let page = 1;
+    for (;;) {
+      const { items, pagination } = await repos.projects.list({ page, pageSize: 100 });
+      for (const project of items) {
+        if (
+          query.credentialProjectIds &&
+          query.credentialProjectIds.length > 0 &&
+          !query.credentialProjectIds.includes(project.id)
+        ) {
+          continue;
+        }
+        let ownership: OwnershipMetadata | null = null;
+        try {
+          ownership = await repos.ownership.get(project.id);
+        } catch (error) {
+          if (!isNotFound(error)) throw error;
+        }
+        if (hasProjectPermission(actor, "deployment.view", ownership)) {
+          accessible.set(project.id, project);
+        }
+      }
+      if (page >= pagination.totalPages) break;
+      page += 1;
+    }
+
+    const search = query.search?.trim().toLowerCase();
+    const searchProjectIds = search
+      ? new Set(
+          [...accessible.values()]
+            .filter(
+              (p) =>
+                p.name.toLowerCase().includes(search) ||
+                p.slug.toLowerCase().includes(search),
+            )
+            .map((p) => p.id),
+        )
+      : null;
+
+    const inBaseScope = (d: DeploymentMetadata): boolean =>
+      accessible.has(d.projectId) &&
+      (query.kind === undefined || (d.kind ?? "deploy") === query.kind) &&
+      (query.projectId === undefined || d.projectId === query.projectId) &&
+      (search === undefined ||
+        d.id.toLowerCase().includes(search) ||
+        searchProjectIds?.has(d.projectId) === true);
+
+    const group = deploymentStatusGroup(query.status);
+    const statusFilter = (d: DeploymentMetadata): boolean => {
+      if (!query.status) return true;
+      return group
+        ? deploymentStatusGroup(d.status) === group
+        : d.status === query.status;
+    };
+
+    const countInGroup = (g: DeploymentStatusGroup) =>
+      this.#deployments().list({
+        filter: (d) => inBaseScope(d) && deploymentStatusGroup(d.status) === g,
+        page: 1,
+        pageSize: 1,
+      });
+    const [result, building, published, failed, cancelled, total] = await Promise.all([
+      this.#deployments().list({
+        filter: (d) => inBaseScope(d) && statusFilter(d),
+        page: query.page,
+        pageSize: query.pageSize,
+        sortDirection: "desc",
+      }),
+      countInGroup("building"),
+      countInGroup("published"),
+      countInGroup("failed"),
+      countInGroup("cancelled"),
+      this.#deployments().list({
+        filter: inBaseScope,
+        page: 1,
+        pageSize: 1,
+      }),
+    ]);
+    const counts: DeploymentCounts = {
+      total: total.pagination.total,
+      building: building.pagination.total,
+      published: published.pagination.total,
+      failed: failed.pagination.total,
+      cancelled: cancelled.pagination.total,
+    };
+
+    const usernames = new Map<string, string>();
+    await Promise.all(
+      [...new Set(result.items.map((d) => d.initiatedBy))].map(async (userId) => {
+        try {
+          usernames.set(userId, (await repos.users.get(userId)).username);
+        } catch {
+          usernames.set(userId, userId);
+        }
+      }),
+    );
+
+    const items: DeploymentSummary[] = result.items.map((record) => {
+      const project = accessible.get(record.projectId);
+      return {
+        ...record,
+        projectName: project?.name ?? record.projectId,
+        projectSlug: project?.slug ?? "",
+        initiatedByUsername: usernames.get(record.initiatedBy) ?? record.initiatedBy,
+      };
+    });
+    // projectSlug is min(1) in the shared schema; accessible filter above
+    // guarantees the project exists, so the fallback never surfaces.
+    return { items, pagination: result.pagination, counts };
   }
 
   async cancelDeployment(id: string, actor?: UserMetadata): Promise<DeploymentMetadata> {

@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Rocket,
   ScrollText,
   Search,
   Users,
@@ -51,6 +52,12 @@ const PROJECTS_ITEM: NavItem = {
   icon: FolderGit2,
 };
 
+const DEPLOYMENTS_ITEM: NavItem = {
+  to: "/admin/deployments",
+  label: "Deployments",
+  icon: Rocket,
+};
+
 const NAV_PLATFORM: NavItem[] = [
   {
     to: "/admin/admin/observability",
@@ -83,6 +90,13 @@ function SidebarNav({
 }) {
   const location = useLocation();
   const onProjectsRoute = location.pathname.startsWith("/admin/projects");
+  // Deployment detail pages live under a project but belong to the
+  // Deployments section in the sidebar (prototype behavior).
+  const onDeploymentDetail = /^\/admin\/projects\/[^/]+\/deployments\/[^/]+/.test(
+    location.pathname,
+  );
+  const onDeploymentsRoute =
+    location.pathname === "/admin/deployments" || onDeploymentDetail;
   const onProjectsList = location.pathname === "/admin/projects";
   const statusParam = new URLSearchParams(location.search).get("status");
   const [projectsOpen, setProjectsOpen] = useState(onProjectsRoute);
@@ -111,17 +125,18 @@ function SidebarNav({
 
   const renderItem = (item: NavItem) => {
     const Icon = item.icon;
+    const forcedActive = item.to === "/admin/deployments" ? onDeploymentsRoute : false;
     const link = (
       <NavLink
         key={item.to}
         to={item.to}
         end={item.end}
-        className={linkClass}
+        className={({ isActive }) => linkClass({ isActive: isActive || forcedActive })}
         onClick={onNavigate}
       >
         {({ isActive }) => (
           <>
-            {isActive && (
+            {(isActive || forcedActive) && (
               <span
                 className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-ink"
                 aria-hidden="true"
@@ -204,9 +219,12 @@ function SidebarNav({
               type="button"
               onClick={() => setProjectsOpen((value) => !value)}
               aria-expanded={projectsOpen}
-              className={cn(linkClass({ isActive: onProjectsRoute }), "w-full")}
+              className={cn(
+                linkClass({ isActive: onProjectsRoute && !onDeploymentDetail }),
+                "w-full",
+              )}
             >
-              {onProjectsRoute && (
+              {onProjectsRoute && !onDeploymentDetail && (
                 <span
                   className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-ink"
                   aria-hidden="true"
@@ -262,6 +280,7 @@ function SidebarNav({
             )}
           </>
         )}
+        {renderItem(DEPLOYMENTS_ITEM)}
       </div>
       {showPlatform && section("Platform", NAV_PLATFORM)}
       {section("Preferences", NAV_ACCOUNT)}

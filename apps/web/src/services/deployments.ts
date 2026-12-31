@@ -1,13 +1,15 @@
 import {
+  deploymentGlobalListSchema,
   deploymentMetadataSchema,
   deploymentStatusSchema,
   rollbackResultSchema,
+  type DeploymentGlobalList,
   type DeploymentMetadata,
   type DeploymentStatus,
   type RollbackResult,
 } from "@staticcloud/shared";
 import { requestJson, uploadFile } from "../api/client.js";
-import { API } from "./http.js";
+import { API, qs } from "./http.js";
 
 export type UploadDeploymentOptions = {
   idempotencyKey: string;
@@ -98,6 +100,35 @@ export function rollbackProject(
       method: "POST",
       body: selector,
     },
+  );
+}
+
+export type ListDeploymentsGlobalParams = {
+  page?: number;
+  pageSize?: number;
+  /** Canonical deployment state, or a group alias: building/published/failed/cancelled. */
+  status?: string;
+  kind?: "deploy" | "rollback";
+  projectId?: string;
+  search?: string;
+};
+
+/** Cross-project deployment list (scoped server-side to visible projects). */
+export function listDeployments(
+  params: ListDeploymentsGlobalParams = {},
+  signal?: AbortSignal,
+): Promise<DeploymentGlobalList> {
+  return requestJson(
+    `${API}/deployments${qs({
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 20,
+      status: params.status,
+      kind: params.kind,
+      projectId: params.projectId,
+      search: params.search,
+    })}`,
+    deploymentGlobalListSchema,
+    { signal, retryReads: true },
   );
 }
 

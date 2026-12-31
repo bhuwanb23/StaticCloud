@@ -187,6 +187,10 @@ export function StageLogsTab({
           </div>
         )}
       </div>
+      <p className="mt-2.5 text-xs text-ink-faint">
+        Derived from recorded stage timings — the pipeline does not retain per-stage log
+        lines.
+      </p>
     </div>
   );
 }

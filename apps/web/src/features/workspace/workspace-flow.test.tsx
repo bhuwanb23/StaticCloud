@@ -30,7 +30,7 @@ const CONFIG_VIEW = {
 /** Handlers for the frame/sidebar count queries (tab pills + submenu). */
 const frameListHandler = http.get("*/api/v1/projects", () => ok(paginated([])));
 const frameDeploymentsHandler = http.get("*/api/v1/projects/:id/deployments", () =>
-  ok([]),
+  ok(paginated([])),
 );
 const frameMembersHandler = http.get("*/api/v1/projects/:id/members", () =>
   ok({ ownerId: "user_alice0001", members: [] }),

@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { getReadiness } from "../api/client.js";
 import { getPerfSnapshot, listAudit, listUsers, type ListAuditParams } from "./admin.js";
-import { getDeploymentStatus, isTerminalDeployment } from "./deployments.js";
+import {
+  getDeploymentStatus,
+  isTerminalDeployment,
+  listDeployments,
+  type ListDeploymentsGlobalParams,
+} from "./deployments.js";
 import {
   getObservabilityDeployments,
   getObservabilityHealth,
@@ -41,6 +46,8 @@ export const queryKeys = {
   projectConfig: (id: string) => ["project-config", id] as const,
   deployments: (projectId: string, params: ListDeploymentsParams) =>
     ["deployments", projectId, params] as const,
+  deploymentsGlobal: (params: ListDeploymentsGlobalParams) =>
+    ["deployments-global", params] as const,
   deploymentStatus: (id: string) => ["deployment-status", id] as const,
   releases: (projectId: string, page: number, pageSize: number) =>
     ["releases", projectId, page, pageSize] as const,
@@ -104,6 +111,20 @@ export function useProjectDeployments(
     queryFn: ({ signal }) => listProjectDeployments(projectId as string, params, signal),
     enabled: enabled && Boolean(projectId),
     staleTime: 5_000,
+  });
+}
+
+/** Cross-project deployment list; polls every 2s while any build is active. */
+export function useDeployments(params: ListDeploymentsGlobalParams = {}, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.deploymentsGlobal(params),
+    queryFn: ({ signal }) => listDeployments(params, signal),
+    enabled,
+    staleTime: 5_000,
+    refetchInterval: (query) => {
+      const counts = query.state.data?.counts;
+      return counts && counts.building > 0 ? 2000 : false;
+    },
   });
 }
 

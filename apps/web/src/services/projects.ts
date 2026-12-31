@@ -1,7 +1,7 @@
 import {
   activityResponseSchema,
   createProjectResponseSchema,
-  deploymentListSchema,
+  deploymentMetadataSchema,
   membersResponseSchema,
   paginatedDataSchema,
   projectConfigViewSchema,
@@ -252,7 +252,7 @@ export function listProjectDeployments(
   id: string,
   params: ListDeploymentsParams = {},
   signal?: AbortSignal,
-): Promise<DeploymentMetadata[]> {
+): Promise<PaginatedData<DeploymentMetadata>> {
   return requestJson(
     `${projectsBase}/${encodeURIComponent(id)}/deployments${qs({
       page: params.page ?? 1,
@@ -260,7 +260,7 @@ export function listProjectDeployments(
       kind: params.kind,
       status: params.status,
     })}`,
-    deploymentListSchema,
+    paginatedDataSchema(deploymentMetadataSchema),
     { signal, retryReads: true },
   );
 }

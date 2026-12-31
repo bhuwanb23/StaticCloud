@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { API_PREFIX, successEnvelope } from "@staticcloud/shared";
+import { API_PREFIX, paginationQuerySchema, successEnvelope } from "@staticcloud/shared";
 import { z } from "zod";
 import type { AuthService } from "../auth/index.js";
 import { csrfProtection, requireAuth, requireAuthOrCredential } from "../auth/index.js";
@@ -26,6 +26,13 @@ const approveBodySchema = z
     reason: z.string().trim().max(500).optional(),
   })
   .strict();
+
+const listDeploymentsQuerySchema = paginationQuerySchema.extend({
+  status: z.string().trim().min(1).max(30).optional(),
+  kind: z.enum(["deploy", "rollback"]).optional(),
+  projectId: z.string().trim().min(1).max(100).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+});
 
 /**
  * Deployment management routes. Phase 6.8 hard cutover: every route
@@ -115,6 +122,25 @@ export function registerDeploymentRoutes(
       return successEnvelope(result, request.id);
     },
   );
+
+  // Cross-project deployment list (sidebar Deployments page). Scoped in
+  // the service to projects the caller may view; credentials narrow it
+  // further to their project scope.
+  app.get(`${API_PREFIX}/deployments`, { preHandler: readAuth }, async (request) => {
+    const query = listDeploymentsQuerySchema.parse(request.query);
+    const result = await service.listDeploymentsGlobal(userOf(request), {
+      page: query.page,
+      pageSize: query.pageSize,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.kind ? { kind: query.kind } : {}),
+      ...(query.projectId ? { projectId: query.projectId } : {}),
+      ...(query.search ? { search: query.search } : {}),
+      ...(request.apiCredential
+        ? { credentialProjectIds: request.apiCredential.projectIds }
+        : {}),
+    });
+    return successEnvelope(result, request.id);
+  });
 
   app.get(deployment, { preHandler: readAuth }, async (request) => {
     const { id } = request.params as { id: string };

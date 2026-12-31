@@ -21,3 +21,12 @@ The single-deployment "flight recorder". Top-to-bottom:
 **States:** skeleton while loading; live-polling updates (spinner stages advance in real time).
 
 ---
+
+**Implementation notes (deployment-suite alignment):**
+
+- Global list lives at `/admin/deployments` (sidebar Deployments item, route 8a), backed by `GET /deployments` scoped to projects the caller may view; rows link here.
+- **Stage logs** are derived from recorded `stageTimings` (the pipeline retains no per-stage log lines) and are footnoted as such on the tab.
+- **Edge propagation** is a simulated rollout view on this single-node host (no POP network) and is footnoted as such; **Files & manifest** is real (release manifest diff).
+- Header shows the initiator's username (resolved server-side in `GET /deployments/:id/status`).
+
+---

@@ -42,8 +42,9 @@ function useOverviewDeployments() {
   const deploymentQueries = useQueries({
     queries: projectIds.map((projectId) => ({
       queryKey: ["overview-deployment", projectId],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        listProjectDeployments(projectId, { page: 1, pageSize: 25 }, signal),
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        (await listProjectDeployments(projectId, { page: 1, pageSize: 25 }, signal))
+          .items,
       staleTime: 15_000,
       enabled: projectIds.length > 0,
     })),

@@ -41,7 +41,20 @@ export const defaultHandlers = [
       pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
     }),
   ),
-  http.get("*/api/v1/projects/:id/deployments", () => okJson([])),
+  http.get("*/api/v1/projects/:id/deployments", () =>
+    okJson({
+      items: [],
+      pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+    }),
+  ),
+  // Global deployment list (sidebar Deployments page).
+  http.get("*/api/v1/deployments", () =>
+    okJson({
+      items: [],
+      pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      counts: { total: 0, building: 0, published: 0, failed: 0, cancelled: 0 },
+    }),
+  ),
   http.get("*/api/v1/projects/:id/releases", () => okJson([])),
   // Release manifest files (deployment detail → Files & manifest tab).
   // Tests override with per-release file fixtures when they care.

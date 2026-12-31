@@ -161,6 +161,9 @@ describe("DeploymentDetailPage (live progress timeline)", () => {
     renderApp("/admin/projects/proj_alpha0001/deployments/dep_alpha0001");
 
     expect(await screen.findByText(/Deployment failed/i)).toBeInTheDocument();
+    // Sidebar: Deployments (not Projects) is the active section on detail.
+    const sidebarLink = screen.getByRole("link", { name: "Deployments" });
+    expect(sidebarLink.classList.contains("bg-bg-subtle")).toBe(true);
     expect(await screen.findByText(/No index\.html found/)).toBeInTheDocument();
     expect(screen.getByText("assets/hero.png")).toBeInTheDocument();
     expect(screen.getAllByText(/validation_failed/).length).toBeGreaterThan(0);

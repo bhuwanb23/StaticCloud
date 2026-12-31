@@ -158,13 +158,16 @@ describe("end-to-end console workflow (§11)", () => {
           activeReleaseId: params.id === BETA_ID ? betaActiveId : "rel_alpha0001",
         }),
       ),
-      http.get("*/api/v1/projects/:id/deployments", ({ params }) =>
-        ok(
+      http.get("*/api/v1/projects/:id/deployments", ({ params }) => {
+        const items =
           params.id === BETA_ID
             ? deploymentsBeta
-            : [makeDeployment({ status: "published" })],
-        ),
-      ),
+            : [makeDeployment({ status: "published" })];
+        return ok({
+          items,
+          pagination: { page: 1, pageSize: 20, total: items.length, totalPages: 1 },
+        });
+      }),
       http.get("*/api/v1/projects/:id/releases", ({ params }) => {
         if (params.id !== BETA_ID) return ok([makeRelease()]);
         return ok(

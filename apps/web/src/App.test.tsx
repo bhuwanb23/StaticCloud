@@ -37,13 +37,16 @@ describe("StaticCloud console shell", () => {
         });
       }),
       http.get("*/api/v1/projects/:id/deployments", () =>
-        ok([
-          makeDeployment({
-            status: "published",
-            completedAt: "2026-12-19T09:00:00.000Z",
-            resultingReleaseId: "rel_alpha0001",
-          }),
-        ]),
+        ok({
+          items: [
+            makeDeployment({
+              status: "published",
+              completedAt: "2026-12-19T09:00:00.000Z",
+              resultingReleaseId: "rel_alpha0001",
+            }),
+          ],
+          pagination: { page: 1, pageSize: 25, total: 1, totalPages: 1 },
+        }),
       ),
     );
 

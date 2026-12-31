@@ -218,6 +218,8 @@ export type ActivityResponse = z.infer<typeof activityResponseSchema>;
 export const deploymentStatusSchema = deploymentMetadataSchema.extend({
   warningCount: z.number().int().min(0),
   errorCount: z.number().int().min(0),
+  /** Initiator's username resolved at read time (falls back to the user ID). */
+  initiatedByUsername: z.string().min(1).optional(),
 });
 export type DeploymentStatus = z.infer<typeof deploymentStatusSchema>;
 
@@ -268,6 +270,35 @@ export type ReleaseDetail = z.infer<typeof releaseDetailSchema>;
 /** List endpoints under deployments/releases return a bare array in `data`. */
 export const deploymentListSchema = z.array(deploymentMetadataSchema);
 export const releaseListSchema = z.array(releaseMetadataSchema);
+
+/**
+ * Cross-project deployment row (GET /deployments): the deployment record
+ * joined with its project identity and initiator username at read time.
+ */
+export const deploymentSummarySchema = deploymentMetadataSchema.extend({
+  projectName: z.string().min(1),
+  projectSlug: z.string().min(1),
+  initiatedByUsername: z.string().min(1),
+});
+export type DeploymentSummary = z.infer<typeof deploymentSummarySchema>;
+
+/** Status-group totals over the caller's visible deployment scope. */
+export const deploymentCountsSchema = z.object({
+  total: z.number().int().min(0),
+  building: z.number().int().min(0),
+  published: z.number().int().min(0),
+  failed: z.number().int().min(0),
+  cancelled: z.number().int().min(0),
+});
+export type DeploymentCounts = z.infer<typeof deploymentCountsSchema>;
+
+/** GET /deployments payload: one page of summaries plus scope-wide counts. */
+export const deploymentGlobalListSchema = paginatedDataSchema(
+  deploymentSummarySchema,
+).extend({
+  counts: deploymentCountsSchema,
+});
+export type DeploymentGlobalList = z.infer<typeof deploymentGlobalListSchema>;
 
 // ---------------------------------------------------------------------------
 // Phase 8 platform-health snapshot (GET /admin/perf/snapshot)

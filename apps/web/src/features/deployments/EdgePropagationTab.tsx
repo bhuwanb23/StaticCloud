@@ -141,6 +141,10 @@ export function EdgePropagationTab({ deployment }: { deployment: DeploymentStatu
           </Table>
         </div>
       </div>
+      <p className="mt-2.5 text-xs text-ink-faint">
+        Simulated rollout view — StaticCloud runs a single node; POP rows illustrate the
+        propagation report format.
+      </p>
     </div>
   );
 }

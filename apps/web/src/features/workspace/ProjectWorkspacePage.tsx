@@ -137,7 +137,8 @@ export function ProjectWorkspacePage() {
     ) : null;
 
   const tabCount = (value: TabKey): string | undefined => {
-    if (value === "deployments") return cappedCount(deploymentsQuery.data?.length);
+    if (value === "deployments")
+      return cappedCount(deploymentsQuery.data?.pagination.total);
     if (value === "releases") return cappedCount(releasesQuery.data?.length);
     if (value === "members")
       return membersQuery.data ? String(membersQuery.data.members.length) : undefined;

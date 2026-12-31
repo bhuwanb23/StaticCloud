@@ -422,7 +422,18 @@ export function registerProjectRoutes(
       userOf(request),
       requestMeta(request),
     );
-    return successEnvelope(result.items, request.id);
+    return successEnvelope(
+      {
+        items: result.items,
+        pagination: {
+          page: query.page,
+          pageSize: query.pageSize,
+          total: result.total,
+          totalPages: result.totalPages,
+        },
+      },
+      request.id,
+    );
   });
 
   app.get(

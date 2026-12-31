@@ -190,7 +190,7 @@ function WorkspaceCounts({ projectId }: { projectId: string }) {
   const rows: Array<{ label: string; value: string | undefined }> = [
     {
       label: "Total deployments",
-      value: deployments.data ? String(deployments.data.length) : undefined,
+      value: deployments.data ? String(deployments.data.pagination.total) : undefined,
     },
     {
       label: "Published releases",

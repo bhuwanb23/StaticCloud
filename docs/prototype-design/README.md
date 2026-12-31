@@ -55,6 +55,7 @@
 | 6   | `/admin/projects/new`                                  | **Create project** (3-step wizard)                         | App shell       | Signed-in                                |
 | 7   | `/admin/projects/:projectId?tab=…`                     | **Project workspace** (6 tabs, see §5)                     | App shell       | Signed-in (project members+)             |
 | 8   | `/admin/projects/:projectId/deployments/:deploymentId` | **Deployment detail**                                      | App shell       | Signed-in (project members+)             |
+| 8a  | `/admin/deployments`                                   | **Deployments** (global list, pipeline queue)              | App shell       | Signed-in                                |
 | 9   | `/admin/account`                                       | **Account** (profile, password, sessions)                  | App shell       | Signed-in                                |
 | 10  | `/admin/admin/observability`                           | **Observability** (7 tabs, platform operators)             | App shell       | Platform permission `observability.view` |
 | 11  | `/admin/admin/health`                                  | **Platform health** (overload/admission/process)           | App shell       | Platform permission `perf.view`          |

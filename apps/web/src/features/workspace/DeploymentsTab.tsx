@@ -88,16 +88,15 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
   const canUpload = hasProjectPermission(user, "deployment.upload", detail.ownership);
   const canPublish = hasProjectPermission(user, "deployment.publish", detail.ownership);
 
-  // The list endpoint returns a bare array; fetch one extra row to learn
-  // whether a next page exists.
+  // Server-paginated; totals come from the response envelope.
   const query = useProjectDeployments(projectId, {
     page,
-    pageSize: PAGE_SIZE + 1,
+    pageSize: PAGE_SIZE,
     ...(kindFilter ? { kind: kindFilter } : {}),
   });
-  const allRows = query.data ?? [];
-  const rows = allRows.slice(0, PAGE_SIZE);
-  const hasNext = allRows.length > PAGE_SIZE;
+  const rows = query.data?.items ?? [];
+  const total = query.data?.pagination.total ?? rows.length;
+  const hasNext = page < (query.data?.pagination.totalPages ?? 1);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["deployments", projectId] });
@@ -156,10 +155,7 @@ export function DeploymentsTab({ detail }: { detail: ProjectDetail }) {
               >
                 Deployment history
               </h3>
-              <Badge tone="neutral">
-                {rows.length}
-                {hasNext ? "+" : ""} total
-              </Badge>
+              <Badge tone="neutral">{total} total</Badge>
             </div>
             <p className="mt-1 text-[13px] text-ink-muted">
               Archive uploads, build validations, and release promotions

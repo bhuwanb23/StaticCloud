@@ -10,6 +10,7 @@ import { UsersPage } from "./features/admin/UsersPage.js";
 import { ChangePasswordPage } from "./features/auth/ChangePasswordPage.js";
 import { LoginPage } from "./features/auth/LoginPage.js";
 import { DeploymentDetailPage } from "./features/deployments/DeploymentDetailPage.js";
+import { DeploymentsPage } from "./features/deployments/DeploymentsPage.js";
 import { ObservabilityPage } from "./features/observability/ObservabilityPage.js";
 import { OverviewPage } from "./features/overview/OverviewPage.js";
 import { CreateProjectPage } from "./features/projects/CreateProjectPage.js";
@@ -82,6 +83,7 @@ export default function App() {
                 path="projects/:projectId/deployments/:deploymentId"
                 element={<DeploymentDetailPage />}
               />
+              <Route path="deployments" element={<DeploymentsPage />} />
               <Route path="account" element={<AccountPage />} />
               <Route
                 path="admin/health"
