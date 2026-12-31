@@ -93,6 +93,17 @@ export class ResourceService {
     this.monitor.stop();
   }
 
+  /**
+   * Operator admission hold (Platform health console): sets the manual
+   * pause on the overload controller and re-applies the resulting
+   * capacity scale immediately (transitions re-apply it the same way).
+   */
+  setAdmissionPaused(paused: boolean): OverloadSnapshot {
+    this.overload.setManualPause(paused);
+    this.admission.setCapacityScale(this.overload.admissionScale());
+    return this.overload.snapshot();
+  }
+
   snapshot(): ResourcesSnapshot {
     return {
       generatedAt: new Date().toISOString(),

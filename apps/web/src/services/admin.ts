@@ -2,10 +2,12 @@ import { z } from "zod";
 import {
   auditEventSchema,
   paginatedDataSchema,
+  perfOverloadSnapshotSchema,
   perfSnapshotSchema,
   publicUserSchema,
   type AuditEventMetadata,
   type PaginatedData,
+  type PerfOverloadSnapshot,
   type PerfSnapshot,
   type PlatformRole,
   type PublicUser,
@@ -16,12 +18,27 @@ import { API, qs } from "./http.js";
 const usersBase = `${API}/admin/users`;
 const userEnvelope = z.object({ user: publicUserSchema });
 
+export type ListUsersParams = {
+  page?: number;
+  pageSize?: number;
+  /** Case-insensitive substring over username / display name / email. */
+  search?: string;
+  status?: PublicUser["status"];
+  platformRole?: PlatformRole;
+};
+
 export function listUsers(
-  params: { page?: number; pageSize?: number } = {},
+  params: ListUsersParams = {},
   signal?: AbortSignal,
 ): Promise<PaginatedData<PublicUser>> {
   return requestJson(
-    `${usersBase}${qs({ page: params.page ?? 1, pageSize: params.pageSize ?? 20 })}`,
+    `${usersBase}${qs({
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 20,
+      search: params.search,
+      status: params.status,
+      platformRole: params.platformRole,
+    })}`,
     paginatedDataSchema(publicUserSchema),
     { signal, retryReads: true },
   );
@@ -121,5 +138,20 @@ export function getPerfSnapshot(signal?: AbortSignal): Promise<PerfSnapshot> {
   return requestJson(`${API}/admin/perf/snapshot`, perfSnapshotSchema, {
     signal,
     retryReads: true,
+  });
+}
+
+/** Operator admission hold (Platform health console) — audited server-side. */
+export function pauseAdmission(): Promise<PerfOverloadSnapshot> {
+  return requestJson(`${API}/admin/perf/admission/pause`, perfOverloadSnapshotSchema, {
+    method: "POST",
+    body: {},
+  });
+}
+
+export function resumeAdmission(): Promise<PerfOverloadSnapshot> {
+  return requestJson(`${API}/admin/perf/admission/resume`, perfOverloadSnapshotSchema, {
+    method: "POST",
+    body: {},
   });
 }

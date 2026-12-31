@@ -339,6 +339,7 @@ export const perfMonitorSnapshotSchema = z.looseObject({
   }),
   running: z.boolean(),
   latest: z.unknown().nullable(),
+  nodeVersion: z.string().min(1).optional(),
 });
 export type PerfMonitorSnapshot = z.infer<typeof perfMonitorSnapshotSchema>;
 
@@ -364,6 +365,7 @@ export const perfAdmissionSnapshotSchema = z.looseObject({
 export type PerfAdmissionSnapshot = z.infer<typeof perfAdmissionSnapshotSchema>;
 
 export const perfOverloadSnapshotSchema = z.looseObject({
+  manualPaused: z.boolean().optional(),
   state: z.string().min(1),
   previousState: z.string().min(1).nullable(),
   stateSince: timestampSchema,
@@ -398,13 +400,32 @@ export const perfRateLimitSnapshotSchema = z.looseObject({
 });
 export type PerfRateLimitSnapshot = z.infer<typeof perfRateLimitSnapshotSchema>;
 
+/** One project's slice of deployment-queue fairness (queue.fairnessSnapshot). */
+export const perfFairnessProjectSchema = z.object({
+  projectId: z.string().min(1),
+  claims: z.number().int().min(0),
+  avgWaitMs: z.number().int().min(0),
+  maxWaitMs: z.number().int().min(0),
+});
+export type PerfFairnessProject = z.infer<typeof perfFairnessProjectSchema>;
+
+export const perfFairnessSchema = z.object({
+  strategy: z.string().min(1),
+  workers: z.number().int().min(0),
+  totalClaims: z.number().int().min(0),
+  pressurePauses: z.number().int().min(0),
+  pressureGateWired: z.boolean(),
+  projects: z.array(perfFairnessProjectSchema),
+});
+export type PerfFairness = z.infer<typeof perfFairnessSchema>;
+
 export const perfSnapshotSchema = z.object({
   generatedAt: timestampSchema,
   monitor: perfMonitorSnapshotSchema,
   admission: perfAdmissionSnapshotSchema,
   overload: perfOverloadSnapshotSchema,
   rateLimit: perfRateLimitSnapshotSchema,
-  /** Deployment-queue fairness section; shape owned by the queue module. */
-  fairness: z.unknown().nullable(),
+  /** Deployment-queue fairness section from the queue module (null until wired). */
+  fairness: perfFairnessSchema.nullable(),
 });
 export type PerfSnapshot = z.infer<typeof perfSnapshotSchema>;

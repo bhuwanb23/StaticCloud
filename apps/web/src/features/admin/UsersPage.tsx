@@ -6,10 +6,11 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Search,
   ShieldCheck,
   UserCog,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { PlatformRole, PublicUser } from "@staticcloud/shared";
 import { useAuth } from "../../app/auth.js";
 import { friendlyErrorMessage } from "../../components/feedback/error-state.js";
@@ -77,11 +78,30 @@ export function UsersPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"" | PlatformRole>("");
+  const [statusFilter, setStatusFilter] = useState<"" | PublicUser["status"]>("");
   const [dialogKind, setDialogKind] = useState<DialogKind>(null);
   const [target, setTarget] = useState<PublicUser | null>(null);
   const [disableTarget, setDisableTarget] = useState<PublicUser | null>(null);
 
-  const usersQuery = useUsers(page, PAGE_SIZE);
+  // Debounce the search box (same 300 ms pattern as the audit filters);
+  // every filter change returns to the first page.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, roleFilter, statusFilter]);
+
+  const usersQuery = useUsers(page, PAGE_SIZE, true, {
+    ...(search ? { search } : {}),
+    ...(statusFilter ? { status: statusFilter } : {}),
+    ...(roleFilter ? { platformRole: roleFilter } : {}),
+  });
   const users = usersQuery.data?.items ?? [];
   const pagination = usersQuery.data?.pagination;
   const isSuperAdmin = actor?.platformRole === "super_admin";
@@ -118,16 +138,72 @@ export function UsersPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Users</h1>
+          <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-semibold tracking-tight text-ink">
+            Users
+            <span
+              aria-hidden="true"
+              className="rounded-md border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-normal text-ink-muted"
+            >
+              users.create
+            </span>
+          </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            {pagination
-              ? `${pagination.total} platform accounts`
-              : "Platform accounts and their access"}
+            Manage platform operator accounts, roles, credentials, and access status.
           </p>
         </div>
         <Button onClick={() => openDialog("create")}>
           <Plus aria-hidden="true" /> New user
         </Button>
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 shadow-card md:flex-row md:items-center">
+        <span className="relative md:max-w-80 md:flex-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-faint"
+            aria-hidden="true"
+          />
+          <Input
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Search users by name or username"
+            aria-label="Search users"
+            className="pl-9"
+          />
+        </span>
+        <NativeSelect
+          aria-label="Filter by role"
+          value={roleFilter}
+          onChange={(event) => setRoleFilter(event.target.value as "" | PlatformRole)}
+          className="md:w-44"
+        >
+          <option value="">All roles</option>
+          {(
+            Object.entries(PLATFORM_ROLE_META) as Array<[PlatformRole, { label: string }]>
+          ).map(([value, meta]) => (
+            <option key={value} value={value}>
+              {meta.label}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(event) =>
+            setStatusFilter(event.target.value as "" | PublicUser["status"])
+          }
+          className="md:w-48"
+        >
+          <option value="">All statuses</option>
+          {(
+            Object.entries(USER_STATUS_META) as Array<
+              [PublicUser["status"], { label: string }]
+            >
+          ).map(([value, meta]) => (
+            <option key={value} value={value}>
+              {meta.label}
+            </option>
+          ))}
+        </NativeSelect>
       </div>
 
       {usersQuery.isLoading ? (
@@ -174,6 +250,16 @@ export function UsersPage() {
                                 You
                               </Badge>
                             )}
+                          </span>
+                          <span className="flex items-center gap-1 font-mono text-xs text-ink-faint">
+                            <span className="truncate" title={row.id}>
+                              {row.id}
+                            </span>
+                            <CopyButton
+                              text={row.id}
+                              label="Copy user ID"
+                              className="size-6 shrink-0"
+                            />
                           </span>
                           <span className="block truncate font-mono text-xs text-ink-faint">
                             @{row.username}
@@ -242,6 +328,16 @@ export function UsersPage() {
                   </TableRow>
                 );
               })}
+              {users.length === 0 && (
+                <TableRow>
+                  <TableCell
+                    colSpan={6}
+                    className="py-8 text-center text-sm text-ink-muted"
+                  >
+                    No users match these filters.
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
           {pagination && (
@@ -249,7 +345,11 @@ export function UsersPage() {
               page={pagination.page}
               totalPages={pagination.totalPages}
               onPageChange={setPage}
-              summary={`${pagination.total} user${pagination.total === 1 ? "" : "s"}`}
+              summary={
+                pagination.total === 0
+                  ? "Showing 0 of 0 users"
+                  : `Showing ${(pagination.page - 1) * pagination.pageSize + 1}–${(pagination.page - 1) * pagination.pageSize + users.length} of ${pagination.total} users`
+              }
             />
           )}
         </>
@@ -317,7 +417,9 @@ function UserDialog({
     setUsername("");
     setDisplayName(target?.displayName ?? "");
     setEmail(target?.email ?? "");
-    setPassword(kind === "create" ? generatePassword() : "");
+    // Create starts with an empty (visible) password field: the admin
+    // types one or clicks Generate, then conveys it to the new user.
+    setPassword("");
     setRole("user");
   }
 

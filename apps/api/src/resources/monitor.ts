@@ -58,6 +58,7 @@ export interface ResourceSnapshot {
   };
   running: boolean;
   latest: ResourceSample | null;
+  nodeVersion: string;
 }
 
 export interface ResourceLogger {
@@ -262,6 +263,7 @@ export class ResourceMonitor {
       },
       running: this.running,
       latest,
+      nodeVersion: process.version,
     };
   }
 }

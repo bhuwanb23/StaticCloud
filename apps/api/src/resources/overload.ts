@@ -62,6 +62,7 @@ export const DEFAULT_OVERLOAD_THRESHOLDS: OverloadThresholds = {
 };
 
 export interface OverloadSnapshot {
+  manualPaused: boolean;
   state: OverloadState;
   previousState: OverloadState | null;
   stateSince: string;
@@ -87,6 +88,7 @@ export class OverloadController {
   #enterStreak = 0;
   #exitStreak = 0;
   #pendingDesired = -1;
+  #manualPause = false;
   #lastSample: OverloadSnapshot["lastSample"] = null;
 
   constructor(
@@ -105,8 +107,18 @@ export class OverloadController {
     return this.#thresholds;
   }
 
+  /** Operator-initiated admission hold (Platform health console). */
+  setManualPause(paused: boolean): void {
+    this.#manualPause = paused;
+  }
+
+  isManualPaused(): boolean {
+    return this.#manualPause;
+  }
+
   /** Admission capacity multiplier for the current state. */
   admissionScale(): number {
+    if (this.#manualPause) return 0;
     switch (this.#state) {
       case "constrained":
         return 0.5;
@@ -117,9 +129,9 @@ export class OverloadController {
     }
   }
 
-  /** Queue pressure gate: pause new deployment claims when constrained+. */
+  /** Queue pressure gate: pause new deployment claims when constrained+ or manually held. */
   isDeploymentPaused(): boolean {
-    return STATE_LEVEL[this.#state] >= 2;
+    return this.#manualPause || STATE_LEVEL[this.#state] >= 2;
   }
 
   /** Nonessential maintenance (cleanup claims) deferred when elevated+. */
@@ -205,6 +217,7 @@ export class OverloadController {
 
   snapshot(): OverloadSnapshot {
     return {
+      manualPaused: this.#manualPause,
       state: this.#state,
       previousState: this.#previousState,
       stateSince: new Date(this.#stateSinceMs).toISOString(),

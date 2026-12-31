@@ -50,6 +50,13 @@ export function classifyRequest(method: string, url: string): AdmissionRequestIn
     return { admissionClass: "exempt", weight: 0, projectId: null };
   }
 
+  // The operator perf console (snapshot + pause/resume) stays exempt so
+  // the platform remains operable — and resumable — while admission is
+  // shed or manually paused.
+  if (path.startsWith("/api/v1/admin/perf/")) {
+    return { admissionClass: "exempt", weight: 0, projectId: null };
+  }
+
   if (path.startsWith("/sites/")) {
     return { admissionClass: "hosting", weight: 1, projectId: null };
   }
@@ -107,12 +114,17 @@ export class AdmissionController {
     }
   }
 
-  /** Multiplicative tightening used by the overload controller (8.11). */
+  /**
+   * Multiplicative tightening used by the overload controller (8.11).
+   * The state machine never goes below 0.25; a scale of exactly 0 is
+   * reserved for the operator manual pause and hard-closes admission.
+   */
   setCapacityScale(scale: number): void {
-    this.#capacityScale = Math.min(1, Math.max(0.05, scale));
+    this.#capacityScale = Math.min(1, Math.max(0, scale));
   }
 
   get effectiveGlobalMax(): number {
+    if (this.#capacityScale === 0) return 0;
     return Math.max(1, Math.floor(this.#globalMax * this.#capacityScale));
   }
 
@@ -136,6 +148,7 @@ export class AdmissionController {
     const counters = this.#counterFor(info.projectId);
     const overGlobal = this.#globalInFlight + info.weight > this.effectiveGlobalMax;
     const uploadReserveOk =
+      this.#capacityScale > 0 &&
       info.admissionClass === "upload" &&
       this.#globalInFlight + info.weight <=
         this.effectiveGlobalMax + this.uploadReserveSlots;

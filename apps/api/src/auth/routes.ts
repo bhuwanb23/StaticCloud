@@ -367,9 +367,34 @@ export function registerAuthRoutes(
         .object({
           page: z.coerce.number().int().min(1).default(1),
           pageSize: z.coerce.number().int().min(1).max(100).default(20),
+          // Additive server-side filters (Users console search):
+          // case-insensitive substring over username/displayName/email,
+          // plus exact status / platform-role narrowing.
+          search: z.string().trim().min(1).max(100).optional(),
+          status: z
+            .enum(["invited", "active", "password_change_required", "locked", "disabled"])
+            .optional(),
+          platformRole: z.enum(["super_admin", "admin", "user"]).optional(),
         })
         .parse(request.query);
-      const all = await auth.users.listAll();
+      let all = await auth.users.listAll();
+      if (query.status) {
+        const wanted = query.status;
+        all = all.filter((u) => u.status === wanted);
+      }
+      if (query.platformRole) {
+        const wanted = query.platformRole;
+        all = all.filter((u) => u.platformRole === wanted);
+      }
+      if (query.search) {
+        const needle = query.search.toLowerCase();
+        all = all.filter(
+          (u) =>
+            u.username.toLowerCase().includes(needle) ||
+            u.displayName.toLowerCase().includes(needle) ||
+            (u.email ?? "").toLowerCase().includes(needle),
+        );
+      }
       all.sort(
         (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
       );
@@ -414,6 +439,14 @@ export function registerAuthRoutes(
       const updated = await auth.users.updateProfile(id, {
         ...(body.displayName !== undefined ? { displayName: body.displayName } : {}),
         ...(body.email !== undefined ? { email: body.email ?? null } : {}),
+      });
+      await auth.audit.record({
+        actorUserId: identity.user.id,
+        action: "user.profile_updated",
+        outcome: "success",
+        targetType: "user",
+        targetId: id,
+        requestId: request.id,
       });
       return successEnvelope(toPublicUser(updated), request.id);
     },

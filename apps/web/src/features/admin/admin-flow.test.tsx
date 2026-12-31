@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,26 @@ import { renderApp } from "../../test/render.js";
 
 const NOW = "2026-12-19T08:00:00.000Z";
 
-function perfSnapshotFixture() {
+function perfOverloadFixture(paused: boolean) {
+  return {
+    manualPaused: paused,
+    state: "normal",
+    previousState: null,
+    stateSince: NOW,
+    samplesEvaluated: 3600,
+    enterStreak: 0,
+    exitStreak: 12,
+    lastSample: null,
+    thresholds: { enterP95Ms: 75 },
+    actions: {
+      admissionScale: paused ? 0 : 1,
+      deploymentClaimsPaused: paused,
+      maintenanceDeferred: false,
+    },
+  };
+}
+
+function perfSnapshotFixture(options: { paused?: boolean } = {}) {
   const bucket = { capacity: 10, refillMsPerToken: 6000, trackedKeys: 2 };
   return {
     generatedAt: NOW,
@@ -47,21 +66,7 @@ function perfSnapshotFixture() {
         { projectId: "proj_alpha0001", inFlight: 2, admitted: 900, rejected: 1 },
       ],
     },
-    overload: {
-      state: "normal",
-      previousState: null,
-      stateSince: NOW,
-      samplesEvaluated: 3600,
-      enterStreak: 0,
-      exitStreak: 12,
-      lastSample: null,
-      thresholds: { enterP95Ms: 75 },
-      actions: {
-        admissionScale: 1,
-        deploymentClaimsPaused: false,
-        maintenanceDeferred: false,
-      },
-    },
+    overload: perfOverloadFixture(options.paused ?? false),
     rateLimit: {
       enabled: true,
       loginIp: bucket,
@@ -87,17 +92,58 @@ describe("platform administration (blueprint §7.12)", () => {
       await screen.findByRole("heading", { name: "Platform health" }),
     ).toBeInTheDocument();
     expect(await screen.findByText("Overload control")).toBeInTheDocument();
-    expect(screen.getByText("normal")).toBeInTheDocument();
+    expect(screen.getByText("Admitting")).toBeInTheDocument();
+    expect(screen.getByText("ACCEPTING ALL REQUESTS")).toBeInTheDocument();
+    expect(await screen.findByText("Process monitor")).toBeInTheDocument();
+    expect(screen.getByText("Healthy")).toBeInTheDocument();
+    expect(screen.getByText("Busiest projects")).toBeInTheDocument();
+    expect(screen.getByText("Deployment fairness")).toBeInTheDocument();
+    expect(screen.getByText("Preview idle queue")).toBeInTheDocument();
     expect(await screen.findByText(/Sign-in \(per IP\)/)).toBeInTheDocument();
     expect(screen.getByText(/Deployment claims flowing/)).toBeInTheDocument();
-  });
+    // 20s: heavy page (snapshot + projects + readiness + fan-out) under parallel load.
+  }, 20_000);
+
+  it("pauses and resumes admission from the health console", async () => {
+    const user = userEvent.setup();
+    let paused = false;
+    server.use(
+      ...sessionHandlers(makeUser({ platformRole: "admin" }), true),
+      http.get("*/api/v1/admin/perf/snapshot", () => ok(perfSnapshotFixture({ paused }))),
+      http.post("*/api/v1/admin/perf/admission/pause", () => {
+        paused = true;
+        return ok(perfOverloadFixture(true));
+      }),
+      http.post("*/api/v1/admin/perf/admission/resume", () => {
+        paused = false;
+        return ok(perfOverloadFixture(false));
+      }),
+    );
+
+    renderApp("/admin/admin/health");
+    await user.click(await screen.findByRole("button", { name: /Pause admission/i }));
+    expect(await screen.findByText(/held platform-wide/i)).toBeInTheDocument();
+
+    const confirmButtons = screen.getAllByRole("button", { name: "Pause admission" });
+    await user.click(confirmButtons[confirmButtons.length - 1]!);
+
+    expect(await screen.findByText("ADMISSION PAUSED BY OPERATOR")).toBeInTheDocument();
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Resume admission/i }));
+
+    expect(await screen.findByText("ACCEPTING ALL REQUESTS")).toBeInTheDocument();
+    expect(screen.getByText("Admitting")).toBeInTheDocument();
+    // 20s: heavy page (snapshot + projects + readiness + fan-out) under parallel load.
+  }, 20_000);
 
   it("lists users and opens the create-user dialog", async () => {
     const user = userEvent.setup();
+    const requestedUrls: string[] = [];
     server.use(
       ...sessionHandlers(makeUser({ platformRole: "super_admin" }), true),
-      http.get("*/api/v1/admin/users", () =>
-        ok(
+      http.get("*/api/v1/admin/users", ({ request }) => {
+        requestedUrls.push(request.url);
+        return ok(
           paginated([
             makeUser({
               id: "user_alice0001",
@@ -111,12 +157,44 @@ describe("platform administration (blueprint §7.12)", () => {
               platformRole: "admin",
             }),
           ]),
-        ),
-      ),
+        );
+      }),
     );
 
     renderApp("/admin/admin/users");
     expect(await screen.findByText("Bob Barnes")).toBeInTheDocument();
+    expect(screen.getByText(/users\.create/)).toBeInTheDocument();
+    expect(screen.getByText("Showing 1–2 of 2 users")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Copy user ID" }).length,
+    ).toBeGreaterThan(0);
+
+    // Debounced server-side search sends the search param.
+    await user.type(screen.getByLabelText("Search users"), "ali");
+    await waitFor(
+      () => {
+        expect(requestedUrls.some((url) => url.includes("search=ali"))).toBe(true);
+      },
+      { timeout: 3000 },
+    );
+
+    // Role and status filters narrow server-side too.
+    await user.selectOptions(screen.getByLabelText("Filter by role"), "admin");
+    await waitFor(
+      () => {
+        expect(requestedUrls.some((url) => url.includes("platformRole=admin"))).toBe(
+          true,
+        );
+      },
+      { timeout: 3000 },
+    );
+    await user.selectOptions(screen.getByLabelText("Filter by status"), "active");
+    await waitFor(
+      () => {
+        expect(requestedUrls.some((url) => url.includes("status=active"))).toBe(true);
+      },
+      { timeout: 3000 },
+    );
 
     await user.click(screen.getByRole("button", { name: /New user/i }));
     expect(
@@ -154,7 +232,15 @@ describe("platform administration (blueprint §7.12)", () => {
     renderApp("/admin/admin/audit");
     expect(await screen.findByRole("heading", { name: "Audit log" })).toBeInTheDocument();
     expect(await screen.findByText("user.disabled")).toBeInTheDocument();
-    expect(screen.getByText("success")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Success" })).toBeInTheDocument();
+    // Prototype column order: Time · Outcome · Actor · Action · Target · Summary.
+    expect(
+      screen.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["Time", "Outcome", "Actor", "Action", "Target", "Summary"]);
+    expect(
+      screen.getByRole("button", { name: "Copy actor user ID" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy target ID" })).toBeInTheDocument();
   });
 
   it("redirects non-admins away from administration routes", async () => {

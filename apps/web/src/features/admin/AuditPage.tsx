@@ -17,6 +17,7 @@ import {
 } from "../../components/ui/table.js";
 import { formatDateTime, shortId } from "../../lib/utils.js";
 import { useAudit } from "../../services/hooks.js";
+import { CopyButton } from "../projects/project-bits.js";
 
 const PAGE_SIZE = 25;
 
@@ -141,10 +142,10 @@ export function AuditPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Time</TableHead>
-                <TableHead>Action</TableHead>
-                <TableHead className="hidden md:table-cell">Actor</TableHead>
-                <TableHead className="hidden lg:table-cell">Target</TableHead>
                 <TableHead>Outcome</TableHead>
+                <TableHead className="hidden md:table-cell">Actor</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead className="hidden lg:table-cell">Target</TableHead>
                 <TableHead className="hidden xl:table-cell">Summary</TableHead>
               </TableRow>
             </TableHeader>
@@ -155,35 +156,51 @@ export function AuditPage() {
                     {formatDateTime(event.timestamp)}
                   </TableCell>
                   <TableCell>
-                    <span className="font-mono text-[13px] text-ink">{event.action}</span>
+                    <Badge tone={event.outcome === "success" ? "success" : "danger"} dot>
+                      {event.outcome === "success" ? "Success" : "Failure"}
+                    </Badge>
                   </TableCell>
                   <TableCell className="hidden font-mono text-xs text-ink-muted md:table-cell">
                     {event.actorUserId ? (
-                      <span title={event.actorUserId}>
-                        {shortId(event.actorUserId, 12, 5)}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden font-mono text-xs text-ink-muted lg:table-cell">
-                    {event.targetType || event.targetId ? (
-                      <span
-                        title={[event.targetType, event.targetId]
-                          .filter(Boolean)
-                          .join(" ")}
-                      >
-                        {event.targetType ? `${event.targetType} · ` : ""}
-                        {event.targetId ? shortId(event.targetId, 12, 5) : ""}
+                      <span className="flex items-center gap-1">
+                        <span title={event.actorUserId}>
+                          {shortId(event.actorUserId, 12, 5)}
+                        </span>
+                        <CopyButton
+                          text={event.actorUserId}
+                          label="Copy actor user ID"
+                          className="size-6 shrink-0"
+                        />
                       </span>
                     ) : (
                       "—"
                     )}
                   </TableCell>
                   <TableCell>
-                    <Badge tone={event.outcome === "success" ? "success" : "danger"} dot>
-                      {event.outcome}
-                    </Badge>
+                    <span className="font-mono text-[13px] text-ink">{event.action}</span>
+                  </TableCell>
+                  <TableCell className="hidden font-mono text-xs text-ink-muted lg:table-cell">
+                    {event.targetType || event.targetId ? (
+                      <span className="flex items-center gap-1">
+                        <span
+                          title={[event.targetType, event.targetId]
+                            .filter(Boolean)
+                            .join(" ")}
+                        >
+                          {event.targetType ? `${event.targetType} · ` : ""}
+                          {event.targetId ? shortId(event.targetId, 12, 5) : ""}
+                        </span>
+                        {event.targetId && (
+                          <CopyButton
+                            text={event.targetId}
+                            label="Copy target ID"
+                            className="size-6 shrink-0"
+                          />
+                        )}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                   <TableCell
                     className="hidden max-w-56 truncate text-ink-muted xl:table-cell"

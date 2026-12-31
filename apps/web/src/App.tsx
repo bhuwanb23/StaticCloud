@@ -26,7 +26,10 @@ function NotFoundPage() {
         <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
           <Compass className="size-6" aria-hidden="true" />
         </span>
-        <h1 className="text-lg font-semibold text-ink">Page not found</h1>
+        <p className="font-mono text-xs tracking-widest text-ink-faint uppercase">
+          HTTP 404
+        </p>
+        <h1 className="mt-1.5 text-lg font-semibold text-ink">Page not found</h1>
         <p className="mt-2 text-sm text-ink-muted">
           That console page doesn't exist. Head back to your projects.
         </p>

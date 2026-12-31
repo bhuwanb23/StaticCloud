@@ -351,4 +351,116 @@ describe("native auth HTTP flows (6.2-6.4)", () => {
     });
     expect(deadCookie.statusCode).toBe(401);
   });
+
+  it("admin users list filters by search, status, and platform role", async () => {
+    await bootstrap();
+    const rootCookie = cookieOf(await login("rootadmin", "bootstrap-pass-12"));
+    const rootCsrf = await csrfFor(rootCookie);
+    const create = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: "POST",
+        url: "/api/v1/admin/users",
+        headers: { cookie: rootCookie, "x-csrf-token": rootCsrf },
+        payload,
+      });
+
+    const alice = await create({
+      username: "aliceops",
+      displayName: "Alice Ops",
+      email: "alice@example.test",
+      password: "temporary-pass-1",
+      platformRole: "user",
+    });
+    expect(alice.statusCode, alice.body).toBe(201);
+    const bob = await create({
+      username: "bobops",
+      displayName: "Bob Ops",
+      password: "temporary-pass-1",
+      platformRole: "admin",
+    });
+    expect(bob.statusCode, bob.body).toBe(201);
+    const bobId = bob.json().data.user.id as string;
+    const disable = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/users/${bobId}/disable`,
+      headers: { cookie: rootCookie, "x-csrf-token": await csrfFor(rootCookie) },
+    });
+    expect(disable.statusCode, disable.body).toBe(200);
+
+    const list = (qs: string) =>
+      app.inject({
+        method: "GET",
+        url: `/api/v1/admin/users?${qs}`,
+        headers: { cookie: rootCookie },
+      });
+
+    // Search: case-insensitive substring over display name.
+    const bySearch = await list("search=alice");
+    expect(bySearch.statusCode, bySearch.body).toBe(200);
+    expect(bySearch.json().data.pagination.total).toBe(1);
+    expect(bySearch.json().data.items[0].username).toBe("aliceops");
+
+    // Search also matches the email address.
+    const byEmail = await list("search=ALICE@EXAMPLE");
+    expect(byEmail.json().data.pagination.total).toBe(1);
+
+    // Role filter narrows to admins only (bob).
+    const byRole = await list("platformRole=admin");
+    expect(byRole.json().data.pagination.total).toBe(1);
+    expect(byRole.json().data.items[0].username).toBe("bobops");
+
+    // Status filter finds the disabled account.
+    const byStatus = await list("status=disabled");
+    expect(byStatus.json().data.pagination.total).toBe(1);
+    expect(byStatus.json().data.items[0].username).toBe("bobops");
+
+    // Combined filters intersect; no match yields an empty page.
+    const none = await list("search=alice&status=disabled");
+    expect(none.json().data.pagination.total).toBe(0);
+    expect(none.json().data.items).toEqual([]);
+
+    // Unfiltered total counts root + both provisioned users.
+    const all = await list("pageSize=100");
+    expect(all.json().data.pagination.total).toBe(3);
+  });
+
+  it("records an audit event when an admin updates a user profile", async () => {
+    await bootstrap();
+    const rootCookie = cookieOf(await login("rootadmin", "bootstrap-pass-12"));
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/users",
+      headers: { cookie: rootCookie, "x-csrf-token": await csrfFor(rootCookie) },
+      payload: {
+        username: "carolops",
+        displayName: "Carol Ops",
+        password: "temporary-pass-1",
+        platformRole: "user",
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const carolId = created.json().data.user.id as string;
+
+    const patch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/admin/users/${carolId}`,
+      headers: { cookie: rootCookie, "x-csrf-token": await csrfFor(rootCookie) },
+      payload: { displayName: "Carol Cooper" },
+    });
+    expect(patch.statusCode, patch.body).toBe(200);
+
+    const audit = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/audit-events?action=user.profile_updated",
+      headers: { cookie: rootCookie },
+    });
+    expect(audit.statusCode, audit.body).toBe(200);
+    expect(audit.json().data.pagination.total).toBe(1);
+    expect(audit.json().data.items[0]).toMatchObject({
+      action: "user.profile_updated",
+      outcome: "success",
+      targetType: "user",
+      targetId: carolId,
+    });
+  });
 });

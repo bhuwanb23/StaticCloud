@@ -1,6 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { getReadiness } from "../api/client.js";
-import { getPerfSnapshot, listAudit, listUsers, type ListAuditParams } from "./admin.js";
+import {
+  getPerfSnapshot,
+  listAudit,
+  listUsers,
+  type ListAuditParams,
+  type ListUsersParams,
+} from "./admin.js";
+
+/** Server-side user-list filters (search text + status/role narrowing). */
+export type ListUsersFilters = Pick<
+  ListUsersParams,
+  "search" | "status" | "platformRole"
+>;
 import {
   getDeploymentStatus,
   isTerminalDeployment,
@@ -56,7 +68,8 @@ export const queryKeys = {
   members: (projectId: string) => ["members", projectId] as const,
   activity: (projectId: string, page: number, pageSize: number) =>
     ["activity", projectId, page, pageSize] as const,
-  users: (page: number, pageSize: number) => ["admin-users", page, pageSize] as const,
+  users: (page: number, pageSize: number, filters?: ListUsersFilters) =>
+    ["admin-users", page, pageSize, filters ?? {}] as const,
   audit: (params: ListAuditParams) => ["audit", params] as const,
   perf: ["admin-perf-snapshot"] as const,
   readiness: ["readiness"] as const,
@@ -197,10 +210,25 @@ export function useActivity(
   });
 }
 
-export function useUsers(page: number, pageSize: number, enabled = true) {
+export function useUsers(
+  page: number,
+  pageSize: number,
+  enabled = true,
+  filters?: ListUsersFilters,
+) {
   return useQuery({
-    queryKey: queryKeys.users(page, pageSize),
-    queryFn: ({ signal }) => listUsers({ page, pageSize }, signal),
+    queryKey: queryKeys.users(page, pageSize, filters),
+    queryFn: ({ signal }) =>
+      listUsers(
+        {
+          page,
+          pageSize,
+          ...(filters?.search ? { search: filters.search } : {}),
+          ...(filters?.status ? { status: filters.status } : {}),
+          ...(filters?.platformRole ? { platformRole: filters.platformRole } : {}),
+        },
+        signal,
+      ),
     enabled,
     staleTime: 15_000,
   });

@@ -140,6 +140,8 @@ const UNAUTH_401: Array<{ method: string; path: string }> = [
   { method: "GET", path: "/api/v1/admin/alerts" },
   { method: "POST", path: "/api/v1/admin/alerts/:id/acknowledge" },
   { method: "GET", path: "/api/v1/admin/perf/snapshot" },
+  { method: "POST", path: "/api/v1/admin/perf/admission/pause" },
+  { method: "POST", path: "/api/v1/admin/perf/admission/resume" },
   { method: "GET", path: "/api/v1/admin/logs" },
   { method: "POST", path: "/api/v1/admin/reliability/integrity/verify" },
   { method: "GET", path: "/api/v1/admin/reliability/integrity/latest" },

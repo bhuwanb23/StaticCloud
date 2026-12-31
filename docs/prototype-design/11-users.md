@@ -15,3 +15,13 @@
 - **Reset password:** reuses the password dialog pattern (`PasswordChangeForm` rules).
 - **Disable user:** `ConfirmDialog` ("Disable this user?").
 - **Pagination** footer. Skeleton rows + `ErrorState` states.
+
+---
+
+**Implementation notes (prototype alignment, Dec 2026):**
+
+- Server-side search/filters: `GET /admin/users?search=&status=&platformRole=` (case-insensitive substring over username/display name/email); filters reset to page 1, search debounced 300 ms.
+- Header carries the mono `users.create` permission chip (aria-hidden) + prototype subtitle; footer reads "Showing X–Y of Z users".
+- Each row shows the copyable full user ID under the display name.
+- Create dialog password starts empty: type one or click **Generate** (no silent pre-fill), then convey it to the new user.
+- Profile edits (`PATCH /admin/users/:id`) are audit-recorded as `user.profile_updated`.

@@ -139,6 +139,30 @@ describe("AdmissionController (8.2)", () => {
     controller.setCapacityScale(10);
     expect(controller.effectiveGlobalMax).toBe(100);
   });
+
+  it("a capacity scale of exactly 0 hard-closes admission (manual pause)", () => {
+    const controller = new AdmissionController({ globalMax: 100, projectMax: 50 });
+    controller.setCapacityScale(0);
+    expect(controller.effectiveGlobalMax).toBe(0);
+    expect(
+      controller.tryAcquire({ admissionClass: "api-read", weight: 1, projectId: null })
+        .accepted,
+    ).toBe(false);
+    // Even the upload reserve is held while paused.
+    expect(
+      controller.tryAcquire({ admissionClass: "upload", weight: 1, projectId: null })
+        .accepted,
+    ).toBe(false);
+    controller.setCapacityScale(1);
+    expect(controller.effectiveGlobalMax).toBe(100);
+    const acquired = controller.tryAcquire({
+      admissionClass: "api-read",
+      weight: 1,
+      projectId: null,
+    });
+    expect(acquired.accepted).toBe(true);
+    if (acquired.accepted) acquired.release();
+  });
 });
 
 describe("admission hook over HTTP (8.2)", () => {

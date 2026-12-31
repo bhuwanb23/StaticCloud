@@ -71,6 +71,17 @@ describe("StaticCloud console shell", () => {
     expect(await screen.findByRole("heading", { name: /Alice/ })).toBeInTheDocument();
   });
 
+  it("renders the HTTP 404 page for unknown routes", async () => {
+    renderApp("/definitely-not-a-route");
+
+    expect(await screen.findByText("HTTP 404")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to overview" })).toHaveAttribute(
+      "href",
+      "/admin",
+    );
+  });
+
   it("keeps paginated() fixtures honest (sanity)", () => {
     expect(paginated([1, 2, 3], 1, 2).pagination.totalPages).toBe(2);
   });

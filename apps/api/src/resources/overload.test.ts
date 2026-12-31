@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../app.js";
-import { superAdminAuth } from "../auth/test-helpers.js";
+import { perfSnapshotSchema } from "@staticcloud/shared";
+import { authFor, superAdminAuth } from "../auth/test-helpers.js";
 import type { ResourceSample } from "./monitor.js";
 import { OverloadController, type OverloadState } from "./overload.js";
 
@@ -125,6 +126,26 @@ describe("OverloadController (8.11)", () => {
     ]).toEqual([0.5, true, true]);
     expect(c.evaluate(null)).toBe("constrained");
   });
+
+  it("manual pause zeroes the admission scale and holds claims until resumed", () => {
+    const c = controller();
+    expect(c.isManualPaused()).toBe(false);
+    expect(c.snapshot().manualPaused).toBe(false);
+
+    c.setManualPause(true);
+    expect(c.isManualPaused()).toBe(true);
+    expect(c.admissionScale()).toBe(0);
+    expect(c.isDeploymentPaused()).toBe(true);
+    expect(c.snapshot().manualPaused).toBe(true);
+    // The state machine itself is untouched by the manual hold.
+    expect(c.snapshot().state).toBe("normal");
+
+    c.setManualPause(false);
+    expect(c.isManualPaused()).toBe(false);
+    expect(c.admissionScale()).toBe(1);
+    expect(c.isDeploymentPaused()).toBe(false);
+    expect(c.snapshot().manualPaused).toBe(false);
+  });
 });
 
 describe("overload wiring in the app (8.11)", () => {
@@ -190,5 +211,90 @@ describe("overload wiring in the app (8.11)", () => {
     expect(app.resources.overload.state).toBe("normal");
     expect(app.resources.admission.effectiveGlobalMax).toBe(250);
     expect(app.resources.overload.isDeploymentPaused()).toBe(false);
+  });
+
+  it("pause/resume endpoints hold and restore admission, audited and guarded", async () => {
+    root = await mkdtemp(path.join(tmpdir(), "staticcloud-overload-"));
+    app = await buildApp({
+      env: {
+        NODE_ENV: "test",
+        DATA_ROOT: path.join(root, "data"),
+      },
+    });
+    app.resources.stop();
+    const authn = await superAdminAuth(app);
+    expect(app.resources.admission.effectiveGlobalMax).toBe(250);
+
+    // CSRF is required for the mutation.
+    const noCsrf = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/perf/admission/pause",
+      headers: { ...authn.headers },
+    });
+    expect(noCsrf.statusCode).toBe(403);
+
+    // perf.view is required: a plain user session is forbidden.
+    const plain = await authFor(app, { platformRole: "user" });
+    const forbidden = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/perf/admission/pause",
+      headers: { ...plain.mutationHeaders },
+    });
+    expect(forbidden.statusCode).toBe(403);
+    expect(app.resources.overload.isManualPaused()).toBe(false);
+
+    // Pause: manualPaused flips, admission scale zeroes, claims held.
+    const pausedRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/perf/admission/pause",
+      headers: { ...authn.mutationHeaders },
+    });
+    expect(pausedRes.statusCode, pausedRes.body).toBe(200);
+    expect(pausedRes.json().data.manualPaused).toBe(true);
+    expect(app.resources.overload.isManualPaused()).toBe(true);
+    expect(app.resources.admission.effectiveGlobalMax).toBe(0);
+    expect(app.resources.overload.isDeploymentPaused()).toBe(true);
+
+    // The full snapshot parses against the typed shared schema
+    // (manualPaused, nodeVersion, typed fairness section included).
+    const snap = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/perf/snapshot",
+      headers: { ...authn.headers },
+    });
+    expect(snap.statusCode).toBe(200);
+    const parsed = perfSnapshotSchema.parse(snap.json().data);
+    expect(parsed.overload.manualPaused).toBe(true);
+    expect(parsed.monitor.nodeVersion).toBe(process.version);
+    expect(parsed.fairness?.strategy).toBe("per-project-round-robin");
+
+    // Resume restores capacity and releases the claims hold.
+    const resumed = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/perf/admission/resume",
+      headers: { ...authn.mutationHeaders },
+    });
+    expect(resumed.statusCode, resumed.body).toBe(200);
+    expect(resumed.json().data.manualPaused).toBe(false);
+    expect(app.resources.overload.isManualPaused()).toBe(false);
+    expect(app.resources.admission.effectiveGlobalMax).toBe(250);
+    expect(app.resources.overload.isDeploymentPaused()).toBe(false);
+
+    // Both transitions were audit-recorded under the operator's id.
+    for (const action of ["overload.admission_paused", "overload.admission_resumed"]) {
+      const events = await app.inject({
+        method: "GET",
+        url: `/api/v1/admin/audit-events?action=${action}`,
+        headers: { ...authn.headers },
+      });
+      expect(events.statusCode, events.body).toBe(200);
+      expect(events.json().data.pagination.total).toBe(1);
+      expect(events.json().data.items[0]).toMatchObject({
+        action,
+        outcome: "success",
+        targetType: "overload",
+        actorUserId: authn.user.id,
+      });
+    }
   });
 });
