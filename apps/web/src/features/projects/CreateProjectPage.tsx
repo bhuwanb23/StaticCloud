@@ -304,7 +304,7 @@ export function CreateProjectPage() {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 animate-fade-in">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 animate-fade-in">
       <div>
         <Link
           to="/admin/projects"
@@ -312,7 +312,7 @@ export function CreateProjectPage() {
         >
           <ArrowLeft className="size-4" aria-hidden="true" /> All projects
         </Link>
-        <h1 className="mt-3 font-display text-[32px] font-bold leading-tight tracking-tight text-ink">
+        <h1 className="mt-3 font-display text-[28px] font-bold leading-tight tracking-tight text-ink">
           Create project
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
@@ -371,15 +371,17 @@ export function CreateProjectPage() {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="grid items-start gap-5 xl:grid-cols-12"
+        className="grid items-start gap-5 lg:grid-cols-12"
       >
-        <section className="flex flex-col rounded-xl border border-line bg-surface xl:col-span-8">
+        <section className="flex flex-col rounded-xl border border-line bg-surface lg:col-span-8">
           <header className="flex items-start justify-between gap-3 border-b border-line px-6 py-5">
             <div>
-              <h2 className="font-display text-lg font-bold text-ink">{heading.title}</h2>
+              <h2 className="font-display text-[16px] font-bold text-ink">
+                {heading.title}
+              </h2>
               <p className="mt-0.5 text-sm text-ink-muted">{heading.sub}</p>
             </div>
-            <span className="pt-1 text-sm tabular-nums text-ink-faint">
+            <span className="whitespace-nowrap pt-1 text-sm tabular-nums text-ink-faint">
               Step {stepIndex + 1} of 3
             </span>
           </header>
@@ -740,10 +742,12 @@ export function CreateProjectPage() {
           </footer>
         </section>
 
-        <aside className="flex flex-col rounded-xl border border-line bg-surface p-5 xl:col-span-4">
+        <aside className="flex flex-col rounded-xl border border-line bg-surface p-5 lg:sticky lg:top-5 lg:col-span-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="font-display text-base font-bold text-ink">Live preview</h2>
+              <h2 className="font-display text-[15px] font-bold text-ink">
+                Live preview
+              </h2>
               <p className="mt-0.5 text-sm text-ink-muted">Edge provisioning summary</p>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg-subtle px-2.5 py-1 text-xs font-medium text-accent-strong">

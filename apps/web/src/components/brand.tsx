@@ -22,7 +22,7 @@ export function Brand({
   }
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
-      <span className="font-display text-[17px] font-bold tracking-tight text-ink">
+      <span className="font-display text-[15px] font-bold tracking-tight text-ink">
         StaticCloud
       </span>
       <span className="inline-block size-2 rounded-full bg-lime" aria-hidden="true" />

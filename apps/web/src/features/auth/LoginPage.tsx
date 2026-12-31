@@ -104,7 +104,7 @@ export function LoginPage() {
             <LockKeyhole className="size-[22px]" />
           </div>
           <div className="flex flex-col gap-1">
-            <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">
+            <h1 className="font-display text-[25px] font-bold leading-tight tracking-tight text-ink">
               Welcome back
             </h1>
             <p className="text-sm text-ink-muted">Sign in to your StaticCloud console.</p>

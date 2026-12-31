@@ -2,6 +2,8 @@ import { useQueries } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
+  ChartColumn,
+  ChartLine,
   ChevronRight,
   FolderGit2,
   PenLine,
@@ -17,6 +19,7 @@ import { ErrorState } from "../../components/feedback/error-state.js";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
 import { EmptyState } from "../../components/ui/empty-state.js";
+import { NativeSelect } from "../../components/ui/input.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
 import { hasPlatformPermission } from "../../lib/permissions.js";
 import { DEPLOYMENT_STATE_META, PROJECT_LIFECYCLE_META } from "../../lib/status.js";
@@ -40,7 +43,7 @@ function useOverviewDeployments() {
     queries: projectIds.map((projectId) => ({
       queryKey: ["overview-deployment", projectId],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        listProjectDeployments(projectId, { page: 1, pageSize: 5 }, signal),
+        listProjectDeployments(projectId, { page: 1, pageSize: 25 }, signal),
       staleTime: 15_000,
       enabled: projectIds.length > 0,
     })),
@@ -116,7 +119,7 @@ function StatCard({
         {loading ? (
           <Skeleton className="h-9 w-16" />
         ) : (
-          <span className="font-display text-[32px] font-bold leading-none tabular-nums text-ink">
+          <span className="font-display text-[28px] font-bold leading-none tabular-nums text-ink">
             {value ?? "—"}
           </span>
         )}
@@ -150,11 +153,11 @@ type DayBucket = {
   failed: number;
 };
 
-function buildWeekBuckets(rows: DeploymentMetadata[]): DayBucket[] {
+function buildDayBuckets(rows: DeploymentMetadata[], rangeDays: number): DayBucket[] {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const days: DayBucket[] = [];
-  for (let i = 6; i >= 0; i -= 1) {
+  for (let i = rangeDays - 1; i >= 0; i -= 1) {
     const date = new Date(today.getTime() - i * 86_400_000);
     days.push({
       date,
@@ -192,17 +195,21 @@ function DeploymentOverview({
   loading: boolean;
 }) {
   const [hoverDay, setHoverDay] = useState<number | null>(null);
-  const days = useMemo(() => buildWeekBuckets(rows), [rows]);
+  const [rangeDays, setRangeDays] = useState(7);
+  const [chartMode, setChartMode] = useState<"bars" | "line">("bars");
+  const days = useMemo(() => buildDayBuckets(rows, rangeDays), [rows, rangeDays]);
   const published = days.reduce((sum, d) => sum + d.published, 0);
   const failed = days.reduce((sum, d) => sum + d.failed, 0);
   const total = days.reduce((sum, d) => sum + d.published + d.building + d.failed, 0);
   const maxTotal = Math.max(1, ...days.map((d) => d.published + d.building + d.failed));
+  const axisMax = Math.max(1, Math.ceil(maxTotal * 1.15));
   const successRate =
     published + failed > 0 ? Math.round((published / (published + failed)) * 100) : null;
 
+  const windowStart = days[0]?.key ?? "";
   const avgBuild = useMemo(() => {
     const durations = rows
-      .filter((row) => row.completedAt)
+      .filter((row) => row.completedAt && row.startedAt.slice(0, 10) >= windowStart)
       .map(
         (row) =>
           (new Date(row.completedAt as string).getTime() -
@@ -213,15 +220,22 @@ function DeploymentOverview({
     if (durations.length === 0) return null;
     const mean = durations.reduce((a, b) => a + b, 0) / durations.length;
     return mean >= 90 ? `${(mean / 60).toFixed(1)}m` : `${Math.round(mean)}s`;
-  }, [rows]);
+  }, [rows, windowStart]);
 
-  const segPx = (count: number) => Math.round((count / maxTotal) * 160);
+  const segPct = (count: number) => (count / axisMax) * 100;
+  const labelStep = rangeDays <= 7 ? 1 : rangeDays <= 30 ? 4 : 8;
+  const linePoints = days.map((day, i) => ({
+    x: (i + 0.5) * 10,
+    y: 100 - ((day.published + day.building + day.failed) / axisMax) * 100,
+  }));
+  const polyline = linePoints.map((p) => `${p.x},${p.y}`).join(" ");
+  const areaPath = `M0,100 ${linePoints.map((p) => `L${p.x},${p.y}`).join(" ")} L${days.length * 10},100 Z`;
   const hovered = hoverDay !== null ? days[hoverDay] : null;
 
   const railStat = (label: string, value: ReactNode) => (
     <div className="flex flex-col gap-1">
       <span className="text-sm text-ink-muted">{label}</span>
-      <span className="font-display text-xl font-bold tabular-nums text-ink">
+      <span className="font-display text-[18px] font-bold tabular-nums text-ink">
         {value}
       </span>
     </div>
@@ -235,26 +249,69 @@ function DeploymentOverview({
             {loading ? (
               <Skeleton className="h-9 w-16" />
             ) : (
-              <span className="font-display text-[32px] font-bold leading-none tabular-nums text-ink">
+              <span className="font-display text-[28px] font-bold leading-none tabular-nums text-ink">
                 {total}
               </span>
             )}
             <p className="text-sm text-ink-muted">Deployment overview</p>
           </div>
-          <div className="flex items-center gap-4 pt-2">
-            {[
-              { dot: "bg-lime", label: "Published" },
-              { dot: "bg-chartreuse", label: "Building" },
-              { dot: "bg-amber", label: "Failed" },
-            ].map((item) => (
-              <span key={item.label} className="inline-flex items-center gap-1.5">
-                <span
-                  className={cn("size-2.5 rounded-[3px]", item.dot)}
-                  aria-hidden="true"
-                />
-                <span className="text-xs text-ink-muted">{item.label}</span>
-              </span>
-            ))}
+          <div className="flex flex-col items-end gap-2 pt-1">
+            <div className="flex items-center gap-2">
+              <NativeSelect
+                aria-label="Deployment range"
+                value={String(rangeDays)}
+                onChange={(event) => {
+                  setRangeDays(Number(event.target.value));
+                  setHoverDay(null);
+                }}
+                className="h-8 w-auto text-xs"
+              >
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </NativeSelect>
+              <div
+                className="flex items-center gap-1 rounded-md border border-line bg-surface p-1"
+                role="group"
+                aria-label="Chart type"
+              >
+                {[
+                  { mode: "bars" as const, Icon: ChartColumn, label: "Bar chart" },
+                  { mode: "line" as const, Icon: ChartLine, label: "Line chart" },
+                ].map(({ mode, Icon, label }) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={chartMode === mode}
+                    onClick={() => setChartMode(mode)}
+                    className={cn(
+                      "inline-flex size-7 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                      chartMode === mode
+                        ? "bg-ink text-white"
+                        : "text-ink-muted hover:bg-bg-subtle hover:text-ink",
+                    )}
+                  >
+                    <Icon className="size-4" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              {[
+                { dot: "bg-lime", label: "Published" },
+                { dot: "bg-chartreuse", label: "Building" },
+                { dot: "bg-amber", label: "Failed" },
+              ].map((item) => (
+                <span key={item.label} className="inline-flex items-center gap-1.5">
+                  <span
+                    className={cn("size-2.5 rounded-[3px]", item.dot)}
+                    aria-hidden="true"
+                  />
+                  <span className="text-xs text-ink-muted">{item.label}</span>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -287,57 +344,109 @@ function DeploymentOverview({
               ))}
             </div>
           )}
-          <div
-            className="flex items-end justify-between gap-2"
-            role="img"
-            aria-label={`Deployments in the last 7 days: ${total} total, ${published} published, ${failed} failed`}
-          >
-            {days.map((day, index) => (
+          <div className="relative ml-9">
+            {[0, 1, 2, 3, 4].map((tick) => (
               <div
-                key={day.key}
-                className="flex flex-1 flex-col items-center gap-1.5"
-                onMouseEnter={() => setHoverDay(index)}
-                onMouseLeave={() =>
-                  setHoverDay((current) => (current === index ? null : current))
-                }
+                key={tick}
+                className="pointer-events-none absolute inset-x-0 flex items-center"
+                style={{ bottom: `${(tick / 4) * 100}%` }}
               >
-                <div className="flex h-40 w-full max-w-11 flex-col-reverse justify-start gap-[2px]">
-                  {day.published > 0 && (
-                    <div
-                      className="w-full rounded-[4px] bg-lime"
-                      style={{ height: `${segPx(day.published)}px` }}
+                <span className="absolute -left-9 w-6 text-right text-[10px] tabular-nums text-ink-faint">
+                  {Math.round((axisMax * tick) / 4)}
+                </span>
+                <span className="h-px w-full bg-line/70" aria-hidden="true" />
+              </div>
+            ))}
+            <div
+              className="relative flex h-40 justify-between gap-2"
+              role="img"
+              aria-label={`Deployments in the last ${rangeDays} days: ${total} total, ${published} published, ${failed} failed`}
+            >
+              {chartMode === "line" && (
+                <svg
+                  className="absolute inset-0 h-full w-full"
+                  viewBox={`0 0 ${days.length * 10} 100`}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path d={areaPath} fill="var(--lime)" opacity={0.22} />
+                  <polyline
+                    points={polyline}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth={2}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  />
+                  {hoverDay !== null && linePoints[hoverDay] && (
+                    <circle
+                      cx={linePoints[hoverDay].x}
+                      cy={linePoints[hoverDay].y}
+                      r={1.8}
+                      fill="var(--accent)"
+                      stroke="var(--surface)"
+                      strokeWidth={0.6}
                     />
                   )}
-                  {day.building > 0 && (
-                    <div
-                      className="w-full rounded-[4px] bg-chartreuse"
-                      style={{ height: `${segPx(day.building)}px` }}
-                    />
-                  )}
-                  {day.failed > 0 && (
-                    <div
-                      className="w-full rounded-[4px] bg-amber"
-                      style={{ height: `${segPx(day.failed)}px` }}
-                    />
-                  )}
-                  {day.published + day.building + day.failed === 0 && (
-                    <div className="h-[3px] w-full rounded-full bg-surface-2" />
+                </svg>
+              )}
+              {days.map((day, index) => (
+                <div
+                  key={day.key}
+                  className="relative flex flex-1 flex-col"
+                  onMouseEnter={() => setHoverDay(index)}
+                  onMouseLeave={() =>
+                    setHoverDay((current) => (current === index ? null : current))
+                  }
+                >
+                  {chartMode === "bars" && (
+                    <div className="flex h-full flex-col-reverse items-center justify-start gap-[2px]">
+                      {day.published > 0 && (
+                        <div
+                          className="w-full max-w-[18px] rounded-[4px] bg-lime"
+                          style={{ height: `${segPct(day.published)}%` }}
+                        />
+                      )}
+                      {day.building > 0 && (
+                        <div
+                          className="w-full max-w-[18px] rounded-[4px] bg-chartreuse"
+                          style={{ height: `${segPct(day.building)}%` }}
+                        />
+                      )}
+                      {day.failed > 0 && (
+                        <div
+                          className="w-full max-w-[18px] rounded-[4px] bg-amber"
+                          style={{ height: `${segPct(day.failed)}%` }}
+                        />
+                      )}
+                      {day.published + day.building + day.failed === 0 && (
+                        <div className="h-[3px] w-full max-w-[18px] rounded-full bg-surface-2" />
+                      )}
+                    </div>
                   )}
                 </div>
+              ))}
+            </div>
+            <div className="mt-1.5 flex justify-between gap-2">
+              {days.map((day, index) => (
                 <span
+                  key={day.key}
                   className={cn(
-                    "text-xs",
+                    "flex-1 text-center text-xs",
                     index === days.length - 1 ? "font-medium text-ink" : "text-ink-muted",
                   )}
                 >
-                  {DAY_LABEL.format(day.date)}
+                  {index % labelStep === 0 || index === days.length - 1
+                    ? DAY_LABEL.format(day.date)
+                    : ""}
                 </span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
           {!loading && total === 0 && (
             <p className="mt-2 text-center text-sm text-ink-muted">
-              No deployments in the last 7 days.
+              No deployments in the last {rangeDays} days.
             </p>
           )}
         </div>
@@ -518,7 +627,7 @@ function HealthStrip() {
     <article className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
       <header className="flex items-center justify-between gap-2">
         <div>
-          <h2 id="health-heading" className="font-display text-lg font-bold text-ink">
+          <h2 id="health-heading" className="font-display text-[16px] font-bold text-ink">
             System health
           </h2>
           <p className="mt-0.5 text-sm text-ink-muted">HealthStrip · Live telemetry</p>
@@ -532,7 +641,7 @@ function HealthStrip() {
       <div className="relative flex flex-col items-center justify-center pt-1">
         <svg
           viewBox="0 0 220 124"
-          className="w-full max-w-[210px]"
+          className="w-full max-w-[230px]"
           role="img"
           aria-label={`API readiness: ${readinessLabel}`}
         >
@@ -656,7 +765,7 @@ export function OverviewPage() {
     <div className="flex flex-col gap-5 animate-fade-in">
       <section className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="font-display text-[32px] font-bold leading-tight tracking-tight text-ink">
+          <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">
             {greeting()}, {user?.displayName.split(" ")[0] ?? "there"}
           </h1>
           <p className="text-sm text-ink-muted">
@@ -767,8 +876,8 @@ export function OverviewPage() {
         </section>
       )}
 
-      <section className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
-        <div className="flex flex-col gap-5 xl:col-span-8">
+      <section className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <div className="flex flex-col gap-5 lg:col-span-7">
           {deployments.isError ? (
             <ErrorState error={deployments.error} onRetry={deployments.refetch} />
           ) : (
@@ -782,7 +891,7 @@ export function OverviewPage() {
                   <div>
                     <h2
                       id="recent-deployments-heading"
-                      className="font-display text-lg font-bold text-ink"
+                      className="font-display text-[16px] font-bold text-ink"
                     >
                       Recent deployments
                     </h2>
@@ -807,7 +916,7 @@ export function OverviewPage() {
             </>
           )}
         </div>
-        <div className="xl:col-span-4">
+        <div className="lg:col-span-5">
           <HealthStrip />
         </div>
       </section>

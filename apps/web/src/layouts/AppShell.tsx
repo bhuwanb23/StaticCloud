@@ -78,7 +78,7 @@ function SidebarNav({
 }) {
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      "group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
       collapsed && "justify-center px-0",
       isActive
         ? "bg-bg-subtle text-ink"
@@ -103,7 +103,7 @@ function SidebarNav({
                 aria-hidden="true"
               />
             )}
-            <Icon className="size-5 shrink-0" aria-hidden="true" />
+            <Icon className="size-[18px] shrink-0" aria-hidden="true" />
             {!collapsed && <span className="truncate">{item.label}</span>}
           </>
         )}
@@ -123,7 +123,7 @@ function SidebarNav({
     items.length > 0 ? (
       <div className="space-y-1">
         {!collapsed && (
-          <p className="px-3 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
+          <p className="px-3 pb-1.5 pt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
             {label}
           </p>
         )}
@@ -177,7 +177,7 @@ function UserMenu() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex items-center gap-2.5 rounded-full border border-line bg-surface py-1 pl-1 pr-2.5 text-sm transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring outline-none"
+          className="flex items-center gap-2.5 rounded-full border border-line bg-surface py-1 pl-1 pr-2.5 text-[13px] transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring outline-none"
         >
           <span
             aria-hidden="true"
@@ -194,7 +194,9 @@ function UserMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel className="normal-case tracking-normal">
-          <span className="block text-sm font-medium text-ink">{user.displayName}</span>
+          <span className="block text-[13px] font-medium text-ink">
+            {user.displayName}
+          </span>
           <span className="block font-mono text-xs font-normal text-ink-faint">
             @{user.username}
           </span>
@@ -267,7 +269,7 @@ export function AppShell() {
         onChange={(event) => setSearch(event.target.value)}
         placeholder="Search projects…"
         aria-label="Search projects"
-        className="h-10 w-full rounded-md border border-line bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint outline-none transition-colors hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-ring"
+        className="h-10 w-full rounded-md border border-line bg-surface pl-9 pr-3 text-[13px] text-ink placeholder:text-ink-faint outline-none transition-colors hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-ring"
       />
     </form>
   );
@@ -305,7 +307,7 @@ export function AppShell() {
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className={cn(
-              "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink-muted transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none",
+              "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-ink-muted transition-colors hover:bg-bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none",
               collapsed ? "justify-center" : "justify-start",
             )}
           >

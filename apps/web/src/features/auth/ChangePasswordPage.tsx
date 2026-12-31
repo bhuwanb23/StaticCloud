@@ -54,7 +54,7 @@ export function ChangePasswordPage() {
             )}
           </div>
           <div className="flex flex-col gap-1">
-            <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">
+            <h1 className="font-display text-[25px] font-bold leading-tight tracking-tight text-ink">
               {forced ? "Set a new password" : "Change your password"}
             </h1>
             <p className="text-sm leading-relaxed text-ink-muted">

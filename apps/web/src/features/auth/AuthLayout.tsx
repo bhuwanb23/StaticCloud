@@ -84,7 +84,9 @@ function LoginShowcase() {
       <article className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
         <header className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-bold text-ink">Console telemetry</h2>
+            <h2 className="font-display text-[16px] font-bold text-ink">
+              Console telemetry
+            </h2>
             <p className="mt-0.5 text-sm text-ink-muted">
               Global control plane · Last 7 days
             </p>
@@ -106,7 +108,7 @@ function LoginShowcase() {
               className="flex flex-col gap-1 rounded-lg bg-bg-subtle p-3"
             >
               <span className="text-sm text-ink-muted">{stat.label}</span>
-              <span className="font-display text-xl font-bold tabular-nums text-ink">
+              <span className="font-display text-[18px] font-bold tabular-nums text-ink">
                 {stat.value}
               </span>
             </div>
@@ -144,7 +146,7 @@ function LoginShowcase() {
           <span className="text-sm font-medium">Zero-trust operator access</span>
           <ShieldCheck className="size-5" aria-hidden="true" />
         </div>
-        <p className="text-balance font-display text-lg font-bold leading-snug">
+        <p className="text-balance font-display text-[16px] font-bold leading-snug">
           Adaptive lockout protection and hardware-backed audit logs enabled.
         </p>
         <div className="flex items-center justify-between pt-1">
@@ -173,7 +175,7 @@ function ChangePasswordShowcase() {
       <article className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
         <header className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-bold text-ink">
+            <h2 className="font-display text-[16px] font-bold text-ink">
               Credential requirements
             </h2>
             <p className="mt-0.5 text-sm text-ink-muted">
@@ -209,7 +211,7 @@ function ChangePasswordShowcase() {
           <span className="text-sm font-medium">Seamless session handoff</span>
           <RefreshCw className="size-5" aria-hidden="true" />
         </div>
-        <p className="text-balance font-display text-lg font-bold leading-snug">
+        <p className="text-balance font-display text-[16px] font-bold leading-snug">
           Active operator tokens rotate automatically once your new password is saved.
         </p>
         <div className="flex items-center justify-between pt-1">
