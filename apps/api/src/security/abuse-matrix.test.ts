@@ -236,7 +236,10 @@ describe("upload/queue abuse (10.10)", () => {
     } finally {
       await app.deploymentQueue.start();
     }
-    expect(await waitForStatus(app, owner, firstId, ["published", "ready"], 20_000)).toBe(
+    // Poll for the terminal state only: accepting the transient "ready"
+    // here made the assertion race the ready -> publishing -> published
+    // transition under load.
+    expect(await waitForStatus(app, owner, firstId, ["published"], 20_000)).toBe(
       "published",
     );
     expect(await waitForServed("/sites/abuse-burst/", "abuse-ok")).toBe(true);
