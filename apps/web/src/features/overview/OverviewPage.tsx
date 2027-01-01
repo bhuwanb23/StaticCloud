@@ -4,7 +4,6 @@ import {
   ArrowRight,
   ChartColumn,
   ChartLine,
-  ChevronRight,
   FolderGit2,
   PenLine,
   Plus,
@@ -13,18 +12,18 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { DeploymentMetadata, ProjectSummary } from "@staticcloud/shared";
+import type { DeploymentMetadata } from "@staticcloud/shared";
 import { useAuth } from "../../app/auth.js";
 import { ErrorState } from "../../components/feedback/error-state.js";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
-import { EmptyState } from "../../components/ui/empty-state.js";
 import { NativeSelect } from "../../components/ui/input.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
 import { hasPlatformPermission } from "../../lib/permissions.js";
-import { DEPLOYMENT_STATE_META, PROJECT_LIFECYCLE_META } from "../../lib/status.js";
-import { cn, formatRelativeTime, shortId } from "../../lib/utils.js";
+import { PROJECT_LIFECYCLE_META } from "../../lib/status.js";
+import { cn } from "../../lib/utils.js";
 import { listProjectDeployments } from "../../services/projects.js";
+import { RecentDeploymentsCard } from "./RecentDeploymentsCard.js";
 import { usePerfSnapshot, useProjects, useReadiness } from "../../services/hooks.js";
 
 function greeting(): string {
@@ -472,103 +471,6 @@ function DeploymentOverview({
   );
 }
 
-type DeploymentCategory = "published" | "building" | "failed";
-
-function deploymentCategory(status: DeploymentMetadata["status"]): DeploymentCategory {
-  if (status === "published") return "published";
-  if (status === "failed" || status === "cancelled") return "failed";
-  return "building";
-}
-
-const CATEGORY_PILL: Record<DeploymentCategory, { classes: string; dot: string }> = {
-  published: { classes: "border-lime/70 text-accent-strong", dot: "bg-lime" },
-  building: { classes: "border-warning/50 text-warning", dot: "bg-amber" },
-  failed: { classes: "border-danger/40 text-danger", dot: "bg-danger" },
-};
-
-function RecentDeployments({
-  rows,
-  projectsById,
-  loading,
-}: {
-  rows: DeploymentMetadata[];
-  projectsById: Map<string, ProjectSummary>;
-  loading: boolean;
-}) {
-  if (loading) {
-    return (
-      <div className="space-y-3" role="status" aria-label="Loading recent deployments">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-14 w-full" />
-        ))}
-      </div>
-    );
-  }
-
-  if (rows.length === 0) {
-    return (
-      <EmptyState
-        icon={Rocket}
-        title="No deployments yet"
-        description="Projects you can access haven't deployed anything. Create a project and drop a ZIP to see its first deployment here."
-        action={
-          <Button asChild>
-            <Link to="/admin/projects/new">
-              <Plus aria-hidden="true" /> New project
-            </Link>
-          </Button>
-        }
-      />
-    );
-  }
-
-  return (
-    <ul className="flex flex-col divide-y divide-line">
-      {rows.slice(0, 6).map((deployment) => {
-        const project = projectsById.get(deployment.projectId);
-        const meta = DEPLOYMENT_STATE_META[deployment.status];
-        const category = deploymentCategory(deployment.status);
-        const pill = CATEGORY_PILL[category];
-        return (
-          <li key={deployment.id}>
-            <Link
-              to={`/admin/projects/${deployment.projectId}/deployments/${deployment.id}`}
-              className="group flex flex-wrap items-center gap-3 rounded-md py-3 outline-none first:pt-0 last:pb-0 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-bg-subtle px-2.5 py-1 text-xs font-medium",
-                  pill.classes,
-                )}
-              >
-                <span
-                  className={cn("size-1.5 rounded-full", pill.dot)}
-                  aria-hidden="true"
-                />
-                {meta.label}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-ink group-hover:text-accent-strong">
-                  {project?.name ?? deployment.projectId}
-                </span>
-                <span className="block truncate font-mono text-xs text-ink-muted">
-                  {shortId(deployment.resultingReleaseId ?? deployment.id)}
-                  {" · "}
-                  {deployment.kind === "rollback" ? "Rollback" : "Deployment"}
-                  {deployment.failureCode ? ` · ${deployment.failureCode}` : ""}
-                </span>
-              </span>
-              <span className="text-sm tabular-nums text-ink-muted">
-                {formatRelativeTime(deployment.startedAt)}
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 const GAUGE_PATHS = [
   "M 22 110 A 88 88 0 0 1 28 78",
   "M 30 74 A 88 88 0 0 1 50 47",
@@ -887,33 +789,11 @@ export function OverviewPage() {
                 rows={deployments.rows}
                 loading={deployments.isLoading}
               />
-              <article className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
-                <header className="flex items-center justify-between gap-3">
-                  <div>
-                    <h2
-                      id="recent-deployments-heading"
-                      className="font-display text-[16px] font-bold text-ink"
-                    >
-                      Recent deployments
-                    </h2>
-                    <p className="mt-0.5 text-sm text-ink-muted">
-                      Latest release activity across all projects
-                    </p>
-                  </div>
-                  <Link
-                    to="/admin/projects"
-                    className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
-                  >
-                    View all projects
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                  </Link>
-                </header>
-                <RecentDeployments
-                  rows={deployments.rows}
-                  projectsById={deployments.projectsById}
-                  loading={deployments.isLoading}
-                />
-              </article>
+              <RecentDeploymentsCard
+                rows={deployments.rows}
+                projectsById={deployments.projectsById}
+                loading={deployments.isLoading}
+              />
             </>
           )}
         </div>

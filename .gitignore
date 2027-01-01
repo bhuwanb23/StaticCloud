@@ -22,3 +22,4 @@ tests/fixtures/
 graphify-out/
 .graphify_python
 .cursor/
+.logs/

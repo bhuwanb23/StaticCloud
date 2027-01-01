@@ -99,8 +99,9 @@ describe("platform administration (blueprint §7.12)", () => {
     expect(screen.getByText("Busiest projects")).toBeInTheDocument();
     expect(screen.getByText("Deployment fairness")).toBeInTheDocument();
     expect(screen.getByText("Preview idle queue")).toBeInTheDocument();
-    expect(await screen.findByText(/Sign-in \(per IP\)/)).toBeInTheDocument();
-    expect(screen.getByText(/Deployment claims flowing/)).toBeInTheDocument();
+    expect(await screen.findByText("login-ip")).toBeInTheDocument();
+    expect(screen.getByText("Top 5")).toBeInTheDocument();
+    expect(screen.getByText(/Normal operation/)).toBeInTheDocument();
     // 20s: heavy page (snapshot + projects + readiness + fan-out) under parallel load.
   }, 20_000);
 

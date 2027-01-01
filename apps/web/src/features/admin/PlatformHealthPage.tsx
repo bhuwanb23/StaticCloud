@@ -1,13 +1,5 @@
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import {
-  Activity,
-  Flame,
-  Gauge,
-  Pause,
-  Play,
-  RefreshCw,
-  ShieldAlert,
-} from "lucide-react";
+import { Cpu, Pause, Play, RefreshCw, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { PerfSnapshot } from "@staticcloud/shared";
 import {
@@ -18,7 +10,6 @@ import { useToast } from "../../components/feedback/toast.js";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog.js";
-import { Progress } from "../../components/ui/progress.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
 import {
   Table,
@@ -28,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "../../components/ui/table.js";
-import { formatBytes, formatDateTime, shortId } from "../../lib/utils.js";
+import { cn, formatBytes, shortId } from "../../lib/utils.js";
 import { pauseAdmission, resumeAdmission } from "../../services/admin.js";
 import { usePerfSnapshot, useProjects, useReadiness } from "../../services/hooks.js";
 import { listProjectDeployments } from "../../services/projects.js";
@@ -36,19 +27,24 @@ import { listProjectDeployments } from "../../services/projects.js";
 /**
  * Platform health: the operator overload & admission console over the
  * Phase 8 resource-governor snapshot (monitor, overload state machine,
- * admission counters, rate-limit buckets, deployment fairness). The
- * Pause/Resume control drives the audited manual admission hold
+ * admission counters, rate-limit buckets, deployment fairness), laid
+ * out per the prototype (docs/prototype-design/10-platform-health.md).
+ * The Pause/Resume control drives the audited manual admission hold
  * (POST /admin/perf/admission/pause|resume).
  */
 
 function Card({
   title,
+  subtitle,
   icon: Icon,
+  iconClass,
   headerExtra,
   children,
 }: {
   title: string;
-  icon: typeof Activity;
+  subtitle?: string;
+  icon?: typeof Cpu;
+  iconClass?: string;
   headerExtra?: ReactNode;
   children: ReactNode;
 }) {
@@ -57,11 +53,25 @@ function Card({
       aria-label={title}
       className="rounded-xl border border-line bg-surface p-5 shadow-card"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <Icon className="size-4 text-accent-strong" aria-hidden="true" />
-          {title}
-        </h2>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {Icon && (
+            <span
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                iconClass ?? "bg-surface-2 text-ink-muted",
+              )}
+            >
+              <Icon className="size-[18px]" aria-hidden="true" />
+            </span>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
+            {subtitle && (
+              <p className="mt-0.5 truncate text-xs text-ink-faint">{subtitle}</p>
+            )}
+          </div>
+        </div>
         {headerExtra}
       </div>
       <div className="mt-4">{children}</div>
@@ -69,21 +79,32 @@ function Card({
   );
 }
 
-function StatRow({
-  label,
+/** Thin prototype-style meter bar (8px track) with a progressbar contract. */
+function MetricBar({
   value,
-  mono = false,
+  label,
+  colorClass,
+  className,
 }: {
+  value: number;
   label: string;
-  value: ReactNode;
-  mono?: boolean;
+  colorClass: string;
+  className?: string;
 }) {
+  const percent = Math.min(100, Math.max(0, value));
   return (
-    <div className="flex items-center justify-between gap-3 py-1 text-sm">
-      <span className="text-ink-muted">{label}</span>
-      <span className={mono ? "font-mono text-[13px] text-ink" : "text-ink"}>
-        {value}
-      </span>
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(percent)}
+      className={cn("mt-2 h-2 overflow-hidden rounded-full bg-surface-2", className)}
+    >
+      <div
+        className={cn("h-full rounded-full transition-[width] duration-300", colorClass)}
+        style={{ width: `${percent}%` }}
+      />
     </div>
   );
 }
@@ -101,13 +122,14 @@ function formatRefill(refillMsPerToken: number): string {
 }
 
 function formatUptime(uptimeMs: number): string {
-  const seconds = Math.floor(uptimeMs / 1000);
-  if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = minutes / 60;
-  if (hours < 48) return `${hours.toFixed(1)} h`;
-  return `${(hours / 24).toFixed(1)} d`;
+  const totalSeconds = Math.floor(uptimeMs / 1000);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const minutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days > 0) return `${days}d ${hours % 24}h ${minutes % 60}m`;
+  if (hours > 0) return `${hours}h ${minutes % 60}m`;
+  return `${minutes}m ${totalSeconds % 60}s`;
 }
 
 type HealthLevel = { label: string; tone: "success" | "warning" | "danger" };
@@ -144,39 +166,54 @@ export function PlatformHealthPage() {
     onError: (error) => toast.error("Resume failed", friendlyErrorMessage(error)),
   });
 
+  const headerDot =
+    data === undefined
+      ? "bg-ink-faint"
+      : data.overload.state === "normal" && !data.overload.manualPaused
+        ? "bg-lime"
+        : data.overload.state === "elevated"
+          ? "bg-amber"
+          : "bg-danger";
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-semibold tracking-tight text-ink">
+          <h1 className="flex flex-wrap items-center gap-2.5 text-[26px] leading-tight font-semibold tracking-tight text-ink">
             Platform health
             <span
               aria-hidden="true"
-              className="rounded-md border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-normal text-ink-muted"
+              className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-xs font-normal text-ink-muted"
             >
               perf.view
             </span>
           </h1>
-          <p className="mt-1 text-sm text-ink-muted">
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-ink-muted">
+            <span
+              className={cn("size-1.5 shrink-0 rounded-full", headerDot)}
+              aria-hidden="true"
+            />
             Operator overload &amp; admission console · Auto-refresh every 5s
             {data
               ? ` · Last sampled ${new Date(data.generatedAt).toISOString().slice(11, 19)} UTC`
               : ""}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             variant="secondary"
-            size="sm"
+            size="iconSm"
             onClick={() => setAutoRefresh((value) => !value)}
             aria-pressed={autoRefresh}
+            aria-label={autoRefresh ? "Pause auto-refresh" : "Resume auto-refresh"}
+            title={autoRefresh ? "Pause auto-refresh" : "Resume auto-refresh"}
           >
             {autoRefresh ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-            {autoRefresh ? "Pause auto-refresh" : "Auto-refresh (5s)"}
           </Button>
           <Button
             variant="secondary"
             size="sm"
+            className="rounded-full"
             loading={query.isFetching}
             onClick={() => void query.refetch()}
           >
@@ -224,6 +261,8 @@ export function PlatformHealthPage() {
   );
 }
 
+const FAIRNESS_BAR_COLORS = ["bg-lime", "bg-ink", "bg-amber", "bg-accent", "bg-success"];
+
 function HealthCards({
   data,
   paused,
@@ -259,14 +298,28 @@ function HealthCards({
   const statusLine = paused
     ? "ADMISSION PAUSED BY OPERATOR"
     : claimsPaused
-      ? "SHEDDING LOAD — DEPLOYMENT CLAIMS PAUSED"
+      ? "SHEDDING LOAD"
       : "ACCEPTING ALL REQUESTS";
+  const statusDescription = paused
+    ? "Admission is held by an operator. New deployments and publications wait until you resume; in-flight work finishes."
+    : claimsPaused
+      ? "The platform is shedding load: deployment claims are paused while admission continues at a reduced scale."
+      : data.overload.state === "elevated"
+        ? "Load is elevated. Admission continues, but non-critical work is being deferred."
+        : "Normal operation. Non-critical background jobs and ZIP deployments are admitted within bucket limits.";
 
+  const p50 = data.monitor.eventLoop.p50Ms;
   const p99 = data.monitor.eventLoop.p99Ms;
   const rss = data.monitor.memory.rssBytes;
+  const heapUsed = data.monitor.memory.heapUsedBytes;
   const heapTotal = data.monitor.memory.heapTotalBytes;
-  const rssPercent =
-    rss !== null && heapTotal !== null && heapTotal > 0 ? (rss / heapTotal) * 100 : null;
+  // Heap occupancy is the meaningful pressure signal and stays within
+  // 0-100% (RSS/heapTotal routinely exceeds 100% on Node and reads as
+  // broken); RSS is still shown in the sublabel.
+  const heapPercent =
+    heapUsed !== null && heapTotal !== null && heapTotal > 0
+      ? (heapUsed / heapTotal) * 100
+      : null;
   const cpuPercent = data.monitor.cpu.utilizationPercent;
 
   const { admitted, rejected } = data.admission.totals;
@@ -274,8 +327,10 @@ function HealthCards({
     admitted + rejected > 0 ? (admitted / (admitted + rejected)) * 100 : 100;
 
   const busiest = data.admission.perProject
-    .filter((row) => row.inFlight > 0)
-    .sort((a, b) => b.inFlight - a.inFlight)
+    // Admission also tracks a global (non-project) bucket and stray
+    // slug buckets; only real project ids belong in this table.
+    .filter((row) => row.projectId.startsWith("proj_"))
+    .sort((a, b) => b.inFlight - a.inFlight || b.admitted - a.admitted)
     .slice(0, 5);
   const recentQueries = useQueries({
     queries: busiest.map((row) => ({
@@ -293,311 +348,367 @@ function HealthCards({
   );
 
   const fairness = data.fairness;
-  const fairnessIdle = !fairness || fairness.totalClaims === 0;
+  const buckets = [
+    ["login-ip", data.rateLimit.loginIp],
+    ["login-ip-user", data.rateLimit.loginIpUser],
+    ["mutation", data.rateLimit.mutation],
+    ["deployment-create", data.rateLimit.deploymentCreate],
+    ["hosting", data.rateLimit.hosting],
+  ] as const;
 
   return (
     <div className="grid items-start gap-4 xl:grid-cols-2">
+      {/* ------------------------------------------------ Process monitor */}
       <Card
         title="Process monitor"
-        icon={Activity}
+        subtitle="Control-plane runtime metrics"
+        icon={Cpu}
+        iconClass="bg-surface-2 text-ink"
         headerExtra={
           <Badge tone={health.tone} dot>
             {health.label}
           </Badge>
         }
       >
-        <div className="space-y-4">
+        <div className="space-y-5">
           <div>
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-ink-muted">Event-loop lag</span>
-              <span className="font-mono text-[13px] text-ink">
-                p50 {formatMs(data.monitor.eventLoop.p50Ms)} · p99 {formatMs(p99)}
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-ink">Event loop lag</p>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-ink-muted">
+                  p50 {formatMs(p50)} · p99 {formatMs(p99)} (SLA &lt; 50 ms)
+                </p>
+              </div>
+              <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-accent-strong">
+                {formatMs(p99)}
               </span>
             </div>
-            <Progress
-              value={p99 === null ? 0 : Math.min((p99 / 50) * 100, 100)}
+            <MetricBar
+              value={p99 === null ? 0 : (p99 / 50) * 100}
               label="Event-loop lag p99 versus 50 ms SLA"
-              className="mt-2"
-              tone={p99 !== null && p99 > 50 ? "danger" : "accent"}
+              colorClass={p99 !== null && p99 > 50 ? "bg-danger" : "bg-ink"}
             />
-            <p className="mt-1.5 text-xs text-ink-faint">SLA &lt; 50 ms (p99)</p>
           </div>
+
           <div>
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-ink-muted">Memory RSS</span>
-              <span className="font-mono text-[13px] text-ink">
-                {rss !== null ? formatBytes(rss) : "—"}
-                {rssPercent !== null ? ` · ${rssPercent.toFixed(0)}% of heap` : ""}
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-ink">Memory (RSS)</p>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-ink-muted">
+                  {rss !== null && heapUsed !== null && heapTotal !== null
+                    ? `${formatBytes(rss)} RSS · heap ${formatBytes(heapUsed)} of ${formatBytes(heapTotal)}`
+                    : "—"}
+                </p>
+              </div>
+              <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-ink">
+                {heapPercent !== null ? `${heapPercent.toFixed(1)}%` : "—"}
               </span>
             </div>
-            <Progress
-              value={rssPercent === null ? 0 : Math.min(rssPercent, 100)}
-              label="Memory RSS versus heap total"
-              className="mt-2"
-              tone={rssPercent !== null && rssPercent > 100 ? "danger" : "accent"}
+            <MetricBar
+              value={heapPercent ?? 0}
+              label="Heap occupancy versus heap total"
+              colorClass="bg-ink"
             />
           </div>
+
           <div>
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-ink-muted">CPU utilization</span>
-              <span className="font-mono text-[13px] text-ink">
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-ink">CPU utilization</p>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-ink-muted">
+                  Process CPU time (user + system)
+                </p>
+              </div>
+              <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-ink">
                 {cpuPercent !== null ? `${cpuPercent.toFixed(1)}%` : "—"}
               </span>
             </div>
-            <Progress
-              value={cpuPercent === null ? 0 : Math.min(cpuPercent, 100)}
+            <MetricBar
+              value={cpuPercent ?? 0}
               label="CPU utilization"
-              className="mt-2"
-              tone={cpuPercent !== null && cpuPercent > 85 ? "danger" : "accent"}
+              colorClass={
+                cpuPercent !== null && cpuPercent > 85 ? "bg-danger" : "bg-lime"
+              }
             />
           </div>
         </div>
-        <div className="mt-4 border-t border-line pt-3">
-          <StatRow label="Uptime" value={formatUptime(data.monitor.uptimeMs)} mono />
-          <StatRow
-            label="Version"
-            value={[
-              readiness.data?.version ?? "—",
-              data.monitor.nodeVersion ? `Node ${data.monitor.nodeVersion}` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            mono
-          />
-          <StatRow
-            label="Samples"
-            value={`${data.monitor.samples.total} taken · ${data.monitor.samples.buffered}/${data.monitor.samples.capacity} buffered`}
-            mono
-          />
+
+        <div className="mt-6 grid grid-cols-2 gap-4">
+          <div>
+            <p className="text-xs text-ink-faint">Uptime</p>
+            <p className="mt-1 font-mono text-[13px] font-semibold tabular-nums text-ink">
+              {formatUptime(data.monitor.uptimeMs)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-ink-faint">Version</p>
+            <p className="mt-1 truncate font-mono text-[13px] font-semibold text-ink">
+              {readiness.data?.version ?? "—"}
+              {data.monitor.nodeVersion
+                ? ` · Node ${data.monitor.nodeVersion.replace(/^v/, "")}`
+                : ""}
+            </p>
+          </div>
         </div>
+        <p className="mt-3 text-[11px] text-ink-faint">
+          {data.monitor.samples.buffered}/{data.monitor.samples.capacity} samples buffered
+          · admission scale {data.overload.actions.admissionScale.toFixed(2)}×
+        </p>
       </Card>
 
+      {/* ------------------------------------------------ Overload control */}
       <Card
         title="Overload control"
-        icon={ShieldAlert}
+        subtitle="Admission gate & load shedding"
+        icon={ShieldCheck}
+        iconClass="bg-accent-soft text-accent-strong"
         headerExtra={
           <Badge tone={overloadBadge.tone} dot>
             {overloadBadge.label}
           </Badge>
         }
       >
-        <p className="font-mono text-xs tracking-wide text-ink-muted">{statusLine}</p>
-        <p className="mt-1.5 text-xs text-ink-faint">
-          State {data.overload.state} since {formatDateTime(data.overload.stateSince)}
-          {data.overload.previousState ? ` (was ${data.overload.previousState})` : ""}
-        </p>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {paused ? (
-            <Button
-              variant="secondary"
-              onClick={onResume}
-              loading={resumePending}
-              disabled={pausePending}
+        <div className="rounded-xl border border-line bg-surface-2/60 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px] font-medium text-ink-muted">
+              Admission state
+            </span>
+            <span
+              className={cn(
+                "shrink-0 font-mono text-[11px] font-semibold tracking-wider",
+                paused || claimsPaused ? "text-danger" : "text-accent-strong",
+              )}
             >
-              <Play aria-hidden="true" /> Resume admission
-            </Button>
-          ) : (
-            <Button onClick={onPauseRequest} disabled={pausePending || resumePending}>
-              <Pause aria-hidden="true" /> Pause admission
-            </Button>
-          )}
-          <Badge tone="neutral">
-            Admission scale {data.overload.actions.admissionScale.toFixed(2)}×
-          </Badge>
-          <Badge tone={claimsPaused ? "danger" : "neutral"}>
-            Deployment claims {claimsPaused ? "paused" : "flowing"}
-          </Badge>
-          <Badge tone={data.overload.actions.maintenanceDeferred ? "warning" : "neutral"}>
-            Maintenance{" "}
-            {data.overload.actions.maintenanceDeferred ? "deferred" : "running"}
-          </Badge>
+              {statusLine}
+            </span>
+          </div>
+          <p className="mt-2 text-[13px] leading-relaxed text-ink-muted">
+            {statusDescription}
+          </p>
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            {paused ? (
+              <>
+                <Button
+                  size="sm"
+                  className="rounded-full"
+                  onClick={onResume}
+                  loading={resumePending}
+                  disabled={pausePending}
+                >
+                  <Play aria-hidden="true" /> Resume admission
+                </Button>
+                <Button size="sm" variant="secondary" className="rounded-full" disabled>
+                  <Pause aria-hidden="true" /> Pause admission
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  className="rounded-full"
+                  onClick={onPauseRequest}
+                  disabled={pausePending || resumePending}
+                >
+                  <Pause aria-hidden="true" /> Pause admission
+                </Button>
+                <Button size="sm" variant="secondary" className="rounded-full" disabled>
+                  <Play aria-hidden="true" /> Resume
+                </Button>
+              </>
+            )}
+          </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          <div className="rounded-lg bg-surface-2 px-3 py-3">
-            <p className="font-mono text-lg text-ink">{admitted.toLocaleString()}</p>
-            <p className="text-[11px] uppercase tracking-wide text-ink-faint">
-              Admitted (since restart)
+        <div className="mt-5 flex items-end justify-between gap-4">
+          <div>
+            <p className="text-xs text-ink-muted">Admitted (since restart)</p>
+            <p className="mt-1 text-[22px] leading-none font-bold tabular-nums text-ink">
+              {admitted.toLocaleString()}
             </p>
           </div>
-          <div className="rounded-lg bg-surface-2 px-3 py-3">
-            <p className="font-mono text-lg text-danger">{rejected.toLocaleString()}</p>
-            <p className="text-[11px] uppercase tracking-wide text-ink-faint">
-              Rejected — shed (since restart)
+          <div className="text-right">
+            <p className="text-xs text-ink-muted">Rejected (shed)</p>
+            <p className="mt-1 text-[22px] leading-none font-bold tabular-nums text-warning">
+              {rejected.toLocaleString()}
             </p>
           </div>
         </div>
-        <Progress
+        <MetricBar
           value={admissionRate}
           label="Admission rate since restart"
-          className="mt-3"
-          tone={admissionRate < 99 ? "danger" : "accent"}
+          colorClass={admissionRate < 99 ? "bg-amber" : "bg-lime"}
+          className="mt-3 h-2.5"
         />
-        <p className="mt-1.5 text-xs text-ink-faint">
-          {admissionRate.toFixed(2)}% admission rate · counters are process-lifetime
-          (since restart), not a rolling window.
+        <div className="mt-2 flex items-center justify-between gap-3 text-xs">
+          <span className="font-medium tabular-nums text-ink">
+            {admissionRate.toFixed(2)}% admission rate
+          </span>
+          <span className="tabular-nums text-ink-muted">
+            {(100 - admissionRate).toFixed(2)}% rate-limited
+          </span>
+        </div>
+      </Card>
+
+      {/* ------------------------------------------------ Rate limits */}
+      <Card
+        title="Rate limits"
+        subtitle="Per-bucket token counters & tracked keys"
+        headerExtra={
+          data.rateLimit.enabled ? (
+            <span className="text-xs text-ink-faint">5 buckets</span>
+          ) : (
+            <Badge tone="neutral">Disabled</Badge>
+          )
+        }
+      >
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="whitespace-nowrap">Bucket</TableHead>
+              <TableHead className="whitespace-nowrap">Capacity</TableHead>
+              <TableHead className="whitespace-nowrap">Refill</TableHead>
+              <TableHead className="whitespace-nowrap">Tracked keys</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {buckets.map(([slug, bucket]) => (
+              <TableRow key={slug}>
+                <TableCell className="py-2.5 font-mono text-[13px] font-medium text-ink">
+                  {slug}
+                </TableCell>
+                <TableCell className="py-2.5 font-mono text-[13px] tabular-nums">
+                  {bucket.capacity}
+                </TableCell>
+                <TableCell className="py-2.5 font-mono text-[13px] tabular-nums">
+                  {formatRefill(bucket.refillMsPerToken)}
+                </TableCell>
+                <TableCell className="py-2.5 font-mono text-[13px] tabular-nums">
+                  {bucket.trackedKeys}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">
+          Admitted/rejected counters aren&apos;t tracked per bucket in this build, so the
+          real limiter fields are shown. Rejected requests get HTTP 429 with Retry-After;
+          capacity 0 disables a limiter.
         </p>
       </Card>
 
-      <div className="xl:col-span-2">
-        <Card title="Rate limits" icon={ShieldAlert}>
+      {/* ------------------------------------------------ Busiest projects */}
+      <Card
+        title="Busiest projects"
+        subtitle="Active in-flight jobs & recent deployment volume"
+        headerExtra={<span className="text-xs text-ink-faint">Top 5</span>}
+      >
+        {busiest.length === 0 ? (
+          <p className="text-sm text-ink-muted">
+            No project admission activity recorded yet.
+          </p>
+        ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Bucket</TableHead>
-                <TableHead>State</TableHead>
-                <TableHead>Capacity</TableHead>
-                <TableHead>Refill</TableHead>
-                <TableHead>Tracked keys</TableHead>
+                <TableHead>Project</TableHead>
+                <TableHead>In-flight</TableHead>
+                <TableHead className="text-right">Recent deployments</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(
-                [
-                  ["Sign-in (per IP)", data.rateLimit.loginIp],
-                  ["Sign-in (per IP + user)", data.rateLimit.loginIpUser],
-                  ["Mutations (per user)", data.rateLimit.mutation],
-                  ["Deployment creation (per hour)", data.rateLimit.deploymentCreate],
-                  ["Hosting (per IP + project)", data.rateLimit.hosting],
-                ] as const
-              ).map(([label, bucket]) => (
-                <TableRow key={label}>
-                  <TableCell className="font-medium text-ink">{label}</TableCell>
-                  <TableCell>
-                    <Badge tone={data.rateLimit.enabled ? "success" : "neutral"} dot>
-                      {data.rateLimit.enabled ? "Enforcing" : "Disabled"}
+              {busiest.map((row, index) => (
+                <TableRow key={row.projectId}>
+                  <TableCell className="py-2.5">
+                    <span className="block max-w-56 truncate text-[13px] font-medium text-ink">
+                      {projectLabel(row.projectId)}
+                    </span>
+                    <span
+                      className="block font-mono text-[11px] text-ink-faint"
+                      title={row.projectId}
+                    >
+                      {shortId(row.projectId, 14, 5)}
+                    </span>
+                  </TableCell>
+                  <TableCell className="py-2.5">
+                    <Badge tone={row.inFlight >= 2 ? "success" : "neutral"}>
+                      {row.inFlight} active
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-mono text-[13px]">
-                    {bucket.capacity}
-                  </TableCell>
-                  <TableCell className="font-mono text-[13px]">
-                    {formatRefill(bucket.refillMsPerToken)}
-                  </TableCell>
-                  <TableCell className="font-mono text-[13px]">
-                    {bucket.trackedKeys}
+                  <TableCell className="py-2.5 text-right text-[13px] font-medium tabular-nums text-ink">
+                    {recentCounts[index] === null ? "…" : `${recentCounts[index]} (24h)`}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <p className="mt-3 text-xs text-ink-faint">
-            Per-bucket admitted/rejected counters aren&apos;t tracked in this build, so
-            the real limiter fields are shown instead. Rejected requests get HTTP 429 with
-            a Retry-After header; a capacity of 0 disables that limiter.
-          </p>
-        </Card>
-      </div>
-
-      <Card title="Busiest projects" icon={Flame}>
-        <div className="flex items-baseline justify-between text-sm">
-          <span className="text-ink-muted">
-            <span className="font-medium text-ink">{data.admission.inFlight}</span> in
-            flight of {data.admission.effectiveGlobalMax} effective (
-            {data.admission.globalMax} configured)
-          </span>
-          <span className="font-mono text-xs text-ink-faint">
-            ×{data.admission.capacityScale.toFixed(2)}
-          </span>
-        </div>
-        <Progress
-          value={
-            data.admission.effectiveGlobalMax > 0
-              ? (data.admission.inFlight / data.admission.effectiveGlobalMax) * 100
-              : 0
-          }
-          label="Admission in-flight"
-          className="mt-2"
-          tone={
-            data.admission.inFlight / Math.max(1, data.admission.effectiveGlobalMax) >
-            0.85
-              ? "danger"
-              : "accent"
-          }
-        />
-        {busiest.length === 0 ? (
-          <p className="mt-4 text-sm text-ink-muted">
-            No projects are deploying right now.
-          </p>
-        ) : (
-          <ul className="mt-4 space-y-3" aria-label="Busiest projects">
-            {busiest.map((row, index) => (
-              <li key={row.projectId} className="text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 truncate">
-                    <span className="font-medium text-ink">
-                      {projectLabel(row.projectId)}
-                    </span>{" "}
-                    <span
-                      className="font-mono text-xs text-ink-faint"
-                      title={row.projectId}
-                    >
-                      {shortId(row.projectId, 14, 5)}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <Badge tone="accent">{row.inFlight} in flight</Badge>
-                    <span className="font-mono text-xs text-ink-muted">
-                      {recentCounts[index] === null
-                        ? "…"
-                        : `${recentCounts[index]} deployed (24 h)`}
-                    </span>
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
         )}
       </Card>
 
-      <Card title="Deployment fairness" icon={Gauge}>
-        {fairnessIdle ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <Badge tone="neutral">Preview idle queue</Badge>
+      {/* ------------------------------------------------ Deployment fairness */}
+      <div className="xl:col-span-2">
+        <Card
+          title="Deployment fairness"
+          subtitle="Weighted fair-queuing allocates worker slots across active projects so no single burst starves others."
+          headerExtra={
+            <span className="shrink-0 rounded-full border border-line px-2.5 py-1 text-[11px] font-medium text-ink-muted">
+              Preview idle queue
+            </span>
+          }
+        >
+          {fairness && fairness.totalClaims > 0 ? (
+            <>
+              <p className="mb-3 text-[11px] text-ink-faint">
+                {fairness.projects.length} projects · {fairness.totalClaims} claims ·{" "}
+                {fairness.strategy}
+                {fairness.pressurePauses > 0
+                  ? ` · ${fairness.pressurePauses} pressure pauses`
+                  : ""}
+              </p>
+              <ul className="space-y-3.5">
+                {fairness.projects.slice(0, 5).map((row, index) => {
+                  const share = (row.claims / fairness.totalClaims) * 100;
+                  return (
+                    <li
+                      key={row.projectId}
+                      title={`avg wait ${Math.round(row.avgWaitMs)} ms · max wait ${Math.round(row.maxWaitMs)} ms`}
+                    >
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 truncate text-[13px]">
+                          <span className="font-semibold text-ink">
+                            {projectLabel(row.projectId)}
+                          </span>{" "}
+                          <span
+                            className="font-mono text-[11px] text-ink-faint"
+                            title={row.projectId}
+                          >
+                            {shortId(row.projectId, 14, 5)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
+                          {row.claims} claims · {share.toFixed(1)}% share
+                        </span>
+                      </div>
+                      <MetricBar
+                        value={share}
+                        label={`${projectLabel(row.projectId)} claim share`}
+                        colorClass={
+                          FAIRNESS_BAR_COLORS[index % FAIRNESS_BAR_COLORS.length] ??
+                          "bg-accent"
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : (
             <p className="text-sm text-ink-muted">
               No deployments have been claimed yet — per-project slot share appears here
               once the queue runs.
             </p>
-          </div>
-        ) : (
-          <>
-            <p className="text-xs text-ink-faint">
-              {fairness.projects.length} projects · {fairness.totalClaims} claims ·{" "}
-              {fairness.strategy}
-              {fairness.pressurePauses > 0
-                ? ` · ${fairness.pressurePauses} pressure pauses`
-                : ""}
-            </p>
-            <ul className="mt-3 space-y-3">
-              {fairness.projects.slice(0, 10).map((row) => {
-                const share =
-                  fairness.totalClaims > 0
-                    ? (row.claims / fairness.totalClaims) * 100
-                    : 0;
-                return (
-                  <li key={row.projectId}>
-                    <div className="flex items-baseline justify-between gap-3 text-sm">
-                      <span className="min-w-0 truncate font-medium text-ink">
-                        {projectLabel(row.projectId)}
-                      </span>
-                      <span className="shrink-0 font-mono text-xs text-ink-muted">
-                        {share.toFixed(1)}% of claims · avg wait{" "}
-                        {Math.round(row.avgWaitMs)} ms
-                      </span>
-                    </div>
-                    <Progress
-                      value={share}
-                      label={`${projectLabel(row.projectId)} claim share`}
-                      className="mt-1.5"
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </Card>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

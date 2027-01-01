@@ -54,6 +54,7 @@ describe("StaticCloud console shell", () => {
 
     expect(await screen.findByRole("heading", { name: /Alice/ })).toBeInTheDocument();
     expect(await screen.findAllByText("Alpha Site")).not.toHaveLength(0);
+    expect(await screen.findByText("Recent deployments")).toBeInTheDocument();
     expect(await screen.findByText(/API operational/)).toBeInTheDocument();
   });
 
