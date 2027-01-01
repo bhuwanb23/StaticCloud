@@ -140,7 +140,10 @@ describe("platform observability (Phase 9.8)", () => {
     expect(await screen.findByText("Requests over time")).toBeInTheDocument();
     expect(screen.getByText("Latency percentiles")).toBeInTheDocument();
     expect(screen.getByText("By route category")).toBeInTheDocument();
-  });
+    // Generous timeout: under the pre-push hook's back-to-back full-suite
+    // load this render + tab-switch flow can crawl past the 30s default
+    // (isolated it completes in a few seconds).
+  }, 90_000);
 
   it("acknowledges an open alert through the API", async () => {
     const alert = {
