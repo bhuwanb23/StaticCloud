@@ -320,7 +320,7 @@ export function AccountPage() {
             <div className="flex flex-wrap items-center gap-3.5">
               <span
                 aria-hidden="true"
-                className="flex size-12 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-bold text-lime"
+                className="flex size-12 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-bold text-lime dark:bg-lime dark:text-on-lime"
               >
                 {initials(user.displayName)}
               </span>

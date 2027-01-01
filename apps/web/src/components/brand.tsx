@@ -12,11 +12,14 @@ export function Brand({
     return (
       <span
         className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-ink",
+          "flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-ink dark:bg-lime",
           className,
         )}
       >
-        <span className="size-2.5 rounded-full bg-lime" aria-hidden="true" />
+        <span
+          className="size-2.5 rounded-full bg-lime dark:bg-on-lime"
+          aria-hidden="true"
+        />
       </span>
     );
   }

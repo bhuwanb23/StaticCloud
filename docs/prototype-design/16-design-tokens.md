@@ -18,4 +18,6 @@ Source: `apps/web/src/styles/tokens.css` — dark-first; light theme overrides t
 
 **Light theme:** bg `#f3f5fa`, white surfaces, indigo accent `#4f46e5` — same token names.
 
+**Motion:** CSS-only system in `apps/web/src/styles.css` (no motion library). Shared curves: `--ease-expo-out` (entrances) and `--ease-spring` (slight overshoot for pops/presses); exits run 120–180ms on `ease-in`, panels 180–220ms, page/drawer 240–300ms. Every Radix overlay (dialog, dropdown, tooltip) animates both ways via `data-[state=closed]` exit keyframes; route changes glide with `page-in` (keyed by pathname in `AppShell`); lists/cards rise with a capped stagger (`animate-rise` + inline `--i`, max 6). Only `transform`/`opacity` animate. The global `prefers-reduced-motion` guard zeroes durations **and delays**, so reduced-motion users get instant state changes.
+
 ---

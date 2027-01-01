@@ -28,9 +28,12 @@
     "printWidth": 90
   },
   "lint-staged": {
-    "*.{js,mjs,ts,tsx,json,md,yml,yaml,css,html}": [
+    "*.{js,mjs,ts,tsx}": [
       "prettier --write",
       "eslint --config lint.config.mjs --fix"
+    ],
+    "*.{json,md,yml,yaml,css,html}": [
+      "prettier --write"
     ]
   },
   "devDependencies": {

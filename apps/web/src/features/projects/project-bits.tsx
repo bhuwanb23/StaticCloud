@@ -21,7 +21,7 @@ export function ProjectAvatar({
       aria-hidden="true"
       data-seed={seed ?? name}
       className={cn(
-        "flex size-11 shrink-0 items-center justify-center rounded-lg bg-ink font-display text-sm font-bold text-lime",
+        "flex size-11 shrink-0 items-center justify-center rounded-lg bg-ink font-display text-sm font-bold text-lime dark:bg-lime dark:text-on-lime",
         className,
       )}
     >

@@ -114,7 +114,7 @@ export function StageLogsTab({
           className={cn(
             "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
             stageFilter === -1
-              ? "bg-ink text-white"
+              ? "bg-ink text-white dark:bg-lime dark:text-on-lime"
               : "bg-surface-2 text-ink-muted hover:text-ink",
           )}
         >
@@ -129,7 +129,7 @@ export function StageLogsTab({
             className={cn(
               "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
               stageFilter === index
-                ? "bg-ink text-white"
+                ? "bg-ink text-white dark:bg-lime dark:text-on-lime"
                 : "bg-surface-2 text-ink-muted hover:text-ink",
             )}
           >

@@ -1,9 +1,11 @@
 /**
  * StaticCloud design tokens.
- * Light-only palette ported from the prototype design (prototype_ui/):
+ * Palette ported from the prototype design (prototype_ui/):
  * warm-gray surfaces, deep-green primary (#336B00), lime accent (#8FD14F),
  * ink CTAs (#141619). Components must reference these tokens (via Tailwind
- * theme colors) — no inline hex.
+ * theme colors) — no inline hex. Dark values live in the
+ * `:root[data-theme="dark"]` block at the bottom; every token-based
+ * utility flips automatically when the theme changes.
  */
 :root {
   color-scheme: light;
@@ -62,6 +64,71 @@
   --gradient-sidebar: linear-gradient(
     180deg,
     rgba(143, 209, 79, 0.05),
+    rgba(143, 209, 79, 0) 42%
+  );
+}
+
+/**
+ * Dark theme values (activated by data-theme="dark" on <html>, set by
+ * theme-boot.js before first paint and by the ThemeProvider after).
+ * Text accents are lightened for AA on dark surfaces; solid button
+ * fills (--accent-solid/--danger-solid/--success-solid, white text)
+ * are intentionally unchanged.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0c0e11;
+  --bg-subtle: #101317;
+  --surface: #15181d;
+  --surface-2: #1b1f25;
+  --surface-3: #252a32;
+  --line: #262c35;
+  --line-strong: #3d4552;
+
+  --ink: #e8eaed;
+  --ink-muted: #a7aeb9;
+  --ink-faint: #8b93a1;
+
+  --lime: #8fd14f;
+  --lime-bright: #a4f867;
+  --amber: #fea619;
+  --chartreuse: #e5f058;
+  --danger-container: #571e18;
+  --on-danger-container: #ffb9ab;
+  --on-lime: #183800;
+  --lime-card: linear-gradient(135deg, #a4e856 0%, #78c83c 62%, #5bb026 100%);
+
+  --accent: #a9dc63;
+  --accent-strong: #bfeb8c;
+  --accent-soft: rgba(143, 209, 79, 0.16);
+  --on-accent: #ffffff;
+  --accent-solid: #336b00;
+  --danger-solid: #ba1a1a;
+  --success-solid: #336b00;
+
+  --success: #a9dc63;
+  --success-soft: rgba(143, 209, 79, 0.16);
+  --warning: #f7bd55;
+  --warning-soft: rgba(254, 166, 25, 0.16);
+  --danger: #ff9d8f;
+  --danger-soft: rgba(255, 157, 143, 0.14);
+  --info: #e59ac6;
+  --info-soft: rgba(229, 154, 198, 0.14);
+
+  --ring: rgba(169, 220, 99, 0.55);
+  --overlay: rgba(0, 0, 0, 0.62);
+  --scrollbar: #39414e;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 28px -14px rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 18px 48px -14px rgba(0, 0, 0, 0.65);
+  --glow-accent:
+    0 0 0 1px rgba(143, 209, 79, 0.4), 0 8px 24px -8px rgba(120, 200, 60, 0.5);
+
+  --gradient-brand: linear-gradient(135deg, #8fd14f 0%, #78c83c 55%, #336b00 130%);
+  --gradient-sidebar: linear-gradient(
+    180deg,
+    rgba(143, 209, 79, 0.07),
     rgba(143, 209, 79, 0) 42%
   );
 }

@@ -7,7 +7,7 @@ import {
   SearchX,
   Table2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { ProjectLifecycleState } from "@staticcloud/shared";
 import { useAuth } from "../../app/auth.js";
@@ -166,7 +166,7 @@ export function ProjectListPage() {
       className={cn(
         "inline-flex size-8 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
         view === mode
-          ? "bg-ink text-white"
+          ? "bg-ink text-white dark:bg-lime dark:text-on-lime"
           : "text-ink-muted hover:bg-bg-subtle hover:text-ink",
       )}
     >
@@ -307,11 +307,12 @@ export function ProjectListPage() {
           )}
           aria-busy={query.isFetching}
         >
-          {items.map((project) => (
+          {items.map((project, index) => (
             <Link
               key={project.id}
               to={`/admin/projects/${project.id}`}
-              className="group flex flex-col rounded-xl border border-line bg-surface p-5 transition-colors outline-none hover:bg-bg-subtle focus-visible:ring-2 focus-visible:ring-ring"
+              style={{ "--i": Math.min(index, 6) } as CSSProperties}
+              className="group flex animate-rise flex-col rounded-xl border border-line bg-surface p-5 transition-[color,background-color,box-shadow] duration-200 ease-expo-out outline-none hover:bg-bg-subtle hover:shadow-pop focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex items-start gap-3">
                 <ProjectAvatar name={project.name} seed={project.slug} />
@@ -361,10 +362,11 @@ export function ProjectListPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((project) => (
+              {items.map((project, index) => (
                 <TableRow
                   key={project.id}
-                  className="cursor-pointer hover:bg-bg-subtle"
+                  style={{ "--i": Math.min(index, 6) } as CSSProperties}
+                  className="cursor-pointer animate-rise hover:bg-bg-subtle"
                   onClick={() => navigate(`/admin/projects/${project.id}`)}
                 >
                   <TableCell>

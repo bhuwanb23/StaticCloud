@@ -25,7 +25,7 @@ export type ToastOptions = {
   duration?: number;
 };
 
-type ToastItem = ToastOptions & { id: string; tone: ToastTone };
+type ToastItem = ToastOptions & { id: string; tone: ToastTone; closing?: boolean };
 
 const ToastContext = createContext<{
   toast: (options: ToastOptions) => string;
@@ -69,7 +69,8 @@ function ToastCard({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       className={cn(
-        "pointer-events-auto flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-xl border bg-surface px-4 py-3 shadow-card animate-toast-in",
+        "pointer-events-auto flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-xl border bg-surface px-4 py-3 shadow-card",
+        item.closing ? "animate-toast-out" : "animate-toast-in",
         toneStyles[item.tone].border,
       )}
     >
@@ -99,9 +100,34 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const counter = useRef(0);
 
+  // Exit choreography: mark closing (plays toast-out), then remove from
+  // the store after the exit duration (instant under reduced motion).
+  const dismissTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const dismiss = useCallback((id: string) => {
-    setToasts((current) => current.filter((t) => t.id !== id));
+    setToasts((current) =>
+      current.map((t) => (t.id === id ? { ...t, closing: true } : t)),
+    );
+    if (dismissTimers.current.has(id)) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = setTimeout(
+      () => {
+        dismissTimers.current.delete(id);
+        setToasts((current) => current.filter((t) => t.id !== id));
+      },
+      reduced ? 0 : 180,
+    );
+    dismissTimers.current.set(id, timer);
   }, []);
+
+  useEffect(
+    () => () => {
+      dismissTimers.current.forEach((timer) => clearTimeout(timer));
+    },
+    [],
+  );
 
   const toast = useCallback((options: ToastOptions) => {
     counter.current += 1;

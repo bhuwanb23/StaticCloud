@@ -361,7 +361,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                           className={cn(
                             "flex size-8 shrink-0 items-center justify-center rounded-full border",
                             selected
-                              ? "border-ink bg-ink text-white"
+                              ? "border-ink bg-ink text-white dark:border-lime dark:bg-lime dark:text-on-lime"
                               : "border-line bg-surface text-ink-muted",
                           )}
                         >

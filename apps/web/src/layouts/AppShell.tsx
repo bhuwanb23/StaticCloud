@@ -10,9 +10,11 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Rocket,
   ScrollText,
   Search,
+  Sun,
   Users,
   X,
   type LucideIcon,
@@ -20,6 +22,7 @@ import {
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../app/auth.js";
+import { useTheme } from "../app/theme.js";
 import { Brand } from "../components/brand.js";
 import {
   DropdownMenu,
@@ -75,10 +78,6 @@ const NAV_PLATFORM: NavItem[] = [
   { to: "/admin/admin/audit", label: "Audit log", icon: ScrollText, adminOnly: true },
 ];
 
-const NAV_ACCOUNT: NavItem[] = [
-  { to: "/admin/account", label: "Account", icon: CircleUserRound },
-];
-
 function SidebarNav({
   collapsed,
   onNavigate,
@@ -114,7 +113,7 @@ function SidebarNav({
     !collapsed,
   );
 
-  const linkClass = ({ isActive }: { isActive: boolean }) =>
+  const linkClass = (isActive: boolean) =>
     cn(
       "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[12px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
       collapsed && "justify-center px-0",
@@ -126,26 +125,31 @@ function SidebarNav({
   const renderItem = (item: NavItem) => {
     const Icon = item.icon;
     const forcedActive = item.to === "/admin/deployments" ? onDeploymentsRoute : false;
+    // Active state is computed here (same semantics NavLink uses) instead of
+    // the function-className form: Radix TooltipTrigger's asChild Slot
+    // stringifies a function className when cloning, which wiped every
+    // Tailwind class off collapsed-rail links and broke their layout.
+    const routeActive = item.end
+      ? location.pathname === item.to
+      : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+    const isActive = routeActive || forcedActive;
     const link = (
       <NavLink
         key={item.to}
         to={item.to}
         end={item.end}
-        className={({ isActive }) => linkClass({ isActive: isActive || forcedActive })}
+        aria-label={collapsed ? item.label : undefined}
+        className={linkClass(isActive)}
         onClick={onNavigate}
       >
-        {({ isActive }) => (
-          <>
-            {(isActive || forcedActive) && (
-              <span
-                className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-ink"
-                aria-hidden="true"
-              />
-            )}
-            <Icon className="size-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span className="truncate">{item.label}</span>}
-          </>
+        {isActive && (
+          <span
+            className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-ink"
+            aria-hidden="true"
+          />
         )}
+        <Icon className="size-4 shrink-0" aria-hidden="true" />
+        {!collapsed && <span className="truncate">{item.label}</span>}
       </NavLink>
     );
     return collapsed ? (
@@ -219,10 +223,7 @@ function SidebarNav({
               type="button"
               onClick={() => setProjectsOpen((value) => !value)}
               aria-expanded={projectsOpen}
-              className={cn(
-                linkClass({ isActive: onProjectsRoute && !onDeploymentDetail }),
-                "w-full",
-              )}
+              className={cn(linkClass(onProjectsRoute && !onDeploymentDetail), "w-full")}
             >
               {onProjectsRoute && !onDeploymentDetail && (
                 <span
@@ -270,7 +271,7 @@ function SidebarNav({
                       )}
                     </span>
                     {child.pill && child.count !== undefined && (
-                      <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                      <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums dark:bg-lime dark:text-on-lime">
                         {child.count}
                       </span>
                     )}
@@ -283,8 +284,29 @@ function SidebarNav({
         {renderItem(DEPLOYMENTS_ITEM)}
       </div>
       {showPlatform && section("Platform", NAV_PLATFORM)}
-      {section("Preferences", NAV_ACCOUNT)}
     </nav>
+  );
+}
+
+function ThemeToggleButton() {
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === "dark";
+  const label = isDark ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={label}
+      aria-pressed={isDark}
+      title={label}
+      className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink-muted transition-colors hover:border-line-strong hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
+    >
+      {isDark ? (
+        <Sun className="size-4" aria-hidden="true" />
+      ) : (
+        <Moon className="size-4" aria-hidden="true" />
+      )}
+    </button>
   );
 }
 
@@ -328,7 +350,7 @@ function UserMenu() {
         >
           <span
             aria-hidden="true"
-            className="flex size-7 items-center justify-center rounded-full bg-ink font-display text-xs font-bold text-lime"
+            className="flex size-7 items-center justify-center rounded-full bg-ink font-display text-xs font-bold text-lime dark:bg-lime dark:text-on-lime"
           >
             {initials(user.displayName)}
           </span>
@@ -375,6 +397,7 @@ function UserMenu() {
 export function AppShell() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem("sc-sidebar-collapsed") === "1";
@@ -383,6 +406,24 @@ export function AppShell() {
     }
   });
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Drawer exit phase: keep the drawer mounted playing drawer-out /
+  // fade-out, then unmount (animationend, with this timeout as fallback).
+  const [drawerClosing, setDrawerClosing] = useState(false);
+  const openMobile = () => {
+    setDrawerClosing(false);
+    setMobileOpen(true);
+  };
+  const closeMobile = () => setDrawerClosing(true);
+  const finishDrawerClose = () => {
+    setDrawerClosing(false);
+    setMobileOpen(false);
+  };
+  useEffect(() => {
+    if (!drawerClosing) return;
+    const timer = setTimeout(finishDrawerClose, 260);
+    return () => clearTimeout(timer);
+     
+  }, [drawerClosing]);
   const [search, setSearch] = useState("");
   const showPlatform = isPlatformAdmin(user);
 
@@ -400,7 +441,7 @@ export function AppShell() {
     navigate(
       query ? `/admin/projects?search=${encodeURIComponent(query)}` : "/admin/projects",
     );
-    setMobileOpen(false);
+    closeMobile();
   };
 
   const searchField = (id: string) => (
@@ -433,7 +474,7 @@ export function AppShell() {
         {isMobile && (
           <button
             type="button"
-            onClick={() => setMobileOpen(false)}
+            onClick={closeMobile}
             aria-label="Close navigation"
             className="ml-auto inline-flex size-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none"
           >
@@ -444,7 +485,7 @@ export function AppShell() {
       <SidebarNav
         collapsed={collapsed && !isMobile}
         showPlatform={showPlatform}
-        onNavigate={() => setMobileOpen(false)}
+        onNavigate={closeMobile}
       />
       {!isMobile && (
         <div className="border-t border-line p-3">
@@ -483,7 +524,7 @@ export function AppShell() {
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 hidden border-r border-line bg-surface transition-[width] duration-200 lg:block",
+          "fixed inset-y-0 left-0 z-40 hidden border-r border-line bg-surface transition-[width] duration-200 ease-expo-out lg:block",
           collapsed ? "w-[76px]" : "w-[232px]",
         )}
       >
@@ -501,10 +542,19 @@ export function AppShell() {
           <button
             type="button"
             aria-label="Close navigation"
-            className="absolute inset-0 bg-overlay animate-fade-in"
-            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "absolute inset-0 bg-overlay",
+              drawerClosing ? "animate-fade-out" : "animate-fade-in",
+            )}
+            onClick={closeMobile}
           />
-          <aside className="absolute inset-y-0 left-0 w-72 border-r border-line bg-surface shadow-pop animate-slide-up">
+          <aside
+            onAnimationEnd={drawerClosing ? finishDrawerClose : undefined}
+            className={cn(
+              "absolute inset-y-0 left-0 w-72 border-r border-line bg-surface shadow-pop will-change-transform",
+              drawerClosing ? "animate-drawer-out" : "animate-slide-up",
+            )}
+          >
             {sidebarBody(true)}
           </aside>
         </div>
@@ -512,7 +562,7 @@ export function AppShell() {
 
       <div
         className={cn(
-          "relative transition-[padding] duration-200",
+          "relative transition-[padding] duration-200 ease-expo-out",
           collapsed ? "lg:pl-[76px]" : "lg:pl-[232px]",
         )}
       >
@@ -520,7 +570,7 @@ export function AppShell() {
           <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
             <button
               type="button"
-              onClick={() => setMobileOpen(true)}
+              onClick={openMobile}
               aria-label="Open navigation"
               className="inline-flex size-9 items-center justify-center rounded-md border border-line bg-surface-2 text-ink-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring outline-none lg:hidden"
             >
@@ -534,6 +584,7 @@ export function AppShell() {
             </div>
             <div className="ml-auto flex items-center gap-2.5">
               <ReadinessPill />
+              <ThemeToggleButton />
               <UserMenu />
             </div>
           </div>
@@ -546,7 +597,11 @@ export function AppShell() {
           id="main-content"
           className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:py-6"
         >
-          <Outlet />
+          {/* Keyed by pathname so route changes glide in (page-in) while
+              same-path tab switches are left to TabsContent's own anim. */}
+          <div key={location.pathname} className="animate-page-in">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

@@ -79,7 +79,7 @@ export function ErrorState({
     kind === "network" || kind === "timeout"
       ? "bg-warning-soft text-warning"
       : kind === "authentication" || kind === "authorization"
-        ? "bg-ink text-white"
+        ? "bg-ink text-white dark:bg-lime dark:text-on-lime"
         : "bg-danger-soft text-danger";
 
   return (

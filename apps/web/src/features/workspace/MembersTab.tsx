@@ -77,7 +77,7 @@ function MemberAvatar({
       aria-hidden="true"
       className={
         isOwner
-          ? "flex size-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-[13px] font-bold text-lime"
+          ? "flex size-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-[13px] font-bold text-lime dark:bg-lime dark:text-on-lime"
           : "flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-2 font-display text-[13px] font-bold text-ink"
       }
     >

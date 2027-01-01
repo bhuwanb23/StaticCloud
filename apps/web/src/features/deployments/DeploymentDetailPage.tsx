@@ -128,7 +128,7 @@ function StageChips({
                   className={cn(
                     "flex size-7 shrink-0 items-center justify-center rounded-full",
                     stage.status === "completed" && "bg-lime text-ink",
-                    isRunning && "bg-ink text-white",
+                    isRunning && "bg-ink text-white dark:bg-lime dark:text-on-lime",
                     isFailed && "bg-danger-solid text-white",
                     (stage.status === "queued" || stage.status === "skipped") &&
                       "border border-line-strong bg-surface text-ink-faint",

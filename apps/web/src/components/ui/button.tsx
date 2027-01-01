@@ -10,12 +10,13 @@ import { cn } from "../../lib/utils.js";
  * outcomes are surfaced by surrounding Field errors, banners and toasts.
  */
 export const buttonVariants = cva(
-  "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:pointer-events-none disabled:opacity-50 active:translate-y-px [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all duration-150 ease-expo-out outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:pointer-events-none disabled:opacity-50 active:translate-y-px active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         // Prototype primary = ink CTA (dark fill, white text, hover lightens).
-        primary: "bg-ink text-white hover:bg-ink-muted",
+        primary:
+          "bg-ink text-white hover:bg-ink-muted dark:bg-lime dark:text-on-lime dark:hover:bg-lime-bright",
         secondary: "border border-line bg-surface-2 text-ink hover:bg-surface-3",
         outline: "border border-line bg-surface text-ink hover:bg-surface-2",
         ghost: "text-ink-muted hover:bg-surface-2 hover:text-ink",

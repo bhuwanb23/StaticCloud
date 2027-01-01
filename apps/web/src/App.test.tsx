@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 import { describe, expect, it } from "vitest";
 import { server } from "./test/server.js";
@@ -56,6 +57,28 @@ describe("StaticCloud console shell", () => {
     expect(await screen.findAllByText("Alpha Site")).not.toHaveLength(0);
     expect(await screen.findByText("Recent deployments")).toBeInTheDocument();
     expect(await screen.findByText(/API operational/)).toBeInTheDocument();
+  });
+
+  it("toggles dark mode from the header and persists the choice", async () => {
+    const user = userEvent.setup();
+    server.use(
+      ...sessionHandlers(makeUser(), true),
+      http.get("*/api/v1/projects", () =>
+        ok({ items: [], pagination: { page: 1, pageSize: 1, total: 0, totalPages: 0 } }),
+      ),
+    );
+
+    renderApp("/admin");
+    await user.click(await screen.findByRole("button", { name: "Switch to dark mode" }));
+
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(window.localStorage.getItem("staticcloud-theme")).toBe("dark");
+
+    await user.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(window.localStorage.getItem("staticcloud-theme")).toBe("light");
   });
 
   it("sends signed-in users away from the login page to the overview", async () => {

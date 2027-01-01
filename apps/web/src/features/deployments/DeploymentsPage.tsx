@@ -1,5 +1,5 @@
 import { ArrowRight, Eye, Rocket } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { DeploymentState, DeploymentSummary } from "@staticcloud/shared";
 import { ErrorState } from "../../components/feedback/error-state.js";
@@ -392,10 +392,14 @@ export function DeploymentsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((deployment) => {
+                    {rows.map((deployment, index) => {
                       const pill = deploymentStatePill(deployment.status);
                       return (
-                        <TableRow key={deployment.id}>
+                        <TableRow
+                          key={deployment.id}
+                          className="animate-rise"
+                          style={{ "--i": Math.min(index, 6) } as CSSProperties}
+                        >
                           <TableCell className="font-mono text-xs text-ink">
                             {shortId(deployment.id)}
                           </TableCell>

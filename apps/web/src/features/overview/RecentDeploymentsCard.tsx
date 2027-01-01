@@ -1,4 +1,5 @@
 import { ChevronRight, Plus, Rocket } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { DeploymentMetadata, ProjectSummary } from "@staticcloud/shared";
 import { Button } from "../../components/ui/button.js";
@@ -31,9 +32,11 @@ const CATEGORY_PILL: Record<DeploymentCategory, { classes: string; dot: string }
 function RecentDeploymentRow({
   deployment,
   projectName,
+  index,
 }: {
   deployment: DeploymentMetadata;
   projectName: string;
+  index: number;
 }) {
   const meta = DEPLOYMENT_STATE_META[deployment.status];
   const pill = CATEGORY_PILL[deploymentCategory(deployment.status)];
@@ -44,7 +47,7 @@ function RecentDeploymentRow({
       : "Deployment";
 
   return (
-    <li>
+    <li className="animate-rise" style={{ "--i": index } as CSSProperties}>
       <Link
         to={`/admin/projects/${deployment.projectId}/deployments/${deployment.id}`}
         aria-label={`${projectName} deployment, ${meta.label.toLowerCase()}`}
@@ -153,9 +156,10 @@ export function RecentDeploymentsCard({
         />
       ) : (
         <ul className="-my-1 flex flex-col divide-y divide-line">
-          {rows.slice(0, 5).map((deployment) => (
+          {rows.slice(0, 5).map((deployment, index) => (
             <RecentDeploymentRow
               key={deployment.id}
+              index={index}
               deployment={deployment}
               projectName={
                 projectsById.get(deployment.projectId)?.name ?? deployment.projectId

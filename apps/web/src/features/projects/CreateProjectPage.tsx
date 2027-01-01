@@ -339,7 +339,8 @@ export function CreateProjectPage() {
                   className={cn(
                     "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                     state === "done" && "bg-lime text-on-lime",
-                    state === "current" && "bg-ink font-display font-bold text-white",
+                    state === "current" &&
+                      "bg-ink font-display font-bold text-white dark:bg-lime dark:text-on-lime",
                     state === "upcoming" && "bg-surface-2 text-ink-faint",
                   )}
                 >
@@ -555,7 +556,7 @@ export function CreateProjectPage() {
                           >
                             {selected && (
                               <span
-                                className="absolute right-3 top-3 flex size-5 items-center justify-center rounded-full bg-ink text-white"
+                                className="absolute right-3 top-3 flex size-5 items-center justify-center rounded-full bg-ink text-white dark:bg-lime dark:text-on-lime"
                                 aria-hidden="true"
                               >
                                 <Check className="size-3" />

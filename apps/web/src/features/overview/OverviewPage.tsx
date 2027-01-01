@@ -10,7 +10,7 @@ import {
   Rocket,
   TrendingUp,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { DeploymentMetadata } from "@staticcloud/shared";
 import { useAuth } from "../../app/auth.js";
@@ -84,6 +84,7 @@ function StatCard({
   pill,
   barPct = null,
   barClass,
+  index = 0,
 }: {
   icon: typeof FolderGit2;
   iconClass: string;
@@ -95,11 +96,13 @@ function StatCard({
   pill: StatPill;
   barPct?: number | null;
   barClass?: string;
+  index?: number;
 }) {
   return (
     <Link
       to={to}
-      className="flex h-full flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-5 transition-colors outline-none hover:bg-bg-subtle focus-visible:ring-2 focus-visible:ring-ring"
+      style={{ "--i": index } as CSSProperties}
+      className="flex h-full animate-rise flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-5 transition-[color,background-color,box-shadow] duration-200 ease-expo-out outline-none hover:bg-bg-subtle hover:shadow-pop focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-col gap-0.5">
@@ -288,7 +291,7 @@ function DeploymentOverview({
                     className={cn(
                       "inline-flex size-7 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                       chartMode === mode
-                        ? "bg-ink text-white"
+                        ? "bg-ink text-white dark:bg-lime dark:text-on-lime"
                         : "text-ink-muted hover:bg-bg-subtle hover:text-ink",
                     )}
                   >
@@ -727,6 +730,7 @@ export function OverviewPage() {
           className="grid grid-cols-1 gap-5 md:grid-cols-3"
         >
           <StatCard
+            index={0}
             icon={FolderGit2}
             iconClass="text-ink"
             label="Projects"
@@ -743,6 +747,7 @@ export function OverviewPage() {
             barClass="bg-ink"
           />
           <StatCard
+            index={1}
             icon={Rocket}
             iconClass="text-accent"
             label={PROJECT_LIFECYCLE_META.active.label}
@@ -759,6 +764,7 @@ export function OverviewPage() {
             barClass="bg-lime"
           />
           <StatCard
+            index={2}
             icon={PenLine}
             iconClass="text-warning"
             label={PROJECT_LIFECYCLE_META.draft.label}

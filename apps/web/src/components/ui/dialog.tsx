@@ -24,7 +24,7 @@ export const DialogOverlay = forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-overlay backdrop-blur-[2px] animate-fade-in",
+      "fixed inset-0 z-50 bg-overlay backdrop-blur-[2px] animate-fade-in data-[state=closed]:animate-fade-out",
       className,
     )}
     {...props}
@@ -41,7 +41,7 @@ export const DialogContent = forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-line bg-surface p-6 shadow-pop animate-pop-in outline-none max-h-[calc(100dvh-3rem)] overflow-y-auto",
+        "fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-line bg-surface p-6 shadow-pop animate-pop-in data-[state=closed]:animate-pop-out will-change-transform outline-none max-h-[calc(100dvh-3rem)] overflow-y-auto",
         className,
       )}
       {...props}

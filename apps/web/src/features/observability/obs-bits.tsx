@@ -49,7 +49,7 @@ export function RangePicker({
           className={cn(
             "rounded-full px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             value === option.value
-              ? "bg-ink text-white"
+              ? "bg-ink text-white dark:bg-lime dark:text-on-lime"
               : "text-ink-muted hover:bg-surface-2 hover:text-ink",
           )}
         >

@@ -12,7 +12,8 @@ export const badgeVariants = cva(
     variants: {
       tone: {
         neutral: "border-line bg-surface-2 text-ink",
-        accent: "border-ink bg-ink text-white",
+        accent:
+          "border-ink bg-ink text-white dark:border-lime dark:bg-lime dark:text-on-lime",
         success: "border-lime bg-accent-soft text-accent-strong",
         warning: "border-warning/60 bg-warning-soft text-warning",
         danger: "border-danger/40 bg-danger-soft text-danger",
