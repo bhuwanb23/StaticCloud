@@ -68,6 +68,10 @@ beforeEach(async () => {
   app = await buildApp({
     env: { NODE_ENV: "test", DATA_ROOT: path.join(root, "data") },
   });
+  // The scheduler continuously claims `queued` records; without stopping
+  // it, it would process the seeded dep_alpha_queue (no archive on disk)
+  // into `failed` and race the status-filter assertions below.
+  await app.deploymentQueue.stop();
   admin = await superAdminAuth(app);
   member = await authFor(app, { username: "member-a", platformRole: "user" });
 
