@@ -803,13 +803,13 @@ describe("project lifecycle (Phase 5, A-M)", () => {
       headers: auth,
     });
     expect(published.statusCode).toBe(200);
-    expect(published.json().data.length).toBeGreaterThanOrEqual(1);
+    expect(published.json().data.items.length).toBeGreaterThanOrEqual(1);
     const failed = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${project.id}/deployments?status=failed`,
       headers: auth,
     });
-    expect(failed.json().data).toHaveLength(0);
+    expect(failed.json().data.items).toHaveLength(0);
   });
 
   // M ------------------------------------------------------------------

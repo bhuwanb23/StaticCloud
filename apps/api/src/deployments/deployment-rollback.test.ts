@@ -155,15 +155,15 @@ describe("rollback (4.11)", () => {
       headers: authn.headers,
     });
     expect(rollbacks.statusCode).toBe(200);
-    expect(rollbacks.json().data).toHaveLength(1);
-    expect(rollbacks.json().data[0].id).toBe(data.deployment.id);
+    expect(rollbacks.json().data.items).toHaveLength(1);
+    expect(rollbacks.json().data.items[0].id).toBe(data.deployment.id);
 
     const all = await app.inject({
       method: "GET",
       url: `/api/v1/projects/${projectId}/deployments`,
       headers: authn.headers,
     });
-    const timeline = all.json().data as Array<{
+    const timeline = all.json().data.items as Array<{
       id: string;
       status: string;
       resultingReleaseId: string | null;

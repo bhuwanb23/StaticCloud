@@ -99,7 +99,7 @@ async function timeline(projectId: string) {
     headers: authn.headers,
   });
   expect(res.statusCode).toBe(200);
-  return res.json().data as DeploymentMetadata[];
+  return res.json().data.items as DeploymentMetadata[];
 }
 
 function buildEnv() {

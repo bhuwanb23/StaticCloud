@@ -284,7 +284,7 @@ describe("ZIP upload API (4.2)", () => {
       headers,
     });
     expect(list.statusCode).toBe(200);
-    expect(list.json().data).toHaveLength(1);
+    expect(list.json().data.items).toHaveLength(1);
 
     const cancelled = await app.inject({
       method: "POST",

@@ -52,8 +52,9 @@ describe("StaticCloud API", () => {
   });
 
   it("does not let the admin fallback intercept API or site paths", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "staticcloud-app-test-"));
     const app = await buildApp({
-      env: { NODE_ENV: "test" },
+      env: { NODE_ENV: "test", DATA_ROOT: path.join(root, "data") },
     });
 
     const apiResponse = await app.inject({
@@ -69,6 +70,7 @@ describe("StaticCloud API", () => {
     expect(siteResponse.statusCode).toBe(404);
     expect(siteResponse.headers["content-type"]).toContain("application/json");
     await app.close();
+    await rm(root, { recursive: true, force: true });
   });
 
   it("serves the admin shell for direct navigation when a web build is configured", async () => {

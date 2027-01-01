@@ -202,6 +202,6 @@ describe("security headers (10.7)", () => {
     expect(indexHtml).toContain('<script src="/theme-boot.js"></script>');
     expect(indexHtml).not.toContain("localStorage");
     const boot = await readFile(path.join(webRoot, "public/theme-boot.js"), "utf8");
-    expect(boot).toContain("sc-theme");
+    expect(boot).toContain("staticcloud-theme");
   });
 });
